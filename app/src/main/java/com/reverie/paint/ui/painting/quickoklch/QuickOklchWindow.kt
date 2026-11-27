@@ -109,7 +109,9 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
+import com.reverie.paint.core.fitQuickOklchInsideHost
 import com.reverie.paint.core.persistQuickOklchState
 import com.reverie.paint.core.swapColors
 
@@ -156,6 +158,33 @@ fun QuickOklchWindow(
     val isCollapsed = vm.quickOklchCollapsed
     val windowShape = remember(isCollapsed) {
         if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
+    }
+
+    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内。
+    // 只在「开窗」与「展开」后的 700ms 内 (覆盖展开动画) 生效; 之后用户手动拖到边缘、切换视角都不再干预,
+    // 窗体可以悬在屏外, 只要拖把手仍在屏内 (由 clampQuickWindowsToSafeArea 保证)。
+    // 旋转不在此处理 (宿主尺寸此刻可能还是旧方向的), 仍走 handleOrientationChange 的既有夹取。
+    // 位移期间不落盘, 尺寸稳定 150ms 后才写一次偏好 (避免展开动画每帧 apply)。
+    val fitArmed = remember { BooleanArray(1) { true } }
+    val fitMovedPending = remember { BooleanArray(1) }
+    LaunchedEffect(isCollapsed) {
+        if (isCollapsed) {
+            fitArmed[0] = false
+        } else {
+            fitArmed[0] = true
+            delay(700)
+            fitArmed[0] = false
+        }
+    }
+    LaunchedEffect(isCollapsed, windowSize) {
+        if (isCollapsed || !fitArmed[0]) return@LaunchedEffect
+        if (windowSize.width <= 0 || windowSize.height <= 0) return@LaunchedEffect
+        if (vm.fitQuickOklchInsideHost(screenWidthPx, screenHeightPx)) fitMovedPending[0] = true
+        if (fitMovedPending[0]) {
+            delay(150)
+            fitMovedPending[0] = false
+            vm.persistQuickOklchState()
+        }
     }
 
     var pickerMode by rememberSaveable { mutableStateOf(OklchPickerMode.HUE_PLANE) }

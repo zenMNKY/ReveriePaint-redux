@@ -605,6 +605,31 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
     }
 }
 
+/**
+ * 把 OKLCH 小窗整窗夹进绘画页, 用于折叠球在屏幕角落被点开、笔尖位置开窗、内容尺寸变化之后。
+ *
+ * 拖拽期的夹取 ([clampQuickWindowsToSafeArea]) 只保住拖把手, 展开后的整窗仍可能越过右/下边缘;
+ * 这里补上「整窗入屏」。宿主尚未测量时回退到 [fallbackParentW] / [fallbackParentH]。
+ *
+ * @return 坐标是否被改动 (调用方据此决定是否落盘)
+ */
+internal fun PaintViewModel.fitQuickOklchInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    if (isFloatingWindowUnpositioned(quickOklchWindowX, quickOklchWindowY)) return false
+    val parentW = if (floatingHostWidthPx > 0f) floatingHostWidthPx else fallbackParentW
+    val parentH = if (floatingHostHeightPx > 0f) floatingHostHeightPx else fallbackParentH
+    fitWindowInsideParent(
+        quickOklchWindowX, quickOklchWindowY,
+        quickOklchWindowWidth, quickOklchWindowHeight,
+        parentW, parentH, clampScratch,
+    )
+    val nx = clampScratch.x
+    val ny = clampScratch.y
+    if (nx == quickOklchWindowX && ny == quickOklchWindowY) return false
+    quickOklchWindowX = nx
+    quickOklchWindowY = ny
+    return true
+}
+
 internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
     val favs = brushPresets.filter { isFavoriteBrush(it.id) }
     if (quickBrushOrder.isEmpty()) return favs

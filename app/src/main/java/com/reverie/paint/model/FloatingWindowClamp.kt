@@ -124,3 +124,38 @@ fun clampPlacedWindowOrigin(
     out.y = gripY - gripTop
     return out
 }
+
+/**
+ * 把整个窗口夹进父级内 (纯函数, 无 Android 依赖, 可单测)。
+ *
+ * 与 [clampPlacedWindowOrigin] 的区别: 后者只保证拖把手留在屏内, 窗体允许出屏, 用于拖拽;
+ * 本函数要求整窗 (x..x+w, y..y+h) 全部落在父级内, 用于窗口展开 / 开窗 / 内容尺寸变化后的「贴边弹出」。
+ *
+ * 规则:
+ * - 父级尺寸非法 (<=0 或非有限) 或窗口尺寸非法 (<=0) 时原样返回, 不做夹取。
+ * - 窗口比父级还大时无法整窗入内, 贴父级左上角 (0,0), 保证拖把手 (通常在窗口顶部) 仍可抓取。
+ *
+ * 结果写入调用方持有的 [out] 并原样返回, 热路径请复用同一个容器。
+ */
+fun fitWindowInsideParent(
+    x: Float,
+    y: Float,
+    windowW: Float,
+    windowH: Float,
+    parentW: Float,
+    parentH: Float,
+    out: WindowOrigin,
+): WindowOrigin {
+    if (!parentW.isFinite() || !parentH.isFinite() || parentW <= 0f || parentH <= 0f ||
+        !windowW.isFinite() || !windowH.isFinite() || windowW <= 0f || windowH <= 0f
+    ) {
+        out.x = x
+        out.y = y
+        return out
+    }
+    val maxX = (parentW - windowW).coerceAtLeast(0f)
+    val maxY = (parentH - windowH).coerceAtLeast(0f)
+    out.x = x.coerceIn(0f, maxX)
+    out.y = y.coerceIn(0f, maxY)
+    return out
+}

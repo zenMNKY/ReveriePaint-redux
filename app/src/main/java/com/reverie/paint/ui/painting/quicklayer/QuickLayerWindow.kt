@@ -510,14 +510,31 @@ fun QuickLayerWindow(
                             }
                         }
 
-                        // 居中极简拖动微指示胶囊
+                        // 居中极简胶囊: 拖动手柄 (拖动由外层顶栏处理) + 点击收起折叠, 与其他快捷小窗一致
+                        val collapseSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .width(20.dp)
-                                .height(3.dp)
-                                .clip(CircleShape)
-                                .background(Morandi.icon.copy(alpha = 0.3f))
-                        )
+                                .width(36.dp)
+                                .fillMaxHeight()
+                                .pressScale(collapseSource, pressedScale = 0.92f)
+                                .clickable(
+                                    interactionSource = collapseSource,
+                                    indication = null,
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.quickLayerCollapsed = true
+                                    vm.persistQuickLayerState()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(20.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(Morandi.icon.copy(alpha = 0.3f))
+                            )
+                        }
 
                         // 右侧：优雅关闭按钮
                         PanelCloseButton(onClose = onClose)
