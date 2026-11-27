@@ -33,6 +33,32 @@ data class OklchColor(
         private const val EPSILON = 0.0005f
 
         /**
+         * OKLab a / b 滑块的对称量程 (±0.32)。
+         * sRGB 色域内 a ∈ [-0.234, 0.275], b ∈ [-0.312, 0.199], 取 ±0.32 恰好整段覆盖, 且正负对称 (类似 Photoshop Lab 的 a/b)。
+         */
+        const val AB_RANGE = 0.32f
+
+        /** 彩度低于此值视为无彩色, 此时色相没有意义, 沿用调用方给的 fallback 色相避免跳变 */
+        private const val NEUTRAL_CHROMA = 0.0001f
+
+        /**
+         * 由 OKLab (L, a, b) 构造 OKLCH, 不做色域裁切 (保留用户拖出的原始值, 滑块不会回跳)。
+         *
+         * @param fallbackHue 彩度趋近 0 时沿用的色相 (atan2(0,0) 没有意义, 否则会让 H 滑块突然归零)
+         */
+        fun fromLab(l: Float, a: Float, b: Float, fallbackHue: Float): OklchColor {
+            val chroma = sqrt(a * a + b * b)
+            val hue = if (chroma < NEUTRAL_CHROMA) {
+                fallbackHue
+            } else {
+                var deg = atan2(b, a) * RAD2DEG
+                if (deg < 0f) deg += 360f
+                deg % 360f
+            }
+            return OklchColor(l = l.coerceIn(0f, 1f), c = chroma, h = hue)
+        }
+
+        /**
          * sRGB [0..255] 整数转为 OKLCH 颜色
          */
         fun fromRgb(r: Int, g: Int, b: Int): OklchColor {
@@ -218,6 +244,18 @@ data class OklchColor(
             }
         }
     }
+
+    /** OKLab a 分量 (红-绿轴) */
+    val a: Float get() = c * cos(h * DEG2RAD)
+
+    /** OKLab b 分量 (黄-蓝轴) */
+    val b: Float get() = c * sin(h * DEG2RAD)
+
+    /** 保持 L 与 b 不变, 仅改 a。结果可能超出 sRGB (不裁切), 由显示/落色处裁切。 */
+    fun withA(newA: Float): OklchColor = fromLab(l, newA.coerceIn(-AB_RANGE, AB_RANGE), b, h)
+
+    /** 保持 L 与 a 不变, 仅改 b。 */
+    fun withB(newB: Float): OklchColor = fromLab(l, a, newB.coerceIn(-AB_RANGE, AB_RANGE), h)
 
     fun toRgbInt(clip: Boolean = true): Int = toRgbInt(l, c, h, clip)
 

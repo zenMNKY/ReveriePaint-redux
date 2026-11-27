@@ -77,6 +77,8 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
+import com.reverie.paint.core.fitQuickColorInsideHost
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
 import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
@@ -186,6 +188,14 @@ fun QuickColorWindow(
     val windowShape = remember(isCollapsed) {
         if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
     }
+
+    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
+    QuickWindowFitInsideEffect(
+        isCollapsed = isCollapsed,
+        windowSize = windowSize,
+        fit = { vm.fitQuickColorInsideHost(screenWidthPx, screenHeightPx) },
+        persist = { vm.persistQuickColorState() },
+    )
 
 
     val parsedCurrentColor = remember(vm.brushColor) {
@@ -704,7 +714,7 @@ fun QuickColorWindow(
  * 底部导航 Tab 按钮 (对齐 ColorPanel 底栏规范: 莫兰迪平滑高亮切换)
  */
 @Composable
-private fun QuickColorBottomTabButton(
+internal fun QuickColorBottomTabButton(
     selected: Boolean,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
@@ -915,7 +925,7 @@ private fun QuickColorSquareTab(
  * Tab 2: 色板页面 (基于 SquarePaletteSwatchesGrid 统一构建)
  */
 @Composable
-private fun QuickColorPalettesTab(
+internal fun QuickColorPalettesTab(
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
 ) {

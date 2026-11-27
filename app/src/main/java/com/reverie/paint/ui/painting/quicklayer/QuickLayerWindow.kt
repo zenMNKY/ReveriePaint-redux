@@ -95,6 +95,8 @@ import com.reverie.paint.ui.painting.layers.layerLabelColor
 import com.reverie.paint.ui.painting.layers.resolveDisplayDropSlot
 import com.reverie.paint.ui.painting.layers.resolveLayerDropTarget
 import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
+import com.reverie.paint.core.fitQuickLayerInsideHost
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
@@ -155,6 +157,14 @@ fun QuickLayerWindow(
         if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
     }
 
+    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
+    QuickWindowFitInsideEffect(
+        isCollapsed = isCollapsed,
+        windowSize = windowSize,
+        fit = { vm.fitQuickLayerInsideHost(screenWidthPx, screenHeightPx) },
+        persist = { vm.persistQuickLayerState() },
+    )
+
 
     // 层次排序逻辑 (倒序排列保持树形完整，顶层在最上方)
     val displayLayers = remember(vm.layers, vm.collapsedGroupKeys) {
@@ -189,9 +199,6 @@ fun QuickLayerWindow(
         buildList { collectBlock(0, n, -1, this) }
     }
 
-    val currentLayer = remember(vm.layers, vm.currentLayerIndex) {
-        vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
-    }
 
     Box(
         modifier = modifier
@@ -279,33 +286,13 @@ fun QuickLayerWindow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val thumb = currentLayer?.let { vm.thumbFor(it.index, it.name) }
-                    val collapsedColor = if ((currentLayer?.colorLabel ?: 0) > 0) layerLabelColor(currentLayer!!.colorLabel) else Morandi.accent
-                    if (thumb != null && !thumb.isRecycled) {
-                        Image(
-                            bitmap = thumb.asImageBitmap(),
-                            contentDescription = currentLayer?.name,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .border(1.dp, collapsedColor, RoundedCornerShape(6.dp))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(collapsedColor.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_layers),
-                                contentDescription = null,
-                                tint = collapsedColor,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    // 折叠球图标: 与顶栏图层按钮同一个图层图标 (不再显示当前图层缩略图)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_layers),
+                        contentDescription = stringResource(R.string.layer_title),
+                        tint = Morandi.icon,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             } else {
                 DisposableEffect(Unit) {

@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +102,9 @@ import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
+import com.reverie.paint.ui.painting.quickcolor.QuickColorBottomTabButton
+import com.reverie.paint.ui.painting.quickcolor.QuickColorPalettesTab
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -106,10 +112,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.delay
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.fitQuickOklchInsideHost
 import com.reverie.paint.core.persistQuickOklchState
@@ -122,7 +128,7 @@ import com.reverie.paint.core.swapColors
  * - SLIDERS: L / C / H 精密三联数值与微调滑块
  */
 enum class OklchPickerMode {
-    HUE_PLANE,
+    SWATCHES,
     LIGHTNESS_WHEEL,
     SLIDERS,
 }
@@ -160,34 +166,15 @@ fun QuickOklchWindow(
         if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
     }
 
-    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内。
-    // 只在「开窗」与「展开」后的 700ms 内 (覆盖展开动画) 生效; 之后用户手动拖到边缘、切换视角都不再干预,
-    // 窗体可以悬在屏外, 只要拖把手仍在屏内 (由 clampQuickWindowsToSafeArea 保证)。
-    // 旋转不在此处理 (宿主尺寸此刻可能还是旧方向的), 仍走 handleOrientationChange 的既有夹取。
-    // 位移期间不落盘, 尺寸稳定 150ms 后才写一次偏好 (避免展开动画每帧 apply)。
-    val fitArmed = remember { BooleanArray(1) { true } }
-    val fitMovedPending = remember { BooleanArray(1) }
-    LaunchedEffect(isCollapsed) {
-        if (isCollapsed) {
-            fitArmed[0] = false
-        } else {
-            fitArmed[0] = true
-            delay(700)
-            fitArmed[0] = false
-        }
-    }
-    LaunchedEffect(isCollapsed, windowSize) {
-        if (isCollapsed || !fitArmed[0]) return@LaunchedEffect
-        if (windowSize.width <= 0 || windowSize.height <= 0) return@LaunchedEffect
-        if (vm.fitQuickOklchInsideHost(screenWidthPx, screenHeightPx)) fitMovedPending[0] = true
-        if (fitMovedPending[0]) {
-            delay(150)
-            fitMovedPending[0] = false
-            vm.persistQuickOklchState()
-        }
-    }
+    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
+    QuickWindowFitInsideEffect(
+        isCollapsed = isCollapsed,
+        windowSize = windowSize,
+        fit = { vm.fitQuickOklchInsideHost(screenWidthPx, screenHeightPx) },
+        persist = { vm.persistQuickOklchState() },
+    )
 
-    var pickerMode by rememberSaveable { mutableStateOf(OklchPickerMode.HUE_PLANE) }
+    var pickerMode by rememberSaveable { mutableStateOf(OklchPickerMode.LIGHTNESS_WHEEL) }
     var isInteracting by remember { mutableStateOf(false) }
     var currentOklch by remember { mutableStateOf(OklchColor.fromHex(vm.brushColor)) }
     var lastSelfHex by remember { mutableStateOf("") }
@@ -429,21 +416,22 @@ fun QuickOklchWindow(
                                             vm.swapColors()
                                         },
                                 ) {
+                                    // 背景色块 (右下) / 前景色块 (左上): 圆角方块, 与颜色小窗一致
                                     Box(
                                         modifier = Modifier
-                                            .size(17.dp)
+                                            .size(16.dp)
                                             .align(Alignment.BottomEnd)
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(3.5.dp))
                                             .background(parsedSecondaryColor)
-                                            .border(1.dp, Morandi.border, CircleShape)
+                                            .border(0.5.dp, Morandi.border, RoundedCornerShape(3.5.dp))
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(17.dp)
+                                            .size(16.dp)
                                             .align(Alignment.TopStart)
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(3.5.dp))
                                             .background(parsedCurrentColor)
-                                            .border(1.2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                            .border(0.5.dp, Morandi.border, RoundedCornerShape(3.5.dp))
                                     )
                                 }
 
@@ -453,27 +441,13 @@ fun QuickOklchWindow(
 
                     Spacer(Modifier.height(6.dp))
 
-                    // 2. 视角模式分段切换 (切片 / 色轮 / 滑块)
-                    OklchModeSegmentedTabs(
-                        currentMode = pickerMode,
-                        onModeSelected = { mode ->
-                            pickerMode = mode
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    )
-
-                    Spacer(Modifier.height(7.dp))
-
-                    // 3. 核心调色区域
+                    // 2. 核心调色区域
                     when (pickerMode) {
-                        OklchPickerMode.HUE_PLANE -> {
-                            // 视角 1: 恒定色相 L-C 切片平面 + 色相滑块
-                            OklchLCSlicePlaneView(
-                                oklch = currentOklch,
-                                onColorChange = { updateColor(it) },
-                                onInteractionStart = { isInteracting = true },
-                                onInteractionEnd = { isInteracting = false },
-                                onEditNumeric = { target -> directInputTarget = target },
+                        OklchPickerMode.SWATCHES -> {
+                            // 视角 1: 当前调色板色板 (与颜色小窗共用同一块色板页)
+                            QuickColorPalettesTab(
+                                vm = vm,
+                                onColorSelected = { hex -> vm.updateBrushColor(hex) },
                             )
                         }
 
@@ -502,7 +476,7 @@ fun QuickOklchWindow(
 
                     Spacer(Modifier.height(7.dp))
 
-                    // 4. 底部 Hex 色值与色域裁切指示
+                    // 3. Hex 色值与色域裁切指示
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -532,6 +506,41 @@ fun QuickOklchWindow(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+
+                    Spacer(Modifier.height(5.dp))
+
+                    // 4. 底部视角切换栏: 图标按钮, 对齐颜色小窗底栏 (色板 / 色轮 / 滑块)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Morandi.panelHi),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val tabs = listOf(
+                            Triple(OklchPickerMode.SWATCHES, R.drawable.ic_grid, R.string.color_tab_palette),
+                            Triple(OklchPickerMode.LIGHTNESS_WHEEL, R.drawable.ic_tabler_color_wheel, R.string.color_tab_wheel),
+                            Triple(OklchPickerMode.SLIDERS, R.drawable.ic_sliders, R.string.color_tab_slider),
+                        )
+                        tabs.forEach { (mode, iconRes, descRes) ->
+                            QuickColorBottomTabButton(
+                                selected = pickerMode == mode,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pickerMode = mode
+                                },
+                            ) { tint ->
+                                Icon(
+                                    painter = painterResource(iconRes),
+                                    contentDescription = stringResource(descRes),
+                                    tint = tint,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -547,228 +556,6 @@ fun QuickOklchWindow(
                 updateColor(newColor)
                 directInputTarget = null
             },
-        )
-    }
-}
-
-/**
- * 视角模式选择分段药丸标签
- */
-@Composable
-private fun OklchModeSegmentedTabs(
-    currentMode: OklchPickerMode,
-    onModeSelected: (OklchPickerMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val modes = listOf(
-        Triple(OklchPickerMode.HUE_PLANE, R.string.oklch_view_lc, R.string.oklch_view_lc_desc),
-        Triple(OklchPickerMode.LIGHTNESS_WHEEL, R.string.oklch_view_wheel, R.string.oklch_view_wheel_desc),
-        Triple(OklchPickerMode.SLIDERS, R.string.oklch_view_sliders, R.string.oklch_view_sliders_desc),
-    )
-    val selectedIdx = modes.indexOfFirst { it.first == currentMode }.coerceAtLeast(0)
-    com.reverie.paint.ui.components.LiquidSegmentedBar(
-        count = modes.size,
-        selectedIndex = selectedIdx,
-        onSelect = { idx -> modes.getOrNull(idx)?.let { onModeSelected(it.first) } },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(26.dp),
-        trackColor = Morandi.panelHi.copy(alpha = 0.4f),
-        pillColor = Morandi.accent.copy(alpha = 0.22f),
-        trackCornerRadius = 8.dp,
-        pillCornerRadius = 6.dp,
-        trackPadding = 2.dp,
-    ) { idx, isActive ->
-        Text(
-            text = stringResource(modes[idx].second),
-            fontSize = 11.sp,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-            color = if (isActive) Morandi.accent else Morandi.subText,
-            maxLines = 1,
-        )
-    }
-}
-
-/**
- * 视角 1: 恒定色相 L-C 切片平面 + 色相滑块
- *
- * 消除锯齿设计:
- * 1. 360x240 超高清离屏渲染
- * 2. 采样 120 个明度高度的 C_max 构造矢量闭合路径, 并使用硬件级 clipPath 和 drawPath 描边
- * 3. 图像绘制启用 FilterQuality.Medium 双线性插值
- */
-@Composable
-private fun OklchLCSlicePlaneView(
-    oklch: OklchColor,
-    onColorChange: (OklchColor) -> Unit,
-    onInteractionStart: () -> Unit,
-    onInteractionEnd: () -> Unit,
-    onEditNumeric: (DirectInputTarget) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val currentOklch by rememberUpdatedState(oklch)
-    val currentOnColorChange by rememberUpdatedState(onColorChange)
-    val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
-    val currentOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
-
-    val bmpWidth = 120
-    val bmpHeight = 80
-    val maxChroma = OklchColor.MAX_CHROMA
-
-    val bitmap = remember { Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888) }
-    val pixelBuffer = remember { IntArray(bmpWidth * bmpHeight) }
-    var lastHueForBmp by remember { mutableFloatStateOf(-999f) }
-
-    val planeShape = RoundedCornerShape(8.dp)
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        // 2D L-C 切片画布
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp)
-                .clip(planeShape)
-                .background(Color(0xFF1E2024))
-                .border(1.dp, Morandi.border, planeShape)
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .matchParentSize()
-                    .pointerInput(Unit) {
-                        val handleTouch = { pos: Offset ->
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            if (w > 0f && h > 0f) {
-                                val newL = (1f - (pos.y / h)).coerceIn(0f, 1f)
-                                val rawC = (pos.x / w * maxChroma).coerceIn(0f, maxChroma)
-                                val curH = currentOklch.h
-                                val maxCInGamut = OklchColor.findMaxChromaInGamut(newL, curH)
-                                val finalC = rawC.coerceAtMost(maxCInGamut)
-                                currentOnColorChange(OklchColor(newL, finalC, curH))
-                            }
-                        }
-
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false).also { it.consume() }
-                            currentOnInteractionStart()
-                            handleTouch(down.position)
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                handleTouch(change.position)
-                                change.consume()
-                            }
-                            currentOnInteractionEnd()
-                        }
-                    }
-            ) {
-                val w = size.width
-                val h = size.height
-
-                // 仅当色相变化时同步更新切片贴图 (1ms 极速计算，零延迟零撕裂，与色域边界严格帧同步)
-                if (abs(oklch.h - lastHueForBmp) >= 0.5f) {
-                    val currentH = oklch.h
-                    for (y in 0 until bmpHeight) {
-                        val l = 1f - (y.toFloat() / (bmpHeight - 1).toFloat())
-                        val rowOffset = y * bmpWidth
-                        val maxCInGamut = OklchColor.findMaxChromaInGamut(l, currentH)
-                        for (x in 0 until bmpWidth) {
-                            val c = (x.toFloat() / (bmpWidth - 1).toFloat()) * maxChroma
-                            val effectiveC = c.coerceAtMost(maxCInGamut)
-                            pixelBuffer[rowOffset + x] = OklchColor.toRgbInt(l, effectiveC, currentH, clip = false)
-                        }
-                    }
-                    bitmap.setPixels(pixelBuffer, 0, bmpWidth, 0, 0, bmpWidth, bmpHeight)
-                    lastHueForBmp = currentH
-                }
-
-                // 计算色域边界平滑矢量多边形 (120 段采样, 极致平滑)
-                val gamutPath = Path().apply {
-                    moveTo(0f, 0f)
-                    val steps = 120
-                    for (i in 0..steps) {
-                        val frac = i.toFloat() / steps
-                        val sampleL = 1f - frac
-                        val maxC = OklchColor.findMaxChromaInGamut(sampleL, oklch.h)
-                        val px = (maxC / maxChroma) * w
-                        val py = frac * h
-                        lineTo(px, py)
-                    }
-                    lineTo(0f, h)
-                    close()
-                }
-
-                // 矢量裁剪抗锯齿渲染切片
-                clipPath(gamutPath) {
-                    drawImage(
-                        image = bitmap.asImageBitmap(),
-                        dstSize = IntSize(w.roundToInt(), h.roundToInt()),
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
-
-                // 绘制平滑色域外轮廓线
-                drawPath(
-                    path = gamutPath,
-                    color = Color.White.copy(alpha = 0.45f),
-                    style = Stroke(width = 1.5.dp.toPx()),
-                )
-
-                // 准星十字环
-                val cursorX = (oklch.c / maxChroma) * w
-                val cursorY = (1f - oklch.l) * h
-
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.8f),
-                    radius = 8.dp.toPx(),
-                    center = Offset(cursorX, cursorY),
-                    style = Stroke(width = 2.5.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = 7.dp.toPx(),
-                    center = Offset(cursorX, cursorY),
-                    style = Stroke(width = 1.8.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color(oklch.toRgbInt(clip = true)),
-                    radius = 4.5.dp.toPx(),
-                    center = Offset(cursorX, cursorY),
-                )
-            }
-        }
-
-        // 下方色相调节滑块
-        val hColors = remember {
-            (0..12).map { i ->
-                val deg = (i * 30f) % 360f
-                Color(OklchColor.toRgbInt(0.68f, 0.22f, deg))
-            }
-        }
-        OklchSteppedSlider(
-            label = "H",
-            displayValue = "${oklch.h.roundToInt()}°",
-            progress = (oklch.h / 360f).coerceIn(0f, 1f),
-            trackBrush = Brush.horizontalGradient(hColors),
-            onValueChange = { frac ->
-                val newH = (frac * 360f).coerceIn(0f, 360f)
-                currentOnColorChange(currentOklch.copy(h = newH))
-            },
-            onStepDown = {
-                val newH = (currentOklch.h - 5f).let { if (it < 0f) 360f + it else it }
-                currentOnColorChange(currentOklch.copy(h = newH))
-            },
-            onStepUp = {
-                val newH = (currentOklch.h + 5f).let { if (it > 360f) it - 360f else it }
-                currentOnColorChange(currentOklch.copy(h = newH))
-            },
-            onClickValue = { onEditNumeric(DirectInputTarget.HUE) },
-            onInteractionStart = onInteractionStart,
-            onInteractionEnd = onInteractionEnd,
         )
     }
 }
@@ -1017,7 +804,7 @@ private fun OklchLightnessWheelView(
 }
 
 /**
- * 视角 3: L / C / H 三联精密数值调节滑块
+ * 视角 3: L / C / H / a / b 五联精密数值调节滑块 (a、b 为 OKLab 轴)
  */
 @Composable
 private fun OklchPrecisionSlidersView(
@@ -1125,8 +912,72 @@ private fun OklchPrecisionSlidersView(
             onInteractionStart = onInteractionStart,
             onInteractionEnd = onInteractionEnd,
         )
+
+        // 4. a (OKLab 红-绿轴) 与 5. b (黄-蓝轴): 紧接 LCH 下方, 与上面三条同一排版, 无分隔。
+        // 拖动时 L 与另一轴保持不变, 滑块位置由手指决定 (无状态映射), 不会回跳;
+        // 拖出 sRGB 色域的部分用暗色蒙版标出, 落色时沿恒定 L / 色相裁到最近的色域内颜色,
+        // 底部同步显示「超出色域」提示 (颜色值本身保留用户拖到的原始 Lab, 回拖不会丢位置)。
+        val abRange = OklchColor.AB_RANGE
+        val abSpan = abRange * 2f
+
+        val aColors = remember(oklch.l, oklch.b) {
+            (0..8).map { i ->
+                Color(OklchColor.fromLab(oklch.l, -abRange + abSpan * i / 8f, oklch.b, oklch.h).toRgbInt(clip = true))
+            }
+        }
+        val aMask = remember(oklch.l, oklch.b) {
+            BooleanArray(GAMUT_MASK_SEGMENTS) { i ->
+                val frac = (i + 0.5f) / GAMUT_MASK_SEGMENTS
+                OklchColor.fromLab(oklch.l, -abRange + abSpan * frac, oklch.b, oklch.h).isInGamut()
+            }
+        }
+        OklchSteppedSlider(
+            label = "a",
+            displayValue = "%+.2f".format(Locale.US, oklch.a),
+            progress = ((oklch.a + abRange) / abSpan).coerceIn(0f, 1f),
+            trackBrush = Brush.horizontalGradient(aColors),
+            gamutMask = aMask,
+            onValueChange = { frac ->
+                currentOnColorChange(currentOklch.withA(-abRange + frac.coerceIn(0f, 1f) * abSpan))
+            },
+            onStepDown = { currentOnColorChange(currentOklch.withA(currentOklch.a - 0.01f)) },
+            onStepUp = { currentOnColorChange(currentOklch.withA(currentOklch.a + 0.01f)) },
+            onClickValue = { onEditNumeric(DirectInputTarget.A) },
+            onInteractionStart = onInteractionStart,
+            onInteractionEnd = onInteractionEnd,
+        )
+
+        val bColors = remember(oklch.l, oklch.a) {
+            (0..8).map { i ->
+                Color(OklchColor.fromLab(oklch.l, oklch.a, -abRange + abSpan * i / 8f, oklch.h).toRgbInt(clip = true))
+            }
+        }
+        val bMask = remember(oklch.l, oklch.a) {
+            BooleanArray(GAMUT_MASK_SEGMENTS) { i ->
+                val frac = (i + 0.5f) / GAMUT_MASK_SEGMENTS
+                OklchColor.fromLab(oklch.l, oklch.a, -abRange + abSpan * frac, oklch.h).isInGamut()
+            }
+        }
+        OklchSteppedSlider(
+            label = "b",
+            displayValue = "%+.2f".format(Locale.US, oklch.b),
+            progress = ((oklch.b + abRange) / abSpan).coerceIn(0f, 1f),
+            trackBrush = Brush.horizontalGradient(bColors),
+            gamutMask = bMask,
+            onValueChange = { frac ->
+                currentOnColorChange(currentOklch.withB(-abRange + frac.coerceIn(0f, 1f) * abSpan))
+            },
+            onStepDown = { currentOnColorChange(currentOklch.withB(currentOklch.b - 0.01f)) },
+            onStepUp = { currentOnColorChange(currentOklch.withB(currentOklch.b + 0.01f)) },
+            onClickValue = { onEditNumeric(DirectInputTarget.B) },
+            onInteractionStart = onInteractionStart,
+            onInteractionEnd = onInteractionEnd,
+        )
     }
 }
+
+/** a / b 滑轨上色域蒙版的采样段数 */
+private const val GAMUT_MASK_SEGMENTS = 48
 
 /**
  * 带有微调步进按钮 `[-]` `[+]` 与可点击数值的单条滑动条
@@ -1144,6 +995,8 @@ private fun OklchSteppedSlider(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 滑轨各段是否在 sRGB 色域内 (false 的段盖暗色蒙版); null 表示整条都不标注 */
+    gamutMask: BooleanArray? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentOnValueChange by rememberUpdatedState(onValueChange)
@@ -1222,6 +1075,18 @@ private fun OklchSteppedSlider(
                 }
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
+                if (gamutMask != null && gamutMask.isNotEmpty()) {
+                    val segW = size.width / gamutMask.size
+                    for (i in gamutMask.indices) {
+                        if (!gamutMask[i]) {
+                            drawRect(
+                                color = Color.Black.copy(alpha = 0.45f),
+                                topLeft = Offset(i * segW, 0f),
+                                size = Size(segW + 0.5f, size.height),
+                            )
+                        }
+                    }
+                }
                 val thumbX = progress.coerceIn(0f, 1f) * size.width
                 drawCircle(
                     color = Color.Black.copy(alpha = 0.6f),
@@ -1298,7 +1163,22 @@ enum class DirectInputTarget {
     LIGHTNESS,
     CHROMA,
     HUE,
+    A,
+    B,
 }
+
+/** 把输入框里的数值按目标分量应用到当前颜色 (a / b 会夹到滑块量程, 不做色域裁切) */
+private fun applyDirectInput(target: DirectInputTarget, num: Float, current: OklchColor): OklchColor =
+    when (target) {
+        DirectInputTarget.LIGHTNESS -> OklchColor((num / 100f).coerceIn(0f, 1f), current.c, current.h)
+        DirectInputTarget.CHROMA -> OklchColor(current.l, num.coerceIn(0f, OklchColor.MAX_CHROMA), current.h)
+        DirectInputTarget.HUE -> {
+            val h = if (num == 360f) 360f else ((num % 360f) + 360f) % 360f
+            OklchColor(current.l, current.c, h)
+        }
+        DirectInputTarget.A -> current.withA(num)
+        DirectInputTarget.B -> current.withB(num)
+    }
 
 /**
  * 精确数值输入对话框
@@ -1315,6 +1195,8 @@ private fun OklchValueInputDialog(
             DirectInputTarget.LIGHTNESS -> "${(currentOklch.l * 100f).roundToInt()}"
             DirectInputTarget.CHROMA -> "%.2f".format(currentOklch.c)
             DirectInputTarget.HUE -> "${currentOklch.h.roundToInt()}"
+            DirectInputTarget.A -> "%.2f".format(Locale.US, currentOklch.a)
+            DirectInputTarget.B -> "%.2f".format(Locale.US, currentOklch.b)
         }
     }
     var inputText by remember { mutableStateOf(initialText) }
@@ -1342,6 +1224,8 @@ private fun OklchValueInputDialog(
                         DirectInputTarget.LIGHTNESS -> stringResource(R.string.oklch_lightness) + " (0 ~ 100%)"
                         DirectInputTarget.CHROMA -> stringResource(R.string.oklch_chroma) + " (0.00 ~ 0.37)"
                         DirectInputTarget.HUE -> stringResource(R.string.oklch_hue) + " (0° ~ 360°)"
+                        DirectInputTarget.A -> "a (-0.32 ~ 0.32)"
+                        DirectInputTarget.B -> "b (-0.32 ~ 0.32)"
                     },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -1360,27 +1244,19 @@ private fun OklchValueInputDialog(
                     ),
                     cursorBrush = SolidColor(Morandi.accent),
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
+                        // a / b 可为负数, 数字键盘不一定有负号, 这两项改用文本键盘
+                        keyboardType = if (target == DirectInputTarget.A || target == DirectInputTarget.B) {
+                            KeyboardType.Text
+                        } else {
+                            KeyboardType.Number
+                        },
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            val num = inputText.toFloatOrNull()
+                            val num = inputText.trim().toFloatOrNull()
                             if (num != null) {
-                                val newColor = when (target) {
-                                    DirectInputTarget.LIGHTNESS -> {
-                                        val l = (num / 100f).coerceIn(0f, 1f)
-                                        OklchColor(l, currentOklch.c, currentOklch.h)
-                                    }
-                                    DirectInputTarget.CHROMA -> {
-                                        val c = num.coerceIn(0f, OklchColor.MAX_CHROMA)
-                                        OklchColor(currentOklch.l, c, currentOklch.h)
-                                    }
-                                    DirectInputTarget.HUE -> {
-                                        val h = if (num == 360f) 360f else ((num % 360f) + 360f) % 360f
-                                        OklchColor(currentOklch.l, currentOklch.c, h)
-                                    }
-                                }
+                                val newColor = applyDirectInput(target, num, currentOklch)
                                 onConfirm(newColor)
                             } else {
                                 onDismiss()
@@ -1422,22 +1298,9 @@ private fun OklchValueInputDialog(
                             .clip(RoundedCornerShape(6.dp))
                             .background(Morandi.accent.copy(alpha = 0.25f))
                             .clickable {
-                                val num = inputText.toFloatOrNull()
+                                val num = inputText.trim().toFloatOrNull()
                                 if (num != null) {
-                                    val newColor = when (target) {
-                                        DirectInputTarget.LIGHTNESS -> {
-                                            val l = (num / 100f).coerceIn(0f, 1f)
-                                            OklchColor(l, currentOklch.c, currentOklch.h)
-                                        }
-                                        DirectInputTarget.CHROMA -> {
-                                            val c = num.coerceIn(0f, OklchColor.MAX_CHROMA)
-                                            OklchColor(currentOklch.l, c, currentOklch.h)
-                                        }
-                                        DirectInputTarget.HUE -> {
-                                            val h = if (num == 360f) 360f else ((num % 360f) + 360f) % 360f
-                                            OklchColor(currentOklch.l, currentOklch.c, h)
-                                        }
-                                    }
+                                    val newColor = applyDirectInput(target, num, currentOklch)
                                     onConfirm(newColor)
                                 } else {
                                     onDismiss()
