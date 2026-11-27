@@ -87,6 +87,8 @@ import com.reverie.paint.ui.dialog.SponsorPromptDialog
 import com.reverie.paint.ui.dialog.SponsorsDialog
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.ProjectRenameError
+import com.reverie.paint.model.ProjectRenameResult
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
@@ -111,6 +113,10 @@ fun HomePage(vm: PaintViewModel) {
     var isSearchActive by remember { mutableStateOf(false) }
     var isSelectMode by remember { mutableStateOf(false) }
     val selectedProjects = remember { mutableStateListOf<Project>() }
+
+    LaunchedEffect(Unit) {
+        vm.ensureCollabPrefsLoaded()
+    }
 
     // Dialogs
     var showNewFolderDialog by remember { mutableStateOf(false) }
@@ -289,12 +295,44 @@ fun HomePage(vm: PaintViewModel) {
 
     if (showRenameDialog && targetRenameProject != null) {
         val renameTarget = targetRenameProject!!
+        val renameValidationError = remember(renameTarget, newProjectName, vm.projects) {
+            vm.validateProjectRename(renameTarget, newProjectName)
+        }
+        val renameExistsMsg = stringResource(
+            if (renameTarget.isFolder) R.string.home_rename_error_folder_exists
+            else R.string.home_rename_error_project_exists,
+        )
+        val renameInvalidCharsMsg = stringResource(R.string.home_rename_error_invalid_chars)
+        val renameFailedMsg = stringResource(R.string.home_rename_error_failed)
+        val renameErrorText = when (renameValidationError) {
+            ProjectRenameError.ALREADY_EXISTS -> renameExistsMsg
+            ProjectRenameError.INVALID_CHARS -> renameInvalidCharsMsg
+            else -> null
+        }
         RenameProjectDialog(
             colors = colors,
             project = renameTarget,
             name = newProjectName,
             onNameChange = { newProjectName = it },
-            onRename = { newName -> vm.renameProject(renameTarget, newName) },
+            errorText = renameErrorText,
+            confirmEnabled = renameValidationError == null && newProjectName.isNotBlank(),
+            onRename = { newName ->
+                when (val result = vm.renameProject(renameTarget, newName)) {
+                    is ProjectRenameResult.Success,
+                    ProjectRenameResult.Unchanged -> {
+                        showRenameDialog = false
+                        targetRenameProject = null
+                    }
+                    is ProjectRenameResult.Failure -> {
+                        val msg = when (result.error) {
+                            ProjectRenameError.ALREADY_EXISTS -> renameExistsMsg
+                            ProjectRenameError.INVALID_CHARS -> renameInvalidCharsMsg
+                            else -> renameFailedMsg
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             onDismiss = {
                 showRenameDialog = false
                 targetRenameProject = null
@@ -783,6 +821,12 @@ fun HomePage(vm: PaintViewModel) {
 
                         // 崩溃遥测首启一次性告知条 (非模态; 未注入端点时自身不渲染)
                         TelemetryNoticeBar(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+
+                        // 断线/强杀后仍活跃的茶绘房间恢复条
+                        com.reverie.paint.ui.painting.collab.CollabSessionRecoveryBanner(
+                            vm = vm,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
 
@@ -1405,6 +1449,15 @@ fun HomePage(vm: PaintViewModel) {
                                                     },
                                                 )
                                                 if (!p.isFolder) {
+                                                    HomeDropdownMenuItem(
+                                                        text = stringResource(R.string.collab_project_menu_host),
+                                                        icon = R.drawable.ic_cloud,
+                                                        onClick = {
+                                                            longPressedProject = null
+                                                            vm.collab.preselectedCreateProject = p
+                                                            vm.collab.showLobbyDialog = true
+                                                        },
+                                                    )
                                                     HomeDropdownMenuItem(
                                                         text = stringResource(R.string.gallery_action_replay),
                                                         icon = R.drawable.ic_play,
