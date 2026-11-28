@@ -66,6 +66,8 @@ internal fun XiaomiStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」
+    val buttonActionOptions = actionOptions.withHoldNavigationActions()
 
     val modelOptions = listOf(
         "AUTO" to stringResource(R.string.stylus_xiaomi_auto_model, vm.detectedXiaomiPencilModel.editionName),
@@ -257,13 +259,13 @@ internal fun XiaomiStylusConfigDialog(
                     StylusDialogSectionTitle(stringResource(R.string.stylus_xiaomi_key_mapping))
                     StylusDialogCard {
                         // 主键单击
-                        val primaryClickTitle = actionOptions.find { it.second == vm.xiaomiPrimaryButtonAction }?.first ?: actionOptions[0].first
+                        val primaryClickTitle = buttonActionOptions.find { it.second == vm.xiaomiPrimaryButtonAction }?.first ?: buttonActionOptions[0].first
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_xiaomi_primary_action),
                             currentText = primaryClickTitle,
-                            options = actionOptions.map { it.first },
+                            options = buttonActionOptions.map { it.first },
                             onSelect = { idx ->
-                                vm.updateXiaomiPrimaryButtonAction(actionOptions[idx].second)
+                                vm.updateXiaomiPrimaryButtonAction(buttonActionOptions[idx].second)
                             },
                         )
 
@@ -283,13 +285,13 @@ internal fun XiaomiStylusConfigDialog(
 
                         // 副键单击
                         StylusDialogDivider()
-                        val secondaryClickTitle = actionOptions.find { it.second == vm.xiaomiSecondaryButtonAction }?.first ?: actionOptions[0].first
+                        val secondaryClickTitle = buttonActionOptions.find { it.second == vm.xiaomiSecondaryButtonAction }?.first ?: buttonActionOptions[0].first
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_xiaomi_secondary_action),
                             currentText = secondaryClickTitle,
-                            options = actionOptions.map { it.first },
+                            options = buttonActionOptions.map { it.first },
                             onSelect = { idx ->
-                                vm.updateXiaomiSecondaryButtonAction(actionOptions[idx].second)
+                                vm.updateXiaomiSecondaryButtonAction(buttonActionOptions[idx].second)
                             },
                         )
 

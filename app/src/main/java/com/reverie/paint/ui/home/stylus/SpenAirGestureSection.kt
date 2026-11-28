@@ -59,6 +59,17 @@ internal fun stylusActionOptions(): List<Pair<String, Int>> = listOf(
     "none" to R.string.stylus_action_none,
 )
 
+/** 笔键 (按住类) 动作选项: 在 [stylusActionOptions] 的「无操作」之前追加「按住平移 / 缩放画布」 */
+internal fun stylusButtonActionOptions(): List<Pair<String, Int>> {
+    val base = stylusActionOptions()
+    val hold = listOf(
+        "canvas_pan_hold" to R.string.stylus_action_pan_hold,
+        "canvas_zoom_hold" to R.string.stylus_action_zoom_hold,
+    )
+    val noneIdx = base.indexOfFirst { it.first == "none" }
+    return if (noneIdx < 0) base + hold else base.take(noneIdx) + hold + base.drop(noneIdx)
+}
+
 /** 隔空挥动手势标签 (仅 6 个 motion 手势, 笔键类 CLICK/DOUBLE_CLICK 不在此区展示) */
 private fun gestureLabelRes(gesture: SpenAirGesture): Int = when (gesture) {
     SpenAirGesture.SWIPE_LEFT -> R.string.spen_gesture_swipe_left

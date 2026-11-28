@@ -238,12 +238,18 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
     // 侧键按住=临时橡皮 (Samsung Notes 语义) 或 物理橡皮尾接触: 每个笔接触事件重判, 纯手指路径清残留
     if (isStylusTouch) {
-        tempEraseActive = getOrCreateStylusDriver()?.isSideButtonEraseActive(event) == true
+        val driver = getOrCreateStylusDriver()
+        // 「按住平移 / 缩放画布」只在落笔瞬间判定并在整次触摸内保持, 笔键按住期间的拖动才是平移 / 缩放
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            tempNavTool = driver?.heldCanvasNavigationTool(event)
+        }
+        tempEraseActive = driver?.isSideButtonEraseActive(event) == true && tempNavTool == null
         physicalEraserActive = (event.getToolType(stylusPointerIndex) == MotionEvent.TOOL_TYPE_ERASER)
         lastSingleFingerTapTimeMs = 0L
         lastSingleFingerTapDrewStroke = false
     } else if (fingerCount > 0) {
         tempEraseActive = false
+        tempNavTool = null
         physicalEraserActive = false
     }
 

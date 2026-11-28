@@ -2603,6 +2603,8 @@
     <string name="stylus_action_quick_menu">快捷菜单</string>
     <string name="stylus_action_ref_window">参考图浮窗</string>
     <string name="stylus_action_pan">移动画布</string>
+    <string name="stylus_action_pan_hold">按住平移画布</string>
+    <string name="stylus_action_zoom_hold">按住缩放画布</string>
 
     <!-- 小米灵感 / 焦点触控笔 -->
     <string name="stylus_xiaomi_title">小米触控笔专属设置</string>

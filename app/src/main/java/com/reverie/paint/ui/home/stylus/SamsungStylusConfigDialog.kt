@@ -58,6 +58,9 @@ internal fun SamsungStylusConfigDialog(
     val colors = Theme.current
     val options = stylusActionOptions()
     val optionLabels = options.map { stringResource(it.second) }
+    // 笔键单击额外提供「按住平移 / 缩放画布」(双击 / 长按等瞬时手势不提供)
+    val buttonOptions = stylusButtonActionOptions()
+    val buttonOptionLabels = buttonOptions.map { stringResource(it.second) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -105,13 +108,13 @@ internal fun SamsungStylusConfigDialog(
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
                 StylusDialogCard {
-                    val singleClickTitle = actionTitle(options, optionLabels, vm.samsungSingleClickAction, 0)
+                    val singleClickTitle = actionTitle(buttonOptions, buttonOptionLabels, vm.samsungSingleClickAction, 0)
                     StylusDialogDropdownItem(
                         title = stringResource(R.string.stylus_samsung_click_action),
                         currentText = singleClickTitle,
-                        options = optionLabels,
+                        options = buttonOptionLabels,
                         onSelect = { idx ->
-                            vm.updateSamsungSingleClickAction(options[idx].first)
+                            vm.updateSamsungSingleClickAction(buttonOptions[idx].first)
                         },
                     )
                     StylusDialogDivider()

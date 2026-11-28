@@ -220,6 +220,63 @@ class StylusDriver(
     }
 
     /**
+     * 按住笔键 + 拖动的画布导航: 当前按住的笔键若绑定了「按住平移 / 缩放画布」, 返回对应的临时工具
+     * (抓手 / 缩放), 否则返回 null。语义对应 Krita 的中键拖动平移、右键拖动缩放 (安卓上悬停拖动不可用, 需按住键落笔)。
+     *
+     * 主键 / 副键的识别优先用适配器自己追踪的状态 (含 KeyEvent 型笔键), 适配器未追踪时回退到
+     * MotionEvent.buttonState, 规则与通用适配器一致: 有 STYLUS_PRIMARY / STYLUS_SECONDARY 位时按它们,
+     * 否则 (数位板 / EMR) BUTTON_SECONDARY 视为主键, BUTTON_TERTIARY / BACK / FORWARD 视为副键。
+     * 绝不把 BUTTON_PRIMARY 视作笔键 (那是笔尖触屏)。
+     */
+    fun heldCanvasNavigationTool(event: MotionEvent): com.reverie.paint.model.Tool? {
+        val brand = cachedPrimaryBrand ?: run {
+            val d = detectDevices().firstOrNull()
+            cachedPrimaryBrand = d?.brand
+            d?.brand
+        }
+        val (primaryId, secondaryId) = when (brand) {
+            StylusBrand.HUAWEI_MPENCIL -> vm.huaweiSingleClickAction to "none"
+            StylusBrand.HONOR_MAGIC_PENCIL -> vm.honorSingleClickAction to "none"
+            StylusBrand.SAMSUNG_SPEN -> vm.samsungSingleClickAction to "none"
+            StylusBrand.XIAOMI_STYLUS -> vm.xiaomiPrimaryButtonAction to vm.xiaomiSecondaryButtonAction
+            StylusBrand.VIVO_PENCIL -> vm.vivoPrimaryClickAction to vm.vivoSecondaryClickAction
+            StylusBrand.GENERIC ->
+                if (vm.genericStylusEnabled) vm.genericPrimaryButtonAction to vm.genericSecondaryButtonAction
+                else "none" to "none"
+            else -> "none" to "none"
+        }
+        val primaryHold = StylusAction.fromActionId(primaryId).isHoldNavigation
+        val secondaryHold = StylusAction.fromActionId(secondaryId).isHoldNavigation
+        if (!primaryHold && !secondaryHold) return null
+
+        val adapter = getActiveAdapter()
+        var primaryDown = adapter?.isPrimaryButtonHeld == true
+        var secondaryDown = adapter?.isSecondaryButtonHeld == true
+        if (!primaryDown && !secondaryDown) {
+            val st = event.buttonState
+            val hasStylusSpecific =
+                (st and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)) != 0
+            if (hasStylusSpecific) {
+                primaryDown = (st and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
+                secondaryDown = (st and MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
+            } else {
+                primaryDown = (st and MotionEvent.BUTTON_SECONDARY) != 0
+                secondaryDown = (st and (MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_BACK or MotionEvent.BUTTON_FORWARD)) != 0
+            }
+        }
+        val action = when {
+            primaryDown && primaryHold -> StylusAction.fromActionId(primaryId)
+            secondaryDown && secondaryHold -> StylusAction.fromActionId(secondaryId)
+            else -> return null
+        }
+        return when (action) {
+            StylusAction.CANVAS_PAN_HOLD -> com.reverie.paint.model.Tool.PAN
+            StylusAction.CANVAS_ZOOM_HOLD -> com.reverie.paint.model.Tool.ZOOM
+            else -> null
+        }
+    }
+
+    /**
      * Handle physical/bluetooth stylus key events.
      * Prevents normal hardware keyboards from being intercepted and swallowed by stylus adapters.
      */

@@ -30,6 +30,8 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     override val brand: StylusBrand = StylusBrand.XIAOMI_STYLUS
     override val isSideButtonPressed: Boolean
         get() = isPrimaryCurrentlyDown || isSecondaryCurrentlyDown
+    override val isPrimaryButtonHeld: Boolean get() = isPrimaryCurrentlyDown
+    override val isSecondaryButtonHeld: Boolean get() = isSecondaryCurrentlyDown
 
     companion object {
         private const val DOUBLE_CLICK_TIMEOUT_MS = 320L

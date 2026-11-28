@@ -61,6 +61,8 @@ internal fun HonorStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」
+    val buttonActionOptions = actionOptions.withHoldNavigationActions()
 
     val modelOptions = listOf(
         "AUTO" to stringResource(R.string.stylus_honor_auto_model, vm.detectedHonorPencilModel.editionName),
@@ -180,14 +182,14 @@ internal fun HonorStylusConfigDialog(
                                 onCheckedChange = { vm.updateHonorSideButtonErase(it) },
                             )
                             StylusDialogDivider()
-                            val singleClickTitle = actionOptions.find { it.second == vm.honorSingleClickAction }?.first
-                                ?: actionOptions.last().first
+                            val singleClickTitle = buttonActionOptions.find { it.second == vm.honorSingleClickAction }?.first
+                                ?: buttonActionOptions.last().first
                             StylusDialogDropdownItem(
                                 title = stringResource(R.string.stylus_honor_click_action),
                                 currentText = singleClickTitle,
-                                options = actionOptions.map { it.first },
+                                options = buttonActionOptions.map { it.first },
                                 onSelect = { idx ->
-                                    vm.updateHonorSingleClickAction(actionOptions[idx].second)
+                                    vm.updateHonorSingleClickAction(buttonActionOptions[idx].second)
                                 },
                             )
                         }

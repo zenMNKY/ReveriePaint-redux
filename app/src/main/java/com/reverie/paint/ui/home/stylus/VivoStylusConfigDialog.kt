@@ -62,6 +62,8 @@ internal fun VivoStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」
+    val buttonActionOptions = actionOptions.withHoldNavigationActions()
 
     val modelOptions = listOf(
         "AUTO" to stringResource(R.string.stylus_vivo_auto_model, vm.detectedVivoPencilModel.editionName),
@@ -178,25 +180,25 @@ internal fun VivoStylusConfigDialog(
                 if (vm.vivoPencilModel.hasPhysicalButtons) {
                     StylusDialogSectionTitle(stringResource(R.string.stylus_vivo_key_mapping))
                     StylusDialogCard {
-                        val primaryTitle = actionOptions.find { it.second == vm.vivoPrimaryClickAction }?.first
-                            ?: actionOptions[0].first
+                        val primaryTitle = buttonActionOptions.find { it.second == vm.vivoPrimaryClickAction }?.first
+                            ?: buttonActionOptions[0].first
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_vivo_primary_action),
                             currentText = primaryTitle,
-                            options = actionOptions.map { it.first },
+                            options = buttonActionOptions.map { it.first },
                             onSelect = { idx ->
-                                vm.updateVivoPrimaryClickAction(actionOptions[idx].second)
+                                vm.updateVivoPrimaryClickAction(buttonActionOptions[idx].second)
                             },
                         )
                         StylusDialogDivider()
-                        val secondaryTitle = actionOptions.find { it.second == vm.vivoSecondaryClickAction }?.first
-                            ?: actionOptions[0].first
+                        val secondaryTitle = buttonActionOptions.find { it.second == vm.vivoSecondaryClickAction }?.first
+                            ?: buttonActionOptions[0].first
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_vivo_secondary_action),
                             currentText = secondaryTitle,
-                            options = actionOptions.map { it.first },
+                            options = buttonActionOptions.map { it.first },
                             onSelect = { idx ->
-                                vm.updateVivoSecondaryClickAction(actionOptions[idx].second)
+                                vm.updateVivoSecondaryClickAction(buttonActionOptions[idx].second)
                             },
                         )
                     }

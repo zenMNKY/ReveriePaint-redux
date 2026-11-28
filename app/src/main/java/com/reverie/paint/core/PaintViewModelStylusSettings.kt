@@ -694,6 +694,8 @@ internal fun PaintViewModel.updateGenericSideButtonErase(enabled: Boolean) {
 
 internal fun PaintViewModel.executeStylusAction(action: com.reverie.paint.core.stylus.StylusAction) {
     if (action == com.reverie.paint.core.stylus.StylusAction.NONE) return
+    // 「按住平移 / 缩放画布」只在笔键按住期间由画布层处理, 单击事件不触发任何一次性动作
+    if (action.isHoldNavigation) return
     // 笔手势唤起的面板是临时态: 是否落笔收起再由用户偏好决定
     executeShortcutAction(action.actionId, ephemeral = true)
     when (action) {

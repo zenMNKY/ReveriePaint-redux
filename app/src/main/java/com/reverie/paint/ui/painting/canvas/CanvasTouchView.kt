@@ -205,8 +205,16 @@ class CanvasTouchView(context: Context) : View(context) {
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER, 施德楼/Surface/Wacom EMR 笔尾): 倒转笔身时直接生效为橡皮
     internal var physicalEraserActive = false
 
-    /** 绘画路径的生效工具: 侧键按住或物理橡皮擦末端时强制橡皮, 其余时刻跟随 UI 工具。 */
-    internal fun effTool(): Tool = if (tempEraseActive || physicalEraserActive) Tool.ERASER else tool
+    // 笔键按住=临时抓手 / 缩放 (「按住平移 / 缩放画布」笔键动作, 类似 Krita 中键 / 右键拖动):
+    // 悬停事件与每次落笔 (ACTION_DOWN) 重判, 一次触摸过程中保持不变, 避免手势进行到一半工具被换掉
+    internal var tempNavTool: Tool? = null
+
+    /**
+     * 绘画路径的生效工具: 笔键绑定了「按住平移 / 缩放」时用抓手 / 缩放, 其次侧键按住或物理橡皮擦末端时强制橡皮,
+     * 其余时刻跟随 UI 工具。
+     */
+    internal fun effTool(): Tool = tempNavTool
+        ?: if (tempEraseActive || physicalEraserActive) Tool.ERASER else tool
 
     var viewW: Int = 1
     var viewH: Int = 1
@@ -1660,8 +1668,11 @@ class CanvasTouchView(context: Context) : View(context) {
                 lastHoverButtonState = hoverButton
 
                 val prevTempErase = tempEraseActive
-                tempEraseActive = getOrCreateStylusDriver()?.isSideButtonEraseActive(event) == true
-                if (prevTempErase != tempEraseActive) {
+                val prevNavTool = tempNavTool
+                val navDriver = getOrCreateStylusDriver()
+                tempNavTool = navDriver?.heldCanvasNavigationTool(event)
+                tempEraseActive = navDriver?.isSideButtonEraseActive(event) == true && tempNavTool == null
+                if (prevTempErase != tempEraseActive || prevNavTool != tempNavTool) {
                     invalidate()
                 } else {
                     invalidateCursor(predPos)
@@ -1688,6 +1699,7 @@ class CanvasTouchView(context: Context) : View(context) {
                     lastHoverButtonState = 0
                 }
                 tempEraseActive = false
+                tempNavTool = null
                 physicalEraserActive = false
                 localIsHovering = false
                 localIsTouching = false
@@ -1740,8 +1752,11 @@ class CanvasTouchView(context: Context) : View(context) {
 
                 physicalEraserActive = (event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER)
                 val prevTempErase = tempEraseActive
-                tempEraseActive = getOrCreateStylusDriver()?.isSideButtonEraseActive(event) == true
-                if (prevTempErase != tempEraseActive) {
+                val prevNavTool = tempNavTool
+                val navDriver = getOrCreateStylusDriver()
+                tempNavTool = navDriver?.heldCanvasNavigationTool(event)
+                tempEraseActive = navDriver?.isSideButtonEraseActive(event) == true && tempNavTool == null
+                if (prevTempErase != tempEraseActive || prevNavTool != tempNavTool) {
                     invalidate()
                 } else {
                     invalidateCursor(predPos)

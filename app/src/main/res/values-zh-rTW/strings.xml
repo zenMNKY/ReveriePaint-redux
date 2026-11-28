@@ -3502,6 +3502,8 @@
     <string name="stylus_action_quick_menu">快捷選單</string>
     <string name="stylus_action_ref_window">參考圖浮窗</string>
     <string name="stylus_action_pan">移動畫布</string>
+    <string name="stylus_action_pan_hold">按住平移畫布</string>
+    <string name="stylus_action_zoom_hold">按住縮放畫布</string>
     <string name="stylus_action_eraser_mode">橡皮模式</string>
     <string name="author_card_anonymous">未命名創作者</string>
     <string name="author_card_anonymous_desc">尚未配置署名資訊</string>

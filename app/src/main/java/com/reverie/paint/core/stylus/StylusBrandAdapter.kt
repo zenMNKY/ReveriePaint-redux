@@ -80,6 +80,14 @@ interface StylusBrandAdapter {
     val isSideButtonPressed: Boolean get() = false
 
     /**
+     * 笔身主键 / 副键当前是否被按住, 供「按住平移 / 缩放画布」判定 (StylusDriver.heldCanvasNavigationTool)。
+     * 默认把任意侧键视为主键; 能区分两个键的适配器 (小米 / 通用) 应覆盖。
+     * 适配器自己不追踪 (如 vivo) 时, 画布层会回退到 MotionEvent.buttonState 判断。
+     */
+    val isPrimaryButtonHeld: Boolean get() = isSideButtonPressed
+    val isSecondaryButtonHeld: Boolean get() = false
+
+    /**
      * Notifies the adapter that the stylus left the hover field (ACTION_HOVER_EXIT).
      * Adapters tracking side-button state across hover events must reset it here,
      * otherwise a button held down during exit stays latched until the next hover move.

@@ -2067,6 +2067,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
     }
     if (isStylus) {
         tempEraseActive = false
+        tempNavTool = null
     }
     firstDocPos = Offset.Zero
     shapeEndDocPos = Offset.Zero

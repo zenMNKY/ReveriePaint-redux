@@ -43,6 +43,8 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
     override val isSideButtonPressed: Boolean
         get() = isPrimaryCurrentlyDown || isSecondaryCurrentlyDown
+    override val isPrimaryButtonHeld: Boolean get() = isPrimaryCurrentlyDown
+    override val isSecondaryButtonHeld: Boolean get() = isSecondaryCurrentlyDown
 
     override fun detect(context: Context, vm: PaintViewModel): StylusDeviceDetected {
         return StylusDeviceDetected(

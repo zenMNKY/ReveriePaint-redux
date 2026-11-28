@@ -34,7 +34,16 @@ enum class StylusAction(val title: String, val actionId: String) {
     TOGGLE_QUICK_MENU("快捷菜单", "toggle_quick_menu"),
     TOGGLE_REF_WINDOW("参考图浮窗", "toggle_ref_window"),
     PAN_CANVAS("移动画布", "pan_canvas"),
+
+    /** 按住笔键并拖动 = 平移画布 (类似 Krita 的中键拖动); 由画布层在按住期间临时切到抓手工具, 单击不执行任何动作 */
+    CANVAS_PAN_HOLD("按住平移画布", "canvas_pan_hold"),
+
+    /** 按住笔键并拖动 = 缩放画布 (类似 Krita 的右键拖动); 由画布层在按住期间临时切到缩放工具, 单击不执行任何动作 */
+    CANVAS_ZOOM_HOLD("按住缩放画布", "canvas_zoom_hold"),
     NONE("无操作", "none");
+
+    /** 「按住拖动」型动作: 作用于笔键按住期间, 没有一次性的触发动作 */
+    val isHoldNavigation: Boolean get() = this == CANVAS_PAN_HOLD || this == CANVAS_ZOOM_HOLD
 
     companion object {
         fun fromActionId(id: String): StylusAction {

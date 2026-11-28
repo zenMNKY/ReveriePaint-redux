@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.core.stylus.StylusAction
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.theme.Theme
@@ -390,4 +391,20 @@ internal fun StylusDialogDoneButton(
             fontWeight = FontWeight.Bold,
         )
     }
+}
+
+/**
+ * 在「无操作」之前追加「按住平移画布 / 按住缩放画布」两项 (按住笔键 + 拖动, 类似 Krita 的中键 / 右键拖动)。
+ *
+ * 只用于笔键 (按住类) 动作的下拉: 双击 / 挤压 / 隔空手势是瞬时事件, 没有「按住」可言, 不应出现这两项。
+ * 所有品牌的配置对话框共用此函数, 新增品牌时对笔键下拉调用一次即可。
+ */
+@Composable
+internal fun List<Pair<String, String>>.withHoldNavigationActions(): List<Pair<String, String>> {
+    val hold = listOf(
+        stringResource(R.string.stylus_action_pan_hold) to StylusAction.CANVAS_PAN_HOLD.actionId,
+        stringResource(R.string.stylus_action_zoom_hold) to StylusAction.CANVAS_ZOOM_HOLD.actionId,
+    )
+    val noneIdx = indexOfFirst { it.second == "none" }
+    return if (noneIdx < 0) this + hold else take(noneIdx) + hold + drop(noneIdx)
 }

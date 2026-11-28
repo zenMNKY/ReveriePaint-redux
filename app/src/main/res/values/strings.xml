@@ -2603,6 +2603,8 @@
     <string name="stylus_action_quick_menu">Quick Menu</string>
     <string name="stylus_action_ref_window">Reference Window</string>
     <string name="stylus_action_pan">Pan Canvas</string>
+    <string name="stylus_action_pan_hold">Hold to Pan Canvas</string>
+    <string name="stylus_action_zoom_hold">Hold to Zoom Canvas</string>
 
     <!-- Xiaomi Stylus -->
     <string name="stylus_xiaomi_title">Xiaomi Stylus Settings</string>

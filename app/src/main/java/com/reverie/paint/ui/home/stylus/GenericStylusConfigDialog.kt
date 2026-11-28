@@ -47,6 +47,8 @@ internal fun GenericStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」
+    val buttonActionOptions = actionOptions.withHoldNavigationActions()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -99,24 +101,24 @@ internal fun GenericStylusConfigDialog(
                     StylusDialogSectionTitle(stringResource(R.string.stylus_generic_key_mapping))
                     StylusDialogCard {
                         // 主侧键单击
-                        val primaryClickTitle = actionOptions.find { it.second == vm.genericPrimaryButtonAction }?.first ?: actionOptions[0].first
+                        val primaryClickTitle = buttonActionOptions.find { it.second == vm.genericPrimaryButtonAction }?.first ?: buttonActionOptions[0].first
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_primary_action),
                             currentText = primaryClickTitle,
-                            options = actionOptions.map { it.first },
+                            options = buttonActionOptions.map { it.first },
                             onSelect = { idx ->
-                                vm.updateGenericPrimaryButtonAction(actionOptions[idx].second)
+                                vm.updateGenericPrimaryButtonAction(buttonActionOptions[idx].second)
                             },
                         )
 
                         // 副侧键 / 笔尾按键单击
-                        val secondaryClickTitle = actionOptions.find { it.second == vm.genericSecondaryButtonAction }?.first ?: actionOptions[0].first
+                        val secondaryClickTitle = buttonActionOptions.find { it.second == vm.genericSecondaryButtonAction }?.first ?: buttonActionOptions[0].first
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_secondary_action),
                             currentText = secondaryClickTitle,
-                            options = actionOptions.map { it.first },
+                            options = buttonActionOptions.map { it.first },
                             onSelect = { idx ->
-                                vm.updateGenericSecondaryButtonAction(actionOptions[idx].second)
+                                vm.updateGenericSecondaryButtonAction(buttonActionOptions[idx].second)
                             },
                         )
                     }

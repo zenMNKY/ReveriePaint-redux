@@ -63,6 +63,8 @@ internal fun HuaweiStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」
+    val buttonActionOptions = actionOptions.withHoldNavigationActions()
 
     val modelOptions = listOf(
         "AUTO" to stringResource(R.string.stylus_huawei_auto_model, vm.detectedHuaweiPencilModel.editionName),
@@ -203,13 +205,13 @@ internal fun HuaweiStylusConfigDialog(
                                 onCheckedChange = { vm.updateHuaweiSideButtonErase(it) },
                             )
                             StylusDialogDivider()
-                            val singleClickTitle = actionOptions.find { it.second == vm.huaweiSingleClickAction }?.first ?: actionOptions.last().first
+                            val singleClickTitle = buttonActionOptions.find { it.second == vm.huaweiSingleClickAction }?.first ?: buttonActionOptions.last().first
                             StylusDialogDropdownItem(
                                 title = stringResource(R.string.stylus_huawei_click_action),
                                 currentText = singleClickTitle,
-                                options = actionOptions.map { it.first },
+                                options = buttonActionOptions.map { it.first },
                                 onSelect = { idx ->
-                                    vm.updateHuaweiSingleClickAction(actionOptions[idx].second)
+                                    vm.updateHuaweiSingleClickAction(buttonActionOptions[idx].second)
                                 },
                             )
                             StylusDialogDivider()

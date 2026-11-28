@@ -3507,6 +3507,8 @@
     <string name="stylus_action_quick_menu">クイックメニュー</string>
     <string name="stylus_action_ref_window">参照ウィンドウ</string>
     <string name="stylus_action_pan">キャンバス移動</string>
+    <string name="stylus_action_pan_hold">押している間キャンバスを移動</string>
+    <string name="stylus_action_zoom_hold">押している間キャンバスを拡大縮小</string>
     <string name="stylus_action_eraser_mode">消しゴムモード</string>
     <string name="author_card_anonymous">名称未設定のクリエイター</string>
     <string name="author_card_anonymous_desc">作者クレジットが設定されていません</string>
