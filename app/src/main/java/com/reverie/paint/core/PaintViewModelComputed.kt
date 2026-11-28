@@ -412,8 +412,12 @@ internal val PaintViewModel.currentTextLayerConfig: TypographyConfig?
 internal val PaintViewModel.allPalettes: List<ColorPaletteItem>
     get() = userPalettes
 
+/**
+ * 「常驻色卡」(取色轮 / 方块页底部快捷色块、和谐色 / 明暗球的「存入色板」目标) = 色板列表中排第一的组。
+ * 不再有单独的「设为默认」选项; 想换常驻色卡, 在色板页把该组拖到最上面即可。
+ */
 internal val PaintViewModel.defaultPalette: ColorPaletteItem?
-    get() = allPalettes.firstOrNull { it.id == defaultPaletteId } ?: allPalettes.firstOrNull()
+    get() = allPalettes.firstOrNull()
 
 /**
  * 画布当前有可上屏的像素: 瓦片网格已发布, 或整图路径已有 [displayBitmap]。

@@ -1999,11 +1999,20 @@ fun PinButton(
 fun DragPillHandle(
     onDrag: (Offset) -> Unit,
     modifier: Modifier = Modifier,
+    /** 点击把手 (非拖动) 时触发, 例如收起小窗; 为 null 则点击无效果 (保持原行为) */
+    onClick: (() -> Unit)? = null,
 ) {
     val colors = Theme.current
     Box(
         modifier = modifier
             .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
+            .then(
+                if (onClick != null) {
+                    Modifier.pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) }
+                } else {
+                    Modifier
+                },
+            )
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()

@@ -1122,7 +1122,9 @@ class PaintViewModel : ViewModel() {
     data class ColorPaletteItem(
         val id: String,
         val name: String,
-        val colors: List<String>
+        val colors: List<String>,
+        /** 色板组是否折叠 (列表中只显示组标题); 随色板一并持久化 */
+        val collapsed: Boolean = false,
     )
 
     var userPalettes by mutableStateOf<List<ColorPaletteItem>>(

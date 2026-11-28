@@ -39,13 +39,16 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.ImageImportHelper
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.importSwatchPalettes
+import com.reverie.paint.model.ImportedSwatchPalette
+import com.reverie.paint.model.SwatchFileParser
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.glassBorder
-import com.reverie.paint.core.setDefaultPalette
 import com.reverie.paint.core.addColorToPalette
 import com.reverie.paint.core.createNewPalette
 import com.reverie.paint.core.deletePalette
@@ -102,6 +105,24 @@ fun PalettesPage(
                 } else {
                     Toast.makeText(context, context.getString(R.string.color_pal_extract_failed), Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    // Swatch file import (.aco Photoshop / .ase Adobe Swatch Exchange); these have no registered MIME type
+    val importSwatchFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            importScope.launch {
+                val parsed = withContext(Dispatchers.IO) { readSwatchFile(context, uri) }
+                val added = if (parsed != null) vm.importSwatchPalettes(parsed) else 0
+                val message = if (added > 0) {
+                    context.getString(R.string.color_pal_import_result, added, parsed!!.sumOf { it.colors.size })
+                } else {
+                    context.getString(R.string.color_pal_import_failed)
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -192,6 +213,14 @@ fun PalettesPage(
                         },
                     )
                     ReDropdownMenuItem(
+                        text = stringResource(R.string.color_pal_import_swatches),
+                        icon = R.drawable.ic_import,
+                        onClick = {
+                            showTopPlusMenu = false
+                            importSwatchFileLauncher.launch(arrayOf("*/*"))
+                        },
+                    )
+                    ReDropdownMenuItem(
                         text = stringResource(R.string.color_pal_from_camera),
                         icon = R.drawable.ic_image_adjust,
                         onClick = {
@@ -230,166 +259,105 @@ fun PalettesPage(
                 }
             }
 
-            for (palette in vm.allPalettes) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // Header: Palette Name + [默认] Badge + [⋯] menu
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = palette.name,
-                                color = Morandi.text,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-
-                            if (palette.id == vm.defaultPaletteId) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(Morandi.accent.copy(alpha = 0.15f))
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.color_pal_default_tag),
-                                        color = Morandi.accent,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-
-                        Box {
-                            Text(
-                                text = "⋯",
-                                color = Morandi.subText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { activeMenuPalette = palette }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-
-                            ReDropdownMenu(
-                                expanded = activeMenuPalette?.id == palette.id,
-                                onDismissRequest = { activeMenuPalette = null }
-                            ) {
-                                if (palette.id != vm.defaultPaletteId) {
-                                    ReDropdownMenuItem(
-                                        text = stringResource(R.string.color_pal_set_default),
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_bookmark_plus),
-                                                contentDescription = null,
-                                                tint = Morandi.accent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            vm.setDefaultPalette(palette.id)
-                                            activeMenuPalette = null
-                                            Toast.makeText(context, context.getString(R.string.color_pal_set_default_toast), Toast.LENGTH_SHORT).show()
-                                        }
-                                    )
-                                }
-                                ReDropdownMenuItem(
-                                    text = stringResource(R.string.color_pal_export_code),
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_copy),
-                                            contentDescription = null,
-                                            tint = Morandi.icon,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        val hexList = palette.colors.joinToString(", ")
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("palette", hexList))
-                                        activeMenuPalette = null
-                                        Toast.makeText(context, context.getString(R.string.color_pal_export_copied, palette.name), Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                                ReDropdownMenuItem(
-                                    text = stringResource(R.string.color_pal_duplicate),
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_copy),
-                                            contentDescription = null,
-                                            tint = Morandi.icon,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        vm.duplicatePalette(palette.id)
-                                        activeMenuPalette = null
-                                        Toast.makeText(context, context.getString(R.string.color_pal_duplicated_toast), Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                                ReDropdownMenuItem(
-                                    text = stringResource(R.string.color_pal_rename),
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_brush),
-                                            contentDescription = null,
-                                            tint = Morandi.icon,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        renamePaletteText = palette.name
-                                        showRenameDialog = palette
-                                        activeMenuPalette = null
-                                    }
-                                )
-                                ReDropdownMenuItem(
-                                    text = stringResource(R.string.color_pal_delete),
-                                    isDestructive = true,
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_erase),
-                                            contentDescription = null,
-                                            tint = Morandi.accentHi,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        vm.deletePalette(palette.id)
-                                        activeMenuPalette = null
-                                        Toast.makeText(context, context.getString(R.string.color_pal_deleted_toast), Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // Dynamic row count Grid with Compact Square Swatches & quick slot add
-                    SquarePaletteSwatchesGrid(
-                        colors = palette.colors,
-                        selectedColor = vm.brushColor,
-                        onColorSelect = onColorSelected,
-                        onColorLongPress = { colorIdx ->
-                            vm.removeColorFromPalette(palette.id, colorIdx)
-                            Toast.makeText(context, context.getString(R.string.color_pal_removed_color), Toast.LENGTH_SHORT).show()
-                        },
-                        onEmptySlotClick = {
-                            vm.addColorToPalette(palette.id, vm.brushColor)
-                            Toast.makeText(context, context.getString(R.string.color_pal_saved_cur_color), Toast.LENGTH_SHORT).show()
-                        }
+            PaletteGroupsList(
+                vm = vm,
+                onColorSelect = onColorSelected,
+                headerActions = { palette ->
+                Box {
+                    Text(
+                        text = "⋯",
+                        color = Morandi.subText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { activeMenuPalette = palette }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
+
+                    ReDropdownMenu(
+                        expanded = activeMenuPalette?.id == palette.id,
+                        onDismissRequest = { activeMenuPalette = null }
+                    ) {
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.color_pal_export_code),
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_copy),
+                                    contentDescription = null,
+                                    tint = Morandi.icon,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                val hexList = palette.colors.joinToString(", ")
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("palette", hexList))
+                                activeMenuPalette = null
+                                Toast.makeText(context, context.getString(R.string.color_pal_export_copied, palette.name), Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.color_pal_duplicate),
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_copy),
+                                    contentDescription = null,
+                                    tint = Morandi.icon,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                vm.duplicatePalette(palette.id)
+                                activeMenuPalette = null
+                                Toast.makeText(context, context.getString(R.string.color_pal_duplicated_toast), Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.color_pal_rename),
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_brush),
+                                    contentDescription = null,
+                                    tint = Morandi.icon,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                renamePaletteText = palette.name
+                                showRenameDialog = palette
+                                activeMenuPalette = null
+                            }
+                        )
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.color_pal_delete),
+                            isDestructive = true,
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_erase),
+                                    contentDescription = null,
+                                    tint = Morandi.accentHi,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                vm.deletePalette(palette.id)
+                                activeMenuPalette = null
+                                Toast.makeText(context, context.getString(R.string.color_pal_deleted_toast), Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
                 }
-            }
+                },
+                onColorLongPress = { palette, colorIdx ->
+                    vm.removeColorFromPalette(palette.id, colorIdx)
+                    Toast.makeText(context, context.getString(R.string.color_pal_removed_color), Toast.LENGTH_SHORT).show()
+                },
+                onEmptySlotClick = { palette ->
+                    vm.addColorToPalette(palette.id, vm.brushColor)
+                    Toast.makeText(context, context.getString(R.string.color_pal_saved_cur_color), Toast.LENGTH_SHORT).show()
+                },
+            )
         }
     }
 
@@ -518,5 +486,35 @@ fun PalettesPage(
                 ReTextButton(stringResource(R.string.common_cancel), { showRenameDialog = null }, textColor = Morandi.subText)
             }
         )
+    }
+}
+
+/** 单个色板文件的大小上限 (字节); .aco / .ase 通常只有几 KB, 8 MB 已远超正常范围 */
+private const val MAX_SWATCH_FILE_BYTES = 8 * 1024 * 1024
+
+/**
+ * 读取并解析用户选择的 .aco / .ase 文件。读取失败、过大或解析不出任何颜色时返回 null。
+ * 必须在 IO 线程调用。
+ */
+private fun readSwatchFile(context: android.content.Context, uri: Uri): List<ImportedSwatchPalette>? {
+    return try {
+        val resolver = context.contentResolver
+        val fileName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: uri.lastPathSegment ?: "Swatches"
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                if (out.size() > MAX_SWATCH_FILE_BYTES) return null
+            }
+            out.toByteArray()
+        } ?: return null
+        SwatchFileParser.parse(bytes, fileName).ifEmpty { null }
+    } catch (_: Throwable) {
+        null
     }
 }

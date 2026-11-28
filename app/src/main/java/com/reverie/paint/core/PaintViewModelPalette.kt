@@ -69,6 +69,42 @@ internal fun PaintViewModel.deletePalette(paletteId: String) {
     persistUserPalettes()
 }
 
+/** 把色板组折叠 / 展开 (折叠状态会持久化) */
+internal fun PaintViewModel.setPaletteCollapsed(paletteId: String, collapsed: Boolean) {
+    if (userPalettes.none { it.id == paletteId && it.collapsed != collapsed }) return
+    userPalettes = userPalettes.map { if (it.id == paletteId) it.copy(collapsed = collapsed) else it }
+    persistUserPalettes()
+}
+
+/**
+ * 重新排列色板组: 把 [paletteId] 移到 [toIndex] (0 起, 越界自动夹取)。
+ * 拖动过程中每跨过一个相邻组调用一次, 只改内存; 拖动结束再调用 [persistUserPalettes] 落盘一次。
+ */
+internal fun PaintViewModel.movePalette(paletteId: String, toIndex: Int, persist: Boolean = false) {
+    val from = userPalettes.indexOfFirst { it.id == paletteId }
+    if (from < 0) return
+    val target = toIndex.coerceIn(0, userPalettes.lastIndex)
+    if (target != from) {
+        val list = userPalettes.toMutableList()
+        list.add(target, list.removeAt(from))
+        userPalettes = list
+    }
+    if (persist) persistUserPalettes()
+}
+
+/** 导入色板文件 (.aco / .ase) 解析出的色板组; 色数不设上限。返回新增的色板组数 */
+internal fun PaintViewModel.importSwatchPalettes(imported: List<ImportedSwatchPalette>): Int {
+    val valid = imported.filter { it.colors.isNotEmpty() }
+    if (valid.isEmpty()) return 0
+    val stamp = System.currentTimeMillis()
+    val added = valid.mapIndexed { i, p ->
+        ColorPaletteItem(id = "palette_${stamp}_$i", name = p.name, colors = p.colors)
+    }
+    userPalettes = userPalettes + added
+    persistUserPalettes()
+    return added.size
+}
+
 internal fun PaintViewModel.importPaletteFromBitmap(bmp: android.graphics.Bitmap, name: String) {
     val scaled = if (bmp.width > 240 || bmp.height > 240) {
         val ratio = minOf(240f / bmp.width, 240f / bmp.height)
@@ -132,6 +168,7 @@ internal fun PaintViewModel.persistUserPalettes() {
                 val o = org.json.JSONObject()
                 o.put("id", p.id)
                 o.put("name", p.name)
+                o.put("collapsed", p.collapsed)
                 val colorsArr = org.json.JSONArray()
                 p.colors.forEach { colorsArr.put(it) }
                 o.put("colors", colorsArr)
@@ -162,7 +199,7 @@ internal fun PaintViewModel.loadUserPalettes(): List<ColorPaletteItem> {
                     for (j in 0 until colorsArr.length()) {
                         colors.add(colorsArr.getString(j))
                     }
-                    list.add(ColorPaletteItem(id, name, colors))
+                    list.add(ColorPaletteItem(id, name, colors, collapsed = o.optBoolean("collapsed", false)))
                 }
                 list
             }.getOrDefault(emptyList())

@@ -55,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -915,8 +914,8 @@ private fun OklchPrecisionSlidersView(
 
         // 4. a (OKLab 红-绿轴) 与 5. b (黄-蓝轴): 紧接 LCH 下方, 与上面三条同一排版, 无分隔。
         // 拖动时 L 与另一轴保持不变, 滑块位置由手指决定 (无状态映射), 不会回跳;
-        // 拖出 sRGB 色域的部分用暗色蒙版标出, 落色时沿恒定 L / 色相裁到最近的色域内颜色,
-        // 底部同步显示「超出色域」提示 (颜色值本身保留用户拖到的原始 Lab, 回拖不会丢位置)。
+        // 拖出 sRGB 色域时, 落色沿恒定 L / 色相裁到最近的色域内颜色, 底部同步显示「超出色域」提示
+        // (颜色值本身保留用户拖到的原始 Lab, 回拖不会丢位置)。滑轨与 L/C/H 一致, 不加色域蒙版。
         val abRange = OklchColor.AB_RANGE
         val abSpan = abRange * 2f
 
@@ -925,18 +924,11 @@ private fun OklchPrecisionSlidersView(
                 Color(OklchColor.fromLab(oklch.l, -abRange + abSpan * i / 8f, oklch.b, oklch.h).toRgbInt(clip = true))
             }
         }
-        val aMask = remember(oklch.l, oklch.b) {
-            BooleanArray(GAMUT_MASK_SEGMENTS) { i ->
-                val frac = (i + 0.5f) / GAMUT_MASK_SEGMENTS
-                OklchColor.fromLab(oklch.l, -abRange + abSpan * frac, oklch.b, oklch.h).isInGamut()
-            }
-        }
         OklchSteppedSlider(
             label = "a",
             displayValue = "%+.2f".format(Locale.US, oklch.a),
             progress = ((oklch.a + abRange) / abSpan).coerceIn(0f, 1f),
             trackBrush = Brush.horizontalGradient(aColors),
-            gamutMask = aMask,
             onValueChange = { frac ->
                 currentOnColorChange(currentOklch.withA(-abRange + frac.coerceIn(0f, 1f) * abSpan))
             },
@@ -952,18 +944,11 @@ private fun OklchPrecisionSlidersView(
                 Color(OklchColor.fromLab(oklch.l, oklch.a, -abRange + abSpan * i / 8f, oklch.h).toRgbInt(clip = true))
             }
         }
-        val bMask = remember(oklch.l, oklch.a) {
-            BooleanArray(GAMUT_MASK_SEGMENTS) { i ->
-                val frac = (i + 0.5f) / GAMUT_MASK_SEGMENTS
-                OklchColor.fromLab(oklch.l, oklch.a, -abRange + abSpan * frac, oklch.h).isInGamut()
-            }
-        }
         OklchSteppedSlider(
             label = "b",
             displayValue = "%+.2f".format(Locale.US, oklch.b),
             progress = ((oklch.b + abRange) / abSpan).coerceIn(0f, 1f),
             trackBrush = Brush.horizontalGradient(bColors),
-            gamutMask = bMask,
             onValueChange = { frac ->
                 currentOnColorChange(currentOklch.withB(-abRange + frac.coerceIn(0f, 1f) * abSpan))
             },
@@ -975,9 +960,6 @@ private fun OklchPrecisionSlidersView(
         )
     }
 }
-
-/** a / b 滑轨上色域蒙版的采样段数 */
-private const val GAMUT_MASK_SEGMENTS = 48
 
 /**
  * 带有微调步进按钮 `[-]` `[+]` 与可点击数值的单条滑动条
@@ -995,8 +977,6 @@ private fun OklchSteppedSlider(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 滑轨各段是否在 sRGB 色域内 (false 的段盖暗色蒙版); null 表示整条都不标注 */
-    gamutMask: BooleanArray? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentOnValueChange by rememberUpdatedState(onValueChange)
@@ -1075,18 +1055,6 @@ private fun OklchSteppedSlider(
                 }
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                if (gamutMask != null && gamutMask.isNotEmpty()) {
-                    val segW = size.width / gamutMask.size
-                    for (i in gamutMask.indices) {
-                        if (!gamutMask[i]) {
-                            drawRect(
-                                color = Color.Black.copy(alpha = 0.45f),
-                                topLeft = Offset(i * segW, 0f),
-                                size = Size(segW + 0.5f, size.height),
-                            )
-                        }
-                    }
-                }
                 val thumbX = progress.coerceIn(0f, 1f) * size.width
                 drawCircle(
                     color = Color.Black.copy(alpha = 0.6f),

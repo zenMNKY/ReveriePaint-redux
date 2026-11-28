@@ -1530,6 +1530,12 @@
     <string name="color_pal_create_btn">Create</string>
     <string name="color_pal_rename_title">Rename Palette</string>
     <string name="color_pal_from_image">Extract from Image</string>
+    <string name="color_pal_import_swatches">Import Swatch File (.aco / .ase)</string>
+    <string name="color_pal_import_result">Imported %1$d palette(s) with %2$d swatches</string>
+    <string name="color_pal_import_failed">Could not read any swatches from this file</string>
+    <string name="color_pal_reorder">Drag to reorder palette</string>
+    <string name="color_pal_expand">Expand palette</string>
+    <string name="color_pal_collapse">Collapse palette</string>
     <string name="color_pal_from_camera">Extract from Camera</string>
     <string name="color_pal_empty_hint">No palettes yet, tap + above to create</string>
     <string name="color_pal_image_default_name">Image Palette</string>

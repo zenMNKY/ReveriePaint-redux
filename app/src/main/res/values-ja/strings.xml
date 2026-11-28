@@ -1092,6 +1092,12 @@
     <string name="color_pal_create_btn">作成(C)</string>
     <string name="color_pal_rename_title">パレット名を変更</string>
     <string name="color_pal_from_image">画像からパレットを抽出</string>
+    <string name="color_pal_import_swatches">スウォッチファイルを読み込む (.aco / .ase)</string>
+    <string name="color_pal_import_result">%1$d 個のパレット（%2$d 色）を読み込みました</string>
+    <string name="color_pal_import_failed">このファイルからスウォッチを読み込めませんでした</string>
+    <string name="color_pal_reorder">ドラッグしてパレットを並べ替え</string>
+    <string name="color_pal_expand">パレットを展開</string>
+    <string name="color_pal_collapse">パレットを折りたたむ</string>
     <string name="color_pal_from_camera">カメラからパレットを抽出</string>
     <string name="color_pal_empty_hint">パレットがありません。右上の「+」をタップして作成してください</string>
     <string name="color_pal_image_default_name">画像パレット</string>

@@ -1132,6 +1132,12 @@
     <string name="color_pal_create_btn">揉一个</string>
     <string name="color_pal_rename_title">给色卡改个名</string>
     <string name="color_pal_from_image">从图片提取色卡</string>
+    <string name="color_pal_import_swatches">导入色板文件 (.aco / .ase) 喵</string>
+    <string name="color_pal_import_result">导入了 %1$d 个色板，一共 %2$d 个色块喵</string>
+    <string name="color_pal_import_failed">这个文件里读不出色块呢喵</string>
+    <string name="color_pal_reorder">拖一拖调整色板顺序喵</string>
+    <string name="color_pal_expand">展开色板喵</string>
+    <string name="color_pal_collapse">折叠色板喵</string>
     <string name="color_pal_from_camera">从相机拍摄色卡</string>
     <string name="color_pal_empty_hint">还没有色卡喵，点右上角 + 揉一个 (ฅ^ω^*ฅ)</string>
     <string name="color_pal_image_default_name">图片色卡</string>
