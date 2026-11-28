@@ -109,6 +109,9 @@ fun PalettesPage(
         }
     }
 
+    // 用 LocalResources 而非 context.getString: 配置变化时能正确失效 (lint: LocalContextGetResourceValueCall)
+    val resources = androidx.compose.ui.platform.LocalResources.current
+
     // Swatch file import (.aco Photoshop / .ase Adobe Swatch Exchange); these have no registered MIME type
     val importSwatchFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -118,9 +121,9 @@ fun PalettesPage(
                 val parsed = withContext(Dispatchers.IO) { readSwatchFile(context, uri) }
                 val added = if (parsed != null) vm.importSwatchPalettes(parsed) else 0
                 val message = if (added > 0) {
-                    context.getString(R.string.color_pal_import_result, added, parsed!!.sumOf { it.colors.size })
+                    resources.getString(R.string.color_pal_import_result, added, parsed!!.sumOf { it.colors.size })
                 } else {
-                    context.getString(R.string.color_pal_import_failed)
+                    resources.getString(R.string.color_pal_import_failed)
                 }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
