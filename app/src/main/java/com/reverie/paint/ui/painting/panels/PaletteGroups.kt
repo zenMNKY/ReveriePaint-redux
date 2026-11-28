@@ -71,6 +71,8 @@ internal fun PaletteGroupsList(
     vm: PaintViewModel,
     onColorSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** 高亮的当前色 (默认当前画笔色; 色板页由调用方传入「面板当前色」) */
+    selectedColor: String = vm.brushColor,
     compact: Boolean = false,
     headerActions: @Composable RowScope.(ColorPaletteItem) -> Unit = {},
     onColorLongPress: ((ColorPaletteItem, Int) -> Unit)? = null,
@@ -158,7 +160,7 @@ internal fun PaletteGroupsList(
                             onEmptySlotClick?.let { cb -> { cb(palette) } }
                         SquarePaletteSwatchesGrid(
                             colors = palette.colors,
-                            selectedColor = vm.brushColor,
+                            selectedColor = selectedColor,
                             onColorSelect = onColorSelect,
                             onColorLongPress = longPress,
                             onEmptySlotClick = emptyClick,

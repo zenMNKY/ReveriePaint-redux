@@ -68,7 +68,8 @@ import com.reverie.paint.core.allPalettes
 @Composable
 fun PalettesPage(
     vm: PaintViewModel,
-    onColorSelected: (String) -> Unit
+    onColorSelected: (String) -> Unit,
+    currentColorHex: String = vm.brushColor,
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -265,6 +266,7 @@ fun PalettesPage(
             PaletteGroupsList(
                 vm = vm,
                 onColorSelect = onColorSelected,
+                selectedColor = currentColorHex,
                 headerActions = { palette ->
                 Box {
                     Text(
@@ -357,7 +359,7 @@ fun PalettesPage(
                     Toast.makeText(context, context.getString(R.string.color_pal_removed_color), Toast.LENGTH_SHORT).show()
                 },
                 onEmptySlotClick = { palette ->
-                    vm.addColorToPalette(palette.id, vm.brushColor)
+                    vm.addColorToPalette(palette.id, currentColorHex)
                     Toast.makeText(context, context.getString(R.string.color_pal_saved_cur_color), Toast.LENGTH_SHORT).show()
                 },
             )
@@ -386,7 +388,7 @@ fun PalettesPage(
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Morandi.panelHi)
                                 .clickable {
-                                vm.addColorToPalette(pal.id, vm.brushColor)
+                                vm.addColorToPalette(pal.id, currentColorHex)
                                 showAddColorPalettePicker = false
                                 Toast.makeText(context, context.getString(R.string.color_pal_save_to, pal.name), Toast.LENGTH_SHORT).show()
                             }
@@ -435,7 +437,7 @@ fun PalettesPage(
                     stringResource(R.string.color_pal_create_btn),
                     onClick = {
                         if (newPaletteName.isNotBlank()) {
-                            vm.createNewPalette(newPaletteName.trim(), listOf(vm.brushColor))
+                            vm.createNewPalette(newPaletteName.trim(), listOf(currentColorHex))
                             showCreatePaletteDialog = false
                         }
                     },
