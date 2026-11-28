@@ -286,6 +286,25 @@ fun BrushPropertyPage(
                 )
             }
 
+            // Card 1.5: 笔触辅助 (防抖平滑 / 收尖), 与 Brush Studio「笔触」页同一组参数
+            BrushSectionCard(title = stringResource(R.string.brush_studio_stroke_assist)) {
+                ModernParamSlider(
+                    label = stringResource(R.string.brush_studio_dynamics_streamline),
+                    value = vm.brushStreamline,
+                    min = 0.0,
+                    max = 1.0,
+                    unit = ParamUnit.PERCENT,
+                ) { vm.updateBrushStreamline(it) }
+
+                ModernParamSlider(
+                    label = stringResource(R.string.brush_studio_dynamics_taper),
+                    value = vm.brushTaper,
+                    min = 0.0,
+                    max = 1.0,
+                    unit = ParamUnit.PERCENT,
+                ) { vm.updateBrushTaper(it) }
+            }
+
             // Card 2: 笔尖几何
             BrushSectionCard(title = stringResource(R.string.brush_group_geometry)) {
                 // 量程与引擎/Krita 对齐: 间距有 2% 下限且可 >100% (Krita setSpacing/autoSpacingCoeff),

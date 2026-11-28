@@ -557,6 +557,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     cancelCanvasTransformAnimators()
                     isPendingLongPress = false
                     isZoomToolDragging = true
+                    zoomToolLastDelta = 0f
                     zoomToolStartPos = screenPos
                     zoomToolStartCanvasZoom = canvasZoom
                     zoomToolStartPanX = canvasPanX
@@ -605,22 +606,30 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     if (isZoomToolDragging) {
                         val dx = screenPos.x - zoomToolStartPos.x
                         val dy = screenPos.y - zoomToolStartPos.y
-                        val dist = kotlin.math.hypot(dx, dy)
                         val slop = 8f * density
-                        if (dist >= slop) {
-                            val rawDelta = dx + dy
-                            val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
-                            val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                            val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
-                            val ratio = targetZoom / zoomToolStartCanvasZoom
-                            val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                            val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                            canvasZoom = targetZoom
-                            canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                            canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                            onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                            invalidate()
+                        // 拖动方向: 向右 / 向上 = 放大, 向左 / 向下 = 缩小
+                        val rawDelta = dx - dy
+                        // 连续死区: |rawDelta| 不超过 slop 时为 0, 超过后从 0 平滑增长。
+                        // 旧写法按 dist 门限再 ±slop, 沿 rawDelta=0 斜线移动时会在 -slop 与 +slop 之间整档跳变 (缩放突跳)
+                        val deadZoned = when {
+                            rawDelta > slop -> rawDelta - slop
+                            rawDelta < -slop -> rawDelta + slop
+                            else -> 0f
                         }
+                        // 限制单次事件的变化量: 笔贴到屏幕边缘时坐标可能出现单点跳变, 限幅后只会平滑追赶而不是缩放突变
+                        val maxStep = 48f * density
+                        val delta = deadZoned.coerceIn(zoomToolLastDelta - maxStep, zoomToolLastDelta + maxStep)
+                        zoomToolLastDelta = delta
+                        val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
+                        val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
+                        val ratio = targetZoom / zoomToolStartCanvasZoom
+                        val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
+                        val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
+                        canvasZoom = targetZoom
+                        canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
+                        canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
+                        onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
+                        invalidate()
                     }
                     return true
                 }

@@ -131,18 +131,18 @@ fun QuickActionWindow(
     val defaultW = with(density) {
         if (isCollapsed) 64.dp.toPx()
         else when (layoutMode) {
-            QuickActionLayoutMode.COLUMN -> 56.dp.toPx()
-            QuickActionLayoutMode.ROW -> 240.dp.toPx()
-            QuickActionLayoutMode.GRID_2 -> 110.dp.toPx()
-            QuickActionLayoutMode.GRID_3 -> 160.dp.toPx()
+            QuickActionLayoutMode.COLUMN -> 40.dp.toPx()
+            QuickActionLayoutMode.ROW -> 220.dp.toPx()
+            QuickActionLayoutMode.GRID_2 -> 96.dp.toPx()
+            QuickActionLayoutMode.GRID_3 -> 130.dp.toPx()
         }
     }
     val defaultH = with(density) {
         if (isCollapsed) 44.dp.toPx()
         else when (layoutMode) {
-            QuickActionLayoutMode.COLUMN -> 280.dp.toPx()
-            QuickActionLayoutMode.ROW -> 76.dp.toPx()
-            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> 160.dp.toPx()
+            QuickActionLayoutMode.COLUMN -> 270.dp.toPx()
+            QuickActionLayoutMode.ROW -> 66.dp.toPx()
+            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> 140.dp.toPx()
         }
     }
 
@@ -292,7 +292,7 @@ fun QuickActionWindow(
             Column(
                 modifier = Modifier
                     .wrapContentSize()
-                    .padding(6.dp),
+                    .padding(5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // 1. 顶部控制栏 (拖拽把手 + 折叠 + 设置 + 关闭)
@@ -301,9 +301,9 @@ fun QuickActionWindow(
                         .then(
                             when (layoutMode) {
                                 QuickActionLayoutMode.ROW -> Modifier.widthIn(min = 120.dp)
-                                QuickActionLayoutMode.COLUMN -> Modifier.width(44.dp)
-                                QuickActionLayoutMode.GRID_2 -> Modifier.width(96.dp)
-                                QuickActionLayoutMode.GRID_3 -> Modifier.width(144.dp)
+                                QuickActionLayoutMode.COLUMN -> Modifier.width(38.dp)
+                                QuickActionLayoutMode.GRID_2 -> Modifier.width(84.dp)
+                                QuickActionLayoutMode.GRID_3 -> Modifier.width(120.dp)
                             }
                         )
                         .height(DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP.dp)
@@ -475,8 +475,8 @@ fun QuickActionWindow(
                             // 单列底部配置齿轮
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(9.dp))
                                     .clickable { showEditDialog = true },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -484,7 +484,7 @@ fun QuickActionWindow(
                                     painter = painterResource(R.drawable.ic_settings),
                                     contentDescription = "Edit",
                                     tint = Morandi.subText.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }
@@ -643,15 +643,15 @@ private fun QuickActionButton(
         // 图标 + 文字标签
         Column(
             modifier = Modifier
-                .width(52.dp)
+                .width(44.dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(9.dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onClick()
                 }
-                .padding(vertical = 6.dp, horizontal = 2.dp),
+                .padding(vertical = 4.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -659,13 +659,13 @@ private fun QuickActionButton(
                 painter = painterResource(action.iconRes),
                 contentDescription = stringResource(action.titleRes),
                 tint = tint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = stringResource(action.titleRes),
                 color = if (isActivated) Morandi.onAccent else Morandi.subText,
-                fontSize = 9.sp,
+                fontSize = 8.sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
             )
@@ -674,9 +674,9 @@ private fun QuickActionButton(
         // 纯高质感图标胶囊
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(28.dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(9.dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -688,7 +688,7 @@ private fun QuickActionButton(
                 painter = painterResource(action.iconRes),
                 contentDescription = stringResource(action.titleRes),
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }

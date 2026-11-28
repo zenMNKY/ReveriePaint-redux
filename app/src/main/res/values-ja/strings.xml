@@ -976,6 +976,7 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">クイックレイヤー</string>
+    <string name="tool_quick_menu">クイックメニュー</string>
     <string name="quick_layer_window_title">クイックレイヤー</string>
     <string name="quick_action_toggle_quick_layer">クイックレイヤー</string>
     <string name="quick_layer_open_full_panel">レイヤーパネルを開く</string>

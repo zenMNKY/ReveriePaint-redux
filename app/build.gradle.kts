@@ -105,7 +105,10 @@ android {
             versionNameSuffix = "-test"
         }
         minSdk = 23
-        targetSdk = 33
+        // 35: Play Protect 在 targetSdk 比设备 Android API 低 2 个以上版本时会弹「为旧版 Android 构建」的不安全应用警告
+        // (旧值 33 在 Android 16+ 设备上触发)。35 在 Android 17 (API 37) 上仍不触发; 之后每升一个 Android 大版本需同步上调。
+        // 本应用已启用 edge-to-edge 且未使用旧式返回键回调 / 前台服务 / 固定方向, 因此升到 35 不改变现有行为。
+        targetSdk = 35
         versionCode = 74
         versionName = "1.11.3"
 

@@ -1016,6 +1016,7 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">快捷图层</string>
+    <string name="tool_quick_menu">快捷菜单喵</string>
     <string name="quick_layer_window_title">快捷图层</string>
     <string name="quick_action_toggle_quick_layer">快捷图层</string>
     <string name="quick_layer_open_full_panel">展开图层面板</string>

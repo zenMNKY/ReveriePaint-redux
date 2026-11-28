@@ -309,7 +309,7 @@ fun ToolButtonsContent(
                             desc = toolName,
                             modifier = Modifier.fillMaxHeight().width(32.dp),
                             onTap = {
-                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
+                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.QUICK_MENU || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
                                     tooltipTool = null
                                     onTool(t)
                                 } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
@@ -397,7 +397,7 @@ fun ToolButtonsContent(
                             desc = toolName,
                             modifier = Modifier.fillMaxWidth().height(32.dp),
                             onTap = {
-                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
+                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.QUICK_MENU || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
                                     tooltipTool = null
                                     onTool(t)
                                 } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
@@ -893,6 +893,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.QUICK_COLOR -> R.drawable.ic_palette
         Tool.QUICK_OKLCH -> R.drawable.ic_oklch
         Tool.QUICK_LAYER -> R.drawable.ic_layers
+        Tool.QUICK_MENU -> R.drawable.ic_dots_vertical
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
         Tool.SYMMETRY -> R.drawable.ic_flip_horizontal
         Tool.PERSPECTIVE -> R.drawable.ic_grid
