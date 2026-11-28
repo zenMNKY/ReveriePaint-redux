@@ -231,6 +231,18 @@ android {
         file(keystorePath).isFile
 
     signingConfigs {
+        // 固定 debug 签名: GitHub Actions 每次都是全新的 runner, 默认的 ~/.android/debug.keystore 每次重新生成,
+        // 导致每个 CI 出的 APK 签名都不同 -> 覆盖安装报「签名冲突」, 只能卸载重装, 设置 / 画笔 / 快捷键等数据随之丢失。
+        // 仓库内的 app/debug.keystore 是公开的标准 debug 密钥 (密码 android), 仅用于 debug 包与未配置发布密钥时的构建。
+        getByName("debug") {
+            val fixedDebugKeystore = file("debug.keystore")
+            if (fixedDebugKeystore.isFile) {
+                storeFile = fixedDebugKeystore
+                storePassword = "android"
+                this.keyAlias = "androiddebugkey"
+                this.keyPassword = "android"
+            }
+        }
         create("release") {
             if (hasReleaseSigning) {
                 storeFile = file(keystorePath!!)
