@@ -164,7 +164,12 @@ class HonorStylusAdapter : StylusBrandAdapter {
         } catch (e: Throwable) {
             Log.w(TAG, "Failed to register receiver with RECEIVER_EXPORTED, trying fallback: ${e.message}")
             try {
-                targetContext.registerReceiver(stylusBroadcastReceiver, filter)
+                ContextCompat.registerReceiver(
+                    targetContext,
+                    stylusBroadcastReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
                 isReceiverRegistered = true
                 registeredContextRef = WeakReference(targetContext)
                 Log.i(TAG, "Honor stylus broadcast receiver registered via fallback")

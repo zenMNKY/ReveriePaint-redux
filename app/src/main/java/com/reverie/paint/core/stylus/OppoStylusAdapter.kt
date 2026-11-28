@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -100,7 +101,8 @@ class OppoStylusAdapter : StylusBrandAdapter {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(pencilBroadcastReceiver, filter, Context.RECEIVER_EXPORTED)
             } else {
-                context.registerReceiver(pencilBroadcastReceiver, filter)
+                // 旧系统: 同样走 ContextCompat 并显式声明 EXPORTED (targetSdk>=34 时 lint 要求必须带导出标志, 低版本会忽略该标志)
+                ContextCompat.registerReceiver(context, pencilBroadcastReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
             }
             isReceiverRegistered = true
         } catch (_: Throwable) {}
