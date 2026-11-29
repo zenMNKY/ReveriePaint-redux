@@ -73,6 +73,7 @@ enum class Tool(
     QUICK_LAYER("quick_layer", "快捷图层", ToolGroup.VIEW),
     /** 快捷菜单 (光标处的编辑菜单): 一次性动作按钮, 不切换工具、没有「打开」状态 */
     QUICK_MENU("quick_menu", "快捷菜单", ToolGroup.VIEW),
+    COUNTDOWN("countdown", "倒计时", ToolGroup.VIEW),
     DRAWING_GUIDE("drawing_guide", "绘图辅助", ToolGroup.OTHER),
     SYMMETRY("symmetry", "对称", ToolGroup.OTHER),
     PERSPECTIVE("perspective", "透视", ToolGroup.OTHER),

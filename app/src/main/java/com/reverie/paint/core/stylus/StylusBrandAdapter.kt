@@ -86,6 +86,8 @@ interface StylusBrandAdapter {
      */
     val isPrimaryButtonHeld: Boolean get() = isSideButtonPressed
     val isSecondaryButtonHeld: Boolean get() = false
+    /** 第三个笔键 (通用手写笔 / 数位板的中键等) 是否被按住; 多数品牌没有 */
+    val isTertiaryButtonHeld: Boolean get() = false
 
     /**
      * Notifies the adapter that the stylus left the hover field (ACTION_HOVER_EXIT).

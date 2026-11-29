@@ -192,14 +192,24 @@ private fun resolveScratchpadTilt(
 }
 
 /**
- * 每个采样点的笔身旋转 (度): 取 AXIS_RZ 并按 Krita/Qt 口径换算 (见 [BarrelRotationPolicy])。
+ * 读取 Pro 的笔身侧旋，其他情况下取 AXIS_RZ 并按 Krita/Qt 口径换算 (见 [BarrelRotationPolicy])。
  * 设备不上报该轴时保持 0 —— AXIS_RZ 的缺省读数 0 弧度换算后是 180°, 会误驱动 Rotation 动态。
  */
 private fun resolveScratchpadRotation(
+    vm: PaintViewModel,
     state: ScratchpadPointerState,
     event: MotionEvent,
-    rzRad: Float,
+    index: Int,
+    history: Int,
 ) {
+    val roll = vm.barrelRoll
+    if (roll != null) {
+        val posture = roll.penPostureDegrees(event, index, history)
+        if (posture.isFinite()) {
+            state.effRotation = posture.toFloat()
+            return
+        }
+    }
     val supported = state.barrelRotationSupported ?: run {
         val v = try {
             event.device?.getMotionRange(MotionEvent.AXIS_RZ) != null
@@ -209,7 +219,16 @@ private fun resolveScratchpadRotation(
         state.barrelRotationSupported = v
         v
     }
-    state.effRotation = if (supported) BarrelRotationPolicy.fromRadians(rzRad).toFloat() else 0f
+    if (!supported) {
+        state.effRotation = 0f
+        return
+    }
+    val rzRad = if (history < 0) {
+        event.getAxisValue(MotionEvent.AXIS_RZ, index)
+    } else {
+        event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, index, history)
+    }
+    state.effRotation = BarrelRotationPolicy.fromRadians(rzRad).toFloat()
 }
 
 /** 压力取值：设备不报压力（<=0）时回退 fallback，口径与主画布一致 */
@@ -257,7 +276,7 @@ private fun scratchpadPoint(
         event.getAxisValue(MotionEvent.AXIS_TILT, idx),
         event.getAxisValue(MotionEvent.AXIS_ORIENTATION, idx),
     )
-    resolveScratchpadRotation(state, event, event.getAxisValue(MotionEvent.AXIS_RZ, idx))
+    resolveScratchpadRotation(vm, state, event, idx, -1)
     return scratchpadPoint(
         vm, event.getX(idx), event.getY(idx), rawPressure,
         state.effTiltX, state.effTiltY, state.effRotation, event.eventTime,
@@ -280,7 +299,7 @@ private fun scratchpadHistoricalPoint(
         event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, idx, h),
         event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, idx, h),
     )
-    resolveScratchpadRotation(state, event, event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, idx, h))
+    resolveScratchpadRotation(vm, state, event, idx, h)
     return scratchpadPoint(
         vm, hx, hy, rawPressure,
         state.effTiltX, state.effTiltY, state.effRotation, event.getHistoricalEventTime(h),
@@ -425,6 +444,7 @@ internal fun ScratchpadCanvas(
     onStrokeStart: (ScratchPoint) -> Unit,
     onStrokeAddPoints: (List<ScratchPoint>) -> Unit,
     onStrokeEnd: () -> Unit,
+    onStrokeCancel: () -> Unit = onStrokeEnd,
     modifier: Modifier = Modifier,
 ) {
     // 与主画布同源的手写笔输入：Compose 的 PointerInputChange 不暴露 tilt，
@@ -479,19 +499,21 @@ internal fun ScratchpadCanvas(
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
                     if (event.getPointerId(event.actionIndex) == state.pointerId) {
+                        val canceled = com.reverie.paint.ui.painting.canvas.isPointerCanceledEvent(event)
                         state.reset()
                         vm.scratchpadLiveInput = -1f
                         vm.scratchpadLiveOutput = -1f
-                        onStrokeEnd()
+                        if (canceled) onStrokeCancel() else onStrokeEnd()
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (state.pointerId >= 0) {
+                        val canceled = event.actionMasked == MotionEvent.ACTION_CANCEL
                         state.reset()
                         vm.scratchpadLiveInput = -1f
                         vm.scratchpadLiveOutput = -1f
-                        onStrokeEnd()
+                        if (canceled) onStrokeCancel() else onStrokeEnd()
                     }
                     true
                 }
@@ -994,6 +1016,18 @@ internal fun BrushStudioScratchpadPanel(
                             ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
                             nextFrame = bufs.snapshotToDisplaySlot()
                         }
+                    }
+                },
+                onStrokeCancel = {
+                    isDrawing = false
+                    smoothSession.reset()
+                    currentStroke.clear()
+                    val bufs = renderBuffers
+                    vm.runCore(render = false) {
+                        ReverieCoreBridge.scratchpadStrokeEnd()
+                    }
+                    if (bufs != null) {
+                        replayStrokesOnEngine(bufs)
                     }
                 },
                 modifier = Modifier.fillMaxSize(),

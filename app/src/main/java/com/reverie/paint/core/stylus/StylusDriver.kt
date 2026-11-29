@@ -9,6 +9,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.GenericButtonKind
+import com.reverie.paint.model.GenericStylusProtocol
 import com.reverie.paint.core.executeStylusAction
 import com.reverie.paint.core.oppoPencilModel
 
@@ -149,6 +151,9 @@ class StylusDriver(
      * Prevents cross-brand event leakage (e.g. HUAWEI M-Pencil intercepting Samsung S Pen KeyEvents).
      */
     fun getActiveAdapter(): StylusBrandAdapter? {
+        if (vm.genericStylusEnabled) {
+            return getAdapterForBrand(StylusBrand.GENERIC)
+        }
         val brand = cachedPrimaryBrand ?: run {
             val d = detectDevices().firstOrNull()
             cachedPrimaryBrand = d?.brand
@@ -156,9 +161,6 @@ class StylusDriver(
         }
         if (hasDedicatedActiveStylus && brand != null && brand != StylusBrand.GENERIC) {
             return getAdapterForBrand(brand)
-        }
-        if (vm.genericStylusEnabled) {
-            return getAdapterForBrand(StylusBrand.GENERIC)
         }
         return null
     }
@@ -213,6 +215,9 @@ class StylusDriver(
             return true
         }
         val btn = event.buttonState
+        if (vm.genericStylusEnabled || brand == StylusBrand.GENERIC) {
+            return com.reverie.paint.model.GenericStylusProtocol.hasAnySideButtonBit(btn)
+        }
         return (btn and (MotionEvent.BUTTON_STYLUS_PRIMARY or
                 MotionEvent.BUTTON_STYLUS_SECONDARY or
                 MotionEvent.BUTTON_SECONDARY or
@@ -234,39 +239,44 @@ class StylusDriver(
             cachedPrimaryBrand = d?.brand
             d?.brand
         }
-        val (primaryId, secondaryId) = when (brand) {
-            StylusBrand.HUAWEI_MPENCIL -> vm.huaweiSingleClickAction to "none"
-            StylusBrand.HONOR_MAGIC_PENCIL -> vm.honorSingleClickAction to "none"
-            StylusBrand.SAMSUNG_SPEN -> vm.samsungSingleClickAction to "none"
-            StylusBrand.XIAOMI_STYLUS -> vm.xiaomiPrimaryButtonAction to vm.xiaomiSecondaryButtonAction
-            StylusBrand.VIVO_PENCIL -> vm.vivoPrimaryClickAction to vm.vivoSecondaryClickAction
+        // 各品牌「主 / 副 / 第三」笔键当前绑定的动作 id (第三键目前只有通用手写笔 / 数位板有)
+        val (primaryId, secondaryId, tertiaryId) = when (brand) {
+            StylusBrand.HUAWEI_MPENCIL -> Triple(vm.huaweiSingleClickAction, "none", "none")
+            StylusBrand.HONOR_MAGIC_PENCIL -> Triple(vm.honorSingleClickAction, "none", "none")
+            StylusBrand.SAMSUNG_SPEN -> Triple(vm.samsungSingleClickAction, "none", "none")
+            StylusBrand.XIAOMI_STYLUS -> Triple(vm.xiaomiPrimaryButtonAction, vm.xiaomiSecondaryButtonAction, "none")
+            StylusBrand.VIVO_PENCIL -> Triple(vm.vivoPrimaryClickAction, vm.vivoSecondaryClickAction, "none")
             StylusBrand.GENERIC ->
-                if (vm.genericStylusEnabled) vm.genericPrimaryButtonAction to vm.genericSecondaryButtonAction
-                else "none" to "none"
-            else -> "none" to "none"
+                if (vm.genericStylusEnabled) {
+                    Triple(vm.genericPrimaryButtonAction, vm.genericSecondaryButtonAction, vm.genericTertiaryButtonAction)
+                } else {
+                    Triple("none", "none", "none")
+                }
+            else -> Triple("none", "none", "none")
         }
         val primaryHold = StylusAction.fromActionId(primaryId).isHoldNavigation
         val secondaryHold = StylusAction.fromActionId(secondaryId).isHoldNavigation
-        if (!primaryHold && !secondaryHold) return null
+        val tertiaryHold = StylusAction.fromActionId(tertiaryId).isHoldNavigation
+        if (!primaryHold && !secondaryHold && !tertiaryHold) return null
 
         val adapter = getActiveAdapter()
         var primaryDown = adapter?.isPrimaryButtonHeld == true
         var secondaryDown = adapter?.isSecondaryButtonHeld == true
-        if (!primaryDown && !secondaryDown) {
+        var tertiaryDown = adapter?.isTertiaryButtonHeld == true
+        if (!primaryDown && !secondaryDown && !tertiaryDown) {
+            // 适配器没有追踪到按键 (如 vivo 走标准 buttonState): 直接用通用手写笔协议解析 MotionEvent 按键位
             val st = event.buttonState
-            val hasStylusSpecific =
-                (st and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)) != 0
-            if (hasStylusSpecific) {
-                primaryDown = (st and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
-                secondaryDown = (st and MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
-            } else {
-                primaryDown = (st and MotionEvent.BUTTON_SECONDARY) != 0
-                secondaryDown = (st and (MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_BACK or MotionEvent.BUTTON_FORWARD)) != 0
-            }
+            val action = event.actionMasked
+            val actionButton = event.actionButton
+            val stylusChannel = GenericStylusProtocol.isStylusSpecificChannel(st, actionButton, false)
+            primaryDown = GenericStylusProtocol.isMotionButtonDown(GenericButtonKind.PRIMARY, st, action, actionButton, stylusChannel)
+            secondaryDown = GenericStylusProtocol.isMotionButtonDown(GenericButtonKind.SECONDARY, st, action, actionButton, stylusChannel)
+            tertiaryDown = GenericStylusProtocol.isMotionButtonDown(GenericButtonKind.TERTIARY, st, action, actionButton, stylusChannel)
         }
         val action = when {
             primaryDown && primaryHold -> StylusAction.fromActionId(primaryId)
             secondaryDown && secondaryHold -> StylusAction.fromActionId(secondaryId)
+            tertiaryDown && tertiaryHold -> StylusAction.fromActionId(tertiaryId)
             else -> return null
         }
         return when (action) {
@@ -341,8 +351,11 @@ class StylusDriver(
             keyCode == KeyEvent.KEYCODE_BUTTON_1 ||
             keyCode == KeyEvent.KEYCODE_BUTTON_2 ||
             keyCode == KeyEvent.KEYCODE_BUTTON_3 ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_4 ||
             keyCode == KeyEvent.KEYCODE_BUTTON_A ||
             keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_X ||
+            keyCode == KeyEvent.KEYCODE_FORWARD ||
             keyCode == 304 || keyCode == 305 ||
             keyCode == 308 || keyCode == 309 || keyCode == 310 || keyCode == 311 ||
             keyCode == KeyEvent.KEYCODE_CAMERA ||
@@ -405,6 +418,7 @@ class StylusDriver(
             StylusBrand.XIAOMI_STYLUS -> vm.xiaomiDoubleTapAction
             StylusBrand.OPPO_ONEPLUS -> vm.oppoDoubleTapAction
             StylusBrand.VIVO_PENCIL -> vm.vivoDoubleTapAction
+            StylusBrand.GENERIC -> if (vm.genericStylusEnabled) vm.genericDoubleTapAction else "none"
             else -> "none"
         }
         if (actionId.trim().equals("none", ignoreCase = true)) return false

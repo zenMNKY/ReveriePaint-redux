@@ -291,7 +291,8 @@ fun ToolButtonsContent(
                 } else {
                     Modifier.background(Morandi.panel.copy(alpha = opacity.toFloat()))
                 }
-            ),
+            )
+            .glassBorder(shape),
     ) {
         if (isHorizontal) {
             Row(
@@ -309,7 +310,7 @@ fun ToolButtonsContent(
                             desc = toolName,
                             modifier = Modifier.fillMaxHeight().width(32.dp),
                             onTap = {
-                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.QUICK_MENU || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
+                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.QUICK_MENU || t == Tool.COUNTDOWN || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
                                     tooltipTool = null
                                     onTool(t)
                                 } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
@@ -333,6 +334,7 @@ fun ToolButtonsContent(
                                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
+                                Tool.COUNTDOWN -> vm.countdownWindowOpen
                                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -397,7 +399,7 @@ fun ToolButtonsContent(
                             desc = toolName,
                             modifier = Modifier.fillMaxWidth().height(32.dp),
                             onTap = {
-                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.QUICK_MENU || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
+                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.QUICK_MENU || t == Tool.COUNTDOWN || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
                                     tooltipTool = null
                                     onTool(t)
                                 } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
@@ -421,6 +423,7 @@ fun ToolButtonsContent(
                                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
+                                Tool.COUNTDOWN -> vm.countdownWindowOpen
                                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -637,6 +640,7 @@ fun SlidersPanelContent(
                 Modifier.background(Morandi.panel.copy(alpha = opacity.toFloat()))
             }
         )
+        .glassBorder(shape)
 
     if (isHorizontal) {
         Row(
@@ -646,28 +650,17 @@ fun SlidersPanelContent(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            SliderPanelColorButton(
+                brushColor = brushColor,
                 modifier = Modifier
                     .width(32.dp)
-                    .fillMaxHeight()
-                    .tapOrDragGesture(
-                        onTap = onOpenColor,
-                        onDragStart = onColorDropStart,
-                        onDragMove = onColorDropMove,
-                        onDragEnd = onColorDropEnd,
-                        onDragCancel = onColorDropCancel,
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val parsedColor = parseColor(brushColor)
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(parsedColor.copy(alpha = 0.85f))
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                )
-            }
+                    .fillMaxHeight(),
+                onOpenColor = onOpenColor,
+                onColorDropStart = onColorDropStart,
+                onColorDropMove = onColorDropMove,
+                onColorDropEnd = onColorDropEnd,
+                onColorDropCancel = onColorDropCancel,
+            )
             Spacer(Modifier.width(6.dp))
             BrushSizeGroup(
                 vm = vm,
@@ -703,28 +696,17 @@ fun SlidersPanelContent(
                 .padding(top = 4.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
+            SliderPanelColorButton(
+                brushColor = brushColor,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
-                    .tapOrDragGesture(
-                        onTap = onOpenColor,
-                        onDragStart = onColorDropStart,
-                        onDragMove = onColorDropMove,
-                        onDragEnd = onColorDropEnd,
-                        onDragCancel = onColorDropCancel,
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val parsedColor = parseColor(brushColor)
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(parsedColor.copy(alpha = 0.85f))
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                )
-            }
+                    .height(32.dp),
+                onOpenColor = onOpenColor,
+                onColorDropStart = onColorDropStart,
+                onColorDropMove = onColorDropMove,
+                onColorDropEnd = onColorDropEnd,
+                onColorDropCancel = onColorDropCancel,
+            )
             Spacer(Modifier.height(5.dp))
             BrushSizeGroup(
                 vm = vm,
@@ -753,6 +735,40 @@ fun SlidersPanelContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SliderPanelColorButton(
+    brushColor: String,
+    modifier: Modifier,
+    onOpenColor: () -> Unit,
+    onColorDropStart: ((Offset) -> Unit)?,
+    onColorDropMove: ((Offset) -> Unit)?,
+    onColorDropEnd: ((Offset) -> Unit)?,
+    onColorDropCancel: (() -> Unit)?,
+) {
+    val parsedColor = remember(brushColor) {
+        runCatching { parseColor(brushColor) }.getOrElse { Color.Black }
+    }
+    Box(
+        modifier = modifier.tapOrDragGesture(
+            onTap = onOpenColor,
+            onDragStart = onColorDropStart,
+            onDragMove = onColorDropMove,
+            onDragEnd = onColorDropEnd,
+            onDragCancel = onColorDropCancel,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 实心满不透明度渲染色块, 避免与半透明滑块面板底色叠加产生色差
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(parsedColor)
+                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+        )
     }
 }
 
@@ -894,6 +910,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.QUICK_OKLCH -> R.drawable.ic_oklch
         Tool.QUICK_LAYER -> R.drawable.ic_layers
         Tool.QUICK_MENU -> R.drawable.ic_dots_vertical
+        Tool.COUNTDOWN -> R.drawable.ic_countdown
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
         Tool.SYMMETRY -> R.drawable.ic_flip_horizontal
         Tool.PERSPECTIVE -> R.drawable.ic_grid
