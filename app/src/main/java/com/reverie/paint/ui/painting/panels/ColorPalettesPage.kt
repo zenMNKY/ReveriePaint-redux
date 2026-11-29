@@ -77,11 +77,8 @@ fun PalettesPage(
 
     var showCreatePaletteDialog by remember { mutableStateOf(false) }
     var newPaletteName by remember { mutableStateOf("") }
-    var showRenameDialog by remember { mutableStateOf<PaintViewModel.ColorPaletteItem?>(null) }
-    var renamePaletteText by remember { mutableStateOf("") }
     var showAddColorPalettePicker by remember { mutableStateOf(false) }
     var showTopPlusMenu by remember { mutableStateOf(false) }
-    var activeMenuPalette by remember { mutableStateOf<PaintViewModel.ColorPaletteItem?>(null) }
 
     // Image Picker Launcher for palette extraction
     val importPaletteImageLauncher = rememberLauncherForActivityResult(
@@ -267,93 +264,7 @@ fun PalettesPage(
                 vm = vm,
                 onColorSelect = onColorSelected,
                 selectedColor = currentColorHex,
-                headerActions = { palette ->
-                Box {
-                    Text(
-                        text = "⋯",
-                        color = Morandi.subText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { activeMenuPalette = palette }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-
-                    ReDropdownMenu(
-                        expanded = activeMenuPalette?.id == palette.id,
-                        onDismissRequest = { activeMenuPalette = null }
-                    ) {
-                        ReDropdownMenuItem(
-                            text = stringResource(R.string.color_pal_export_code),
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_copy),
-                                    contentDescription = null,
-                                    tint = Morandi.icon,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            onClick = {
-                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val hexList = palette.colors.joinToString(", ")
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("palette", hexList))
-                                activeMenuPalette = null
-                                Toast.makeText(context, context.getString(R.string.color_pal_export_copied, palette.name), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                        ReDropdownMenuItem(
-                            text = stringResource(R.string.color_pal_duplicate),
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_copy),
-                                    contentDescription = null,
-                                    tint = Morandi.icon,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            onClick = {
-                                vm.duplicatePalette(palette.id)
-                                activeMenuPalette = null
-                                Toast.makeText(context, context.getString(R.string.color_pal_duplicated_toast), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                        ReDropdownMenuItem(
-                            text = stringResource(R.string.color_pal_rename),
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_brush),
-                                    contentDescription = null,
-                                    tint = Morandi.icon,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            onClick = {
-                                renamePaletteText = palette.name
-                                showRenameDialog = palette
-                                activeMenuPalette = null
-                            }
-                        )
-                        ReDropdownMenuItem(
-                            text = stringResource(R.string.color_pal_delete),
-                            isDestructive = true,
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_erase),
-                                    contentDescription = null,
-                                    tint = Morandi.accentHi,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            onClick = {
-                                vm.deletePalette(palette.id)
-                                activeMenuPalette = null
-                                Toast.makeText(context, context.getString(R.string.color_pal_deleted_toast), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
-                }
-                },
+                headerActions = { palette -> PaletteGroupMenuButton(vm, palette) },
                 onColorLongPress = { palette, colorIdx ->
                     vm.removeColorFromPalette(palette.id, colorIdx)
                     Toast.makeText(context, context.getString(R.string.color_pal_removed_color), Toast.LENGTH_SHORT).show()
@@ -446,49 +357,6 @@ fun PalettesPage(
             },
             dismissButton = {
                 ReTextButton(stringResource(R.string.common_cancel), { showCreatePaletteDialog = false }, textColor = Morandi.subText)
-            }
-        )
-    }
-
-    // Dialog: Rename Palette
-    if (showRenameDialog != null) {
-        TextInputGuard(vm)
-        val palToRename = showRenameDialog!!
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = null },
-            containerColor = Morandi.panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text(stringResource(R.string.color_pal_rename_title), color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = renamePaletteText,
-                    onValueChange = { renamePaletteText = it },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Morandi.panelHi,
-                        unfocusedContainerColor = Morandi.panelHi,
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                ReTextButton(
-                    stringResource(R.string.common_confirm),
-                    onClick = {
-                        if (renamePaletteText.isNotBlank()) {
-                            vm.renamePalette(palToRename.id, renamePaletteText.trim())
-                            showRenameDialog = null
-                        }
-                    },
-                    textColor = Morandi.accent,
-                )
-            },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { showRenameDialog = null }, textColor = Morandi.subText)
             }
         )
     }

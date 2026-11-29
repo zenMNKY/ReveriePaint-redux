@@ -768,6 +768,9 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var isZoomToolDragging = false
     /** 上一次应用的缩放拖动量 (px, 已扣除死区), 用于限制单次事件的突变, 避免屏幕边缘处坐标跳变造成缩放抖动 */
     internal var zoomToolLastDelta = 0f
+    /** 缩放拖动量的指数滑动平均值 (px) 与上一事件时间, 见 applyZoomToolDrag */
+    internal var zoomToolSmoothDelta = 0f
+    internal var zoomToolLastEventTime = 0L
 
     /**
      * 供全屏覆盖层 (速创形状编辑器) 在编辑期间驱动画布平移/缩放。

@@ -387,12 +387,12 @@ fun QuickActionWindow(
                                 )
                             }
 
-                            // 标题
-                            Text(
-                                text = stringResource(R.string.quick_action_window_title),
-                                color = Morandi.subText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
+                            // 标题: 用快捷操作图标代替文字, 窄窗口里也不会折行把右侧的编辑 / 关闭按钮挤出去
+                            Icon(
+                                painter = painterResource(R.drawable.ic_shortcut),
+                                contentDescription = stringResource(R.string.quick_action_window_title),
+                                tint = Morandi.subText,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
 

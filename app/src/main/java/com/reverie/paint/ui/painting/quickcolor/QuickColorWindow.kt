@@ -79,6 +79,7 @@ import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
 import com.reverie.paint.core.fitQuickColorInsideHost
 import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
+import com.reverie.paint.ui.painting.panels.PaletteGroupMenuButton
 import com.reverie.paint.ui.painting.panels.PaletteGroupsList
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
@@ -985,6 +986,8 @@ internal fun QuickColorPalettesTab(
                         modifier = Modifier.size(10.dp),
                     )
                 }
+                // ⋯ 菜单 (导出 / 复制 / 重命名 / 删除): 位于「+」与「≡」把手之间, 与主色板页一致
+                PaletteGroupMenuButton(vm, palette)
             },
             onColorLongPress = { palette, colorIdx ->
                 vm.removeColorFromPalette(palette.id, colorIdx)
