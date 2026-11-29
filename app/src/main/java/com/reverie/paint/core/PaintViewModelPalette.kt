@@ -35,6 +35,23 @@ internal fun PaintViewModel.removeColorFromPalette(paletteId: String, index: Int
     persistUserPalettes()
 }
 
+/**
+ * 把色板里下标 [from] 的色块移到下标 [to] (按「取出再插入」语义, 其余色块顺延); 越界或不变时什么都不做。
+ * 用于拖动重排色块, 一次拖动结束调用一次并落盘。
+ */
+internal fun PaintViewModel.movePaletteColor(paletteId: String, from: Int, to: Int) {
+    val pal = userPalettes.firstOrNull { it.id == paletteId } ?: return
+    if (from !in pal.colors.indices || to !in pal.colors.indices || from == to) return
+    userPalettes = userPalettes.map {
+        if (it.id == paletteId) {
+            val list = it.colors.toMutableList()
+            list.add(to, list.removeAt(from))
+            it.copy(colors = list)
+        } else it
+    }
+    persistUserPalettes()
+}
+
 internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<String> = emptyList()) {
     val newPal = ColorPaletteItem(
         id = "palette_${System.currentTimeMillis()}",

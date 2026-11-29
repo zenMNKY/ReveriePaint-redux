@@ -51,6 +51,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.reverie.paint.model.ColorCompareBubbleGeometry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -782,77 +789,221 @@ fun SquarePaletteSwatchesGrid(
     selectedColor: String? = null,
     onColorSelect: (String) -> Unit,
     onColorLongPress: ((Int) -> Unit)? = null,
-    onEmptySlotClick: (() -> Unit)? = null
+    onEmptySlotClick: (() -> Unit)? = null,
+    /**
+     * 非 null 时启用「长按后拖动重排」: 拖动结束回调 (原下标, 目标下标)。
+     * 此时长按不再立即触发 [onColorLongPress]: 长按后原地松手 (没有拖动) 才触发它 (保持原有的长按删除行为),
+     * 拖动了则只做重排。为 null 时保持旧行为: 长按立即触发 [onColorLongPress]。
+     */
+    onColorMove: ((from: Int, to: Int) -> Unit)? = null,
 ) {
     val cols = 8
-    val count = maxOf(16, colors.size)
-    val rows = (count + cols - 1) / cols
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val padPx = with(density) { 4.dp.toPx() }
+    val gapPx = with(density) { 3.dp.toPx() }
+    val cellHeightPx = with(density) { 16.dp.toPx() }
 
-    Column(
+    // 拖动状态: 拖动期间用 previewColors 实时重排, 被拖色块跟随手指, 松手时一次性提交
+    val currentColors by rememberUpdatedState(colors)
+    val currentOnMove by rememberUpdatedState(onColorMove)
+    val currentOnLongPress by rememberUpdatedState(onColorLongPress)
+    var gridWidthPx by remember { mutableFloatStateOf(0f) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var dragIndex by remember { mutableIntStateOf(-1) }
+    var dragPos by remember { mutableStateOf(Offset.Zero) }
+    var dragOrigin by remember { mutableStateOf(Offset.Zero) }
+    var dragTravelled by remember { mutableStateOf(false) }
+    var previewColors by remember { mutableStateOf<List<String>?>(null) }
+
+    val shown = previewColors ?: colors
+    val count = maxOf(16, shown.size)
+    val rows = (count + cols - 1) / cols
+    val travelThresholdPx = with(density) { 10.dp.toPx() }
+
+    fun cellW(): Float = ((gridWidthPx - 2 * padPx - (cols - 1) * gapPx) / cols).coerceAtLeast(1f)
+
+    /** 手指位置 -> 目标下标 (限制在已有色块范围内) */
+    fun indexAt(p: Offset, size: Int): Int {
+        val w = cellW()
+        val col = ((p.x - padPx) / (w + gapPx)).toInt().coerceIn(0, cols - 1)
+        val row = ((p.y - padPx) / (cellHeightPx + gapPx)).toInt().coerceIn(0, rows - 1)
+        return (row * cols + col).coerceIn(0, (size - 1).coerceAtLeast(0))
+    }
+
+    fun resetDrag() {
+        dragStartIndex = -1
+        dragIndex = -1
+        dragTravelled = false
+        previewColors = null
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(Morandi.panelHi)
-            .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        for (r in 0 until rows) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                for (c in 0 until cols) {
-                    val idx = r * cols + c
-                    val hex = colors.getOrNull(idx)
-                    val bg = if (hex != null) {
-                        try {
-                            Color(AColor.parseColor(hex))
-                        } catch (e: Exception) {
-                            Color.Transparent
-                        }
-                    } else {
-                        Morandi.panel.copy(alpha = 0.6f)
-                    }
-
-                    val isSelected = hex != null && selectedColor != null &&
-                            hex.equals(selectedColor, ignoreCase = true)
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(bg)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 0.dp,
-                                color = if (isSelected) Morandi.accent else Color.Transparent,
-                                shape = RoundedCornerShape(3.dp)
-                            )
-                            .then(
-                                if (hex != null) {
-                                    Modifier.combinedClickable(
-                                        onClick = { onColorSelect(hex) },
-                                        onLongClick = { onColorLongPress?.invoke(idx) }
-                                    )
-                                } else if (onEmptySlotClick != null) {
-                                    Modifier.clickable(onClick = onEmptySlotClick)
-                                } else {
-                                    Modifier
+            .onSizeChanged { gridWidthPx = it.width.toFloat() }
+            .then(
+                if (onColorMove != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                val list = currentColors
+                                val idx = indexAt(offset, maxOf(list.size, 1))
+                                // 只能拿起已有色块 (空位和「+」不可拖)
+                                if (list.isNotEmpty() && idx in list.indices && offset.y >= 0f) {
+                                    dragStartIndex = idx
+                                    dragIndex = idx
+                                    dragPos = offset
+                                    dragOrigin = offset
+                                    dragTravelled = false
+                                    previewColors = list
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (hex == null && onEmptySlotClick != null && idx == colors.size) {
-                            Text(
-                                text = "+",
-                                color = Morandi.subText.copy(alpha = 0.5f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Light
-                            )
+                            },
+                            onDrag = { change, amount ->
+                                if (dragStartIndex < 0) return@detectDragGesturesAfterLongPress
+                                change.consume()
+                                dragPos += amount
+                                if ((dragPos - dragOrigin).getDistance() > travelThresholdPx) dragTravelled = true
+                                val list = previewColors ?: return@detectDragGesturesAfterLongPress
+                                val target = indexAt(dragPos, list.size)
+                                if (target != dragIndex) {
+                                    val moved = list.toMutableList()
+                                    moved.add(target, moved.removeAt(dragIndex))
+                                    previewColors = moved
+                                    dragIndex = target
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragEnd = {
+                                val from = dragStartIndex
+                                val to = dragIndex
+                                val travelled = dragTravelled
+                                resetDrag()
+                                if (from >= 0) {
+                                    when {
+                                        to != from -> currentOnMove?.invoke(from, to)
+                                        // 长按后原地松手: 保持旧行为 (长按删除)
+                                        !travelled -> currentOnLongPress?.invoke(from)
+                                    }
+                                }
+                            },
+                            onDragCancel = { resetDrag() },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Morandi.panelHi)
+                .padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            for (r in 0 until rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    for (c in 0 until cols) {
+                        val idx = r * cols + c
+                        val hex = shown.getOrNull(idx)
+                        val bg = if (hex != null) {
+                            try {
+                                Color(AColor.parseColor(hex))
+                            } catch (e: Exception) {
+                                Color.Transparent
+                            }
+                        } else {
+                            Morandi.panel.copy(alpha = 0.6f)
+                        }
+
+                        val isSelected = hex != null && selectedColor != null &&
+                                hex.equals(selectedColor, ignoreCase = true)
+                        // 被拖起的色块: 原位置显示成淡色空槽, 实体跟随手指 (见下方覆盖层)
+                        val isLifted = dragStartIndex >= 0 && idx == dragIndex
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (isLifted) Morandi.panel.copy(alpha = 0.6f) else bg)
+                                .border(
+                                    width = if (isSelected && !isLifted) 1.5.dp else 0.dp,
+                                    color = if (isSelected && !isLifted) Morandi.accent else Color.Transparent,
+                                    shape = RoundedCornerShape(3.dp)
+                                )
+                                .then(
+                                    if (hex != null) {
+                                        if (onColorMove != null) {
+                                            // 长按 / 拖动由外层容器统一处理 (拖动重排)。这里仍声明一个空的 onLongClick:
+                                            // 让长按后原地松手被当作「长按」而不是再触发一次点击选色
+                                            Modifier.combinedClickable(
+                                                onClick = { onColorSelect(hex) },
+                                                onLongClick = {},
+                                            )
+                                        } else {
+                                            Modifier.combinedClickable(
+                                                onClick = { onColorSelect(hex) },
+                                                onLongClick = { onColorLongPress?.invoke(idx) }
+                                            )
+                                        }
+                                    } else if (onEmptySlotClick != null) {
+                                        Modifier.clickable(onClick = onEmptySlotClick)
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (hex == null && onEmptySlotClick != null && idx == shown.size) {
+                                Text(
+                                    text = "+",
+                                    color = Morandi.subText.copy(alpha = 0.5f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Light
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // 被拖起的色块覆盖层: 放大一点、带阴影, 中心跟随手指
+        val lifted = previewColors?.getOrNull(dragIndex)
+        if (dragStartIndex >= 0 && lifted != null) {
+            val w = cellW()
+            val liftedColor = try {
+                Color(AColor.parseColor(lifted))
+            } catch (e: Exception) {
+                Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            (dragPos.x - w / 2f).toInt(),
+                            (dragPos.y - cellHeightPx / 2f).toInt(),
+                        )
+                    }
+                    .width(with(density) { w.toDp() })
+                    .height(16.dp)
+                    .zIndex(1f)
+                    .graphicsLayer {
+                        scaleX = 1.25f
+                        scaleY = 1.25f
+                    }
+                    .shadow(4.dp, RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(liftedColor)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(3.dp)),
+            )
         }
     }
 }

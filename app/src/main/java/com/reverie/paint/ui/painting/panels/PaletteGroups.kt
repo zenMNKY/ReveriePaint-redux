@@ -48,6 +48,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PaintViewModel.ColorPaletteItem
 import com.reverie.paint.core.allPalettes
 import com.reverie.paint.core.movePalette
+import com.reverie.paint.core.movePaletteColor
 import com.reverie.paint.core.persistUserPalettes
 import com.reverie.paint.core.setPaletteCollapsed
 import com.reverie.paint.ui.theme.Morandi
@@ -164,6 +165,8 @@ internal fun PaletteGroupsList(
                             onColorSelect = onColorSelect,
                             onColorLongPress = longPress,
                             onEmptySlotClick = emptyClick,
+                            // 长按后拖动即可在本组内重排色块; 原地长按松手仍是删除
+                            onColorMove = { from, to -> vm.movePaletteColor(palette.id, from, to) },
                         )
                     }
                 }
