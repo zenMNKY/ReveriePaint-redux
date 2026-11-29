@@ -4469,4 +4469,8 @@
     <string name="gallery_card_size_standard">中</string>
     <string name="gallery_card_size_large">大</string>
     <string name="gallery_show_card_meta">詳細を表示</string>
+    <string name="collab_relay_by_contributor">リレー: %1$s · 提供: %2$s</string>
+    <string name="collab_relay_by_contributor_no_region">リレー: 提供 %1$s</string>
+    <string name="collab_relay_public_fallback">リレー: EasyTier 公開ノード</string>
+    <string name="collab_relay_custom_node">リレー: カスタムノード (%1$s)</string>
 </resources>

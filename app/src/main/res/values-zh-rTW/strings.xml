@@ -4464,4 +4464,8 @@
     <string name="gallery_card_size_standard">標準</string>
     <string name="gallery_card_size_large">大圖</string>
     <string name="gallery_show_card_meta">顯示作品詳情</string>
+    <string name="collab_relay_by_contributor">當前中繼：%1$s · 由 %2$s 貢獻</string>
+    <string name="collab_relay_by_contributor_no_region">當前中繼：由 %1$s 貢獻</string>
+    <string name="collab_relay_public_fallback">當前中繼：EasyTier 公共節點</string>
+    <string name="collab_relay_custom_node">當前中繼：自訂節點 (%1$s)</string>
 </resources>
