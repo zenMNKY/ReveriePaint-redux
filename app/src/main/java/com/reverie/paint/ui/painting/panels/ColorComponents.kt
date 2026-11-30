@@ -57,7 +57,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -791,9 +794,9 @@ fun SquarePaletteSwatchesGrid(
     onColorLongPress: ((Int) -> Unit)? = null,
     onEmptySlotClick: (() -> Unit)? = null,
     /**
-     * 非 null 时启用「长按后拖动重排」: 拖动结束回调 (原下标, 目标下标)。
-     * 此时长按不再立即触发 [onColorLongPress]: 长按后原地松手 (没有拖动) 才触发它 (保持原有的长按删除行为),
-     * 拖动了则只做重排。为 null 时保持旧行为: 长按立即触发 [onColorLongPress]。
+     * 非 null 时启用「横向拖动拿起色块重排」(类似 Clip Studio): 拖动结束回调 (原下标, 目标下标)。
+     * 点按仍是选色, 长按仍是 [onColorLongPress] (删除)。手指落在色块上, 横向为主的拖动会把色块拿起并随手指移动
+     * (拿起后可朝任意方向移到新位置); 纵向为主的滑动不拦截, 仍用来滚动外层列表。
      */
     onColorMove: ((from: Int, to: Int) -> Unit)? = null,
 ) {
@@ -807,24 +810,35 @@ fun SquarePaletteSwatchesGrid(
     // 拖动状态: 拖动期间用 previewColors 实时重排, 被拖色块跟随手指, 松手时一次性提交
     val currentColors by rememberUpdatedState(colors)
     val currentOnMove by rememberUpdatedState(onColorMove)
-    val currentOnLongPress by rememberUpdatedState(onColorLongPress)
     var gridWidthPx by remember { mutableFloatStateOf(0f) }
     var dragStartIndex by remember { mutableIntStateOf(-1) }
     var dragIndex by remember { mutableIntStateOf(-1) }
     var dragPos by remember { mutableStateOf(Offset.Zero) }
-    var dragOrigin by remember { mutableStateOf(Offset.Zero) }
-    var dragTravelled by remember { mutableStateOf(false) }
     var previewColors by remember { mutableStateOf<List<String>?>(null) }
 
     val shown = previewColors ?: colors
     val count = maxOf(16, shown.size)
     val rows = (count + cols - 1) / cols
-    val travelThresholdPx = with(density) { 10.dp.toPx() }
 
     fun cellW(): Float = ((gridWidthPx - 2 * padPx - (cols - 1) * gapPx) / cols).coerceAtLeast(1f)
 
-    /** 手指位置 -> 目标下标 (限制在已有色块范围内) */
-    fun indexAt(p: Offset, size: Int): Int {
+    /** 落点所在的色块下标; 不在任何已有色块内 (空位 / 空隙 / 内边距) 返回 -1 */
+    fun cellIndexAtExact(p: Offset, size: Int): Int {
+        val w = cellW()
+        val fx = (p.x - padPx) / (w + gapPx)
+        val fy = (p.y - padPx) / (cellHeightPx + gapPx)
+        if (fx < 0f || fy < 0f) return -1
+        val col = fx.toInt()
+        val row = fy.toInt()
+        // 落在格子之间的空隙里不算命中
+        if ((p.x - padPx) - col * (w + gapPx) > w) return -1
+        if ((p.y - padPx) - row * (cellHeightPx + gapPx) > cellHeightPx) return -1
+        val idx = row * cols + col
+        return if (col < cols && idx < size) idx else -1
+    }
+
+    /** 手指位置 -> 拖动时的目标下标 (限制在已有色块范围内, 越界吸附到最近的格子) */
+    fun indexAtClamped(p: Offset, size: Int): Int {
         val w = cellW()
         val col = ((p.x - padPx) / (w + gapPx)).toInt().coerceIn(0, cols - 1)
         val row = ((p.y - padPx) / (cellHeightPx + gapPx)).toInt().coerceIn(0, rows - 1)
@@ -834,7 +848,6 @@ fun SquarePaletteSwatchesGrid(
     fun resetDrag() {
         dragStartIndex = -1
         dragIndex = -1
-        dragTravelled = false
         previewColors = null
     }
 
@@ -845,51 +858,43 @@ fun SquarePaletteSwatchesGrid(
             .then(
                 if (onColorMove != null) {
                     Modifier.pointerInput(Unit) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { offset ->
-                                val list = currentColors
-                                val idx = indexAt(offset, maxOf(list.size, 1))
-                                // 只能拿起已有色块 (空位和「+」不可拖)
-                                if (list.isNotEmpty() && idx in list.indices && offset.y >= 0f) {
-                                    dragStartIndex = idx
-                                    dragIndex = idx
-                                    dragPos = offset
-                                    dragOrigin = offset
-                                    dragTravelled = false
-                                    previewColors = list
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
-                            },
-                            onDrag = { change, amount ->
-                                if (dragStartIndex < 0) return@detectDragGesturesAfterLongPress
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val list = currentColors
+                            // 只能拿起已有色块; 落在空位 / 「+」/ 空隙时什么都不拦截, 列表照常滚动
+                            val startIdx = cellIndexAtExact(down.position, list.size)
+                            if (startIdx < 0) return@awaitEachGesture
+                            // 超过触摸阈值才算拖动, 之前的短按仍是点击选色, 长按仍是删除 (由色块自己处理)。
+                            // 与 Clip Studio 一致: 只有「横向为主」的拖动才把色块拿起 (脱离原位);
+                            // 纵向为主时不消费事件, 交还给外层列表滚动, 滑动手感与以前相同。
+                            val slopChange = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                                if (kotlin.math.abs(overSlop.x) > kotlin.math.abs(overSlop.y)) change.consume()
+                            } ?: return@awaitEachGesture
+
+                            dragStartIndex = startIdx
+                            dragIndex = startIdx
+                            dragPos = slopChange.position
+                            previewColors = list
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                            val completed = drag(slopChange.id) { change ->
                                 change.consume()
-                                dragPos += amount
-                                if ((dragPos - dragOrigin).getDistance() > travelThresholdPx) dragTravelled = true
-                                val list = previewColors ?: return@detectDragGesturesAfterLongPress
-                                val target = indexAt(dragPos, list.size)
+                                dragPos = change.position
+                                val preview = previewColors ?: return@drag
+                                val target = indexAtClamped(dragPos, preview.size)
                                 if (target != dragIndex) {
-                                    val moved = list.toMutableList()
+                                    val moved = preview.toMutableList()
                                     moved.add(target, moved.removeAt(dragIndex))
                                     previewColors = moved
                                     dragIndex = target
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                            },
-                            onDragEnd = {
-                                val from = dragStartIndex
-                                val to = dragIndex
-                                val travelled = dragTravelled
-                                resetDrag()
-                                if (from >= 0) {
-                                    when {
-                                        to != from -> currentOnMove?.invoke(from, to)
-                                        // 长按后原地松手: 保持旧行为 (长按删除)
-                                        !travelled -> currentOnLongPress?.invoke(from)
-                                    }
-                                }
-                            },
-                            onDragCancel = { resetDrag() },
-                        )
+                            }
+                            val from = dragStartIndex
+                            val to = dragIndex
+                            resetDrag()
+                            if (completed && from >= 0 && to != from) currentOnMove?.invoke(from, to)
+                        }
                     }
                 } else {
                     Modifier
@@ -940,19 +945,10 @@ fun SquarePaletteSwatchesGrid(
                                 )
                                 .then(
                                     if (hex != null) {
-                                        if (onColorMove != null) {
-                                            // 长按 / 拖动由外层容器统一处理 (拖动重排)。这里仍声明一个空的 onLongClick:
-                                            // 让长按后原地松手被当作「长按」而不是再触发一次点击选色
-                                            Modifier.combinedClickable(
-                                                onClick = { onColorSelect(hex) },
-                                                onLongClick = {},
-                                            )
-                                        } else {
-                                            Modifier.combinedClickable(
-                                                onClick = { onColorSelect(hex) },
-                                                onLongClick = { onColorLongPress?.invoke(idx) }
-                                            )
-                                        }
+                                        Modifier.combinedClickable(
+                                            onClick = { onColorSelect(hex) },
+                                            onLongClick = { onColorLongPress?.invoke(idx) }
+                                        )
                                     } else if (onEmptySlotClick != null) {
                                         Modifier.clickable(onClick = onEmptySlotClick)
                                     } else {

@@ -165,7 +165,7 @@ internal fun PaletteGroupsList(
                             onColorSelect = onColorSelect,
                             onColorLongPress = longPress,
                             onEmptySlotClick = emptyClick,
-                            // 长按后拖动即可在本组内重排色块; 原地长按松手仍是删除
+                            // 按住色块直接拖动即可在本组内重排; 点按选色, 长按删除 (原有行为)
                             onColorMove = { from, to -> vm.movePaletteColor(palette.id, from, to) },
                         )
                     }

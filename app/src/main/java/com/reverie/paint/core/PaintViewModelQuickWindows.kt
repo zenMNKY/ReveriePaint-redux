@@ -681,6 +681,28 @@ internal fun PaintViewModel.fitQuickColorInsideHost(fallbackParentW: Float, fall
     return true
 }
 
+/** 快捷操作栏整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickActionInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickActionWindowX, quickActionWindowY, quickActionWindowWidth, quickActionWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickActionWindowX = o.x
+    quickActionWindowY = o.y
+    return true
+}
+
+/** 快捷画笔小窗整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickBrushInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickBrushWindowX, quickBrushWindowY, quickBrushWindowWidth, quickBrushWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickBrushWindowX = o.x
+    quickBrushWindowY = o.y
+    return true
+}
+
 /** 图层小窗整窗入屏, 返回坐标是否被改动 */
 internal fun PaintViewModel.fitQuickLayerInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
     val o = fittedQuickWindowOrigin(

@@ -72,7 +72,9 @@ import dev.chrisbanes.haze.hazeChild
 import kotlin.math.roundToInt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.getOrderedFavoriteBrushes
+import com.reverie.paint.core.fitQuickBrushInsideHost
 import com.reverie.paint.core.persistQuickBrushState
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
 
 /**
  * 悬浮快捷笔刷胶囊小窗 (QuickBrushWindow)
@@ -135,6 +137,14 @@ fun QuickBrushWindow(
         else if (isVertical) (260f * uiScale).dp.toPx()
         else (54f * uiScale).dp.toPx()
     }
+
+    // 开窗 / 展开后整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
+    QuickWindowFitInsideEffect(
+        isCollapsed = isCollapsed,
+        windowSize = windowSize,
+        fit = { vm.fitQuickBrushInsideHost(screenWidthPx, screenHeightPx) },
+        persist = { vm.persistQuickBrushState() },
+    )
 
     val windowShape = remember(isCollapsed) {
         if (isCollapsed) RoundedCornerShape(22.dp) else RoundedCornerShape(22.dp)

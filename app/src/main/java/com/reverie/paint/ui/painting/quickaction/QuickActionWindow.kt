@@ -79,7 +79,9 @@ import kotlin.math.roundToInt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.executeQuickActionById
 import com.reverie.paint.core.resolveCustomToolIconFile
+import com.reverie.paint.core.fitQuickActionInsideHost
 import com.reverie.paint.core.persistQuickActionsState
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
 import com.reverie.paint.core.isCurrentLayerAlphaLocked
 import com.reverie.paint.core.brushMinSizeLimit
 import com.reverie.paint.core.brushSize
@@ -166,6 +168,15 @@ fun QuickActionWindow(
             QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> 140.dp.toPx()
         }
     }
+
+    // 开窗 / 展开 / 切换布局后整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
+    QuickWindowFitInsideEffect(
+        isCollapsed = isCollapsed,
+        windowSize = windowSize,
+        fit = { vm.fitQuickActionInsideHost(screenWidthPx, screenHeightPx) },
+        persist = { vm.persistQuickActionsState() },
+        rearmKey = layoutMode,
+    )
 
     val windowShape = remember(isCollapsed, layoutMode) {
         if (isCollapsed) {

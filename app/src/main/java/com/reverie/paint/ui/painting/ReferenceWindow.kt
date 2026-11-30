@@ -67,6 +67,7 @@ import com.reverie.paint.core.scheduleReleaseUnusedTileSnapshots
 import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.fitWindowInsideParent
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.reportUiSlot
@@ -158,6 +159,24 @@ fun ReferenceWindow(
 
     var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
+
+    // 开窗时把整窗贴回屏内 (横竖屏切换后, 或上次关闭时窗口有一部分在屏外)。只在打开那一刻做,
+    // 之后用户拖动 / 缩放窗口不再干预 (缩放时窗口边缘会随手指增大, 此时不应被拉回)。
+    LaunchedEffect(Unit) {
+        if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) return@LaunchedEffect
+        val w = with(density) { vm.referenceWindowWidth.dp.toPx() }
+        val h = with(density) { vm.referenceWindowHeight.dp.toPx() }
+        val parentW = if (vm.floatingHostWidthPx > 0f) vm.floatingHostWidthPx else screenWidthPx
+        val parentH = if (vm.floatingHostHeightPx > 0f) vm.floatingHostHeightPx else screenHeightPx
+        val fitted = fitWindowInsideParent(
+            vm.referenceWindowX, vm.referenceWindowY, w, h, parentW, parentH, vm.clampScratch,
+        )
+        if (fitted.x != vm.referenceWindowX || fitted.y != vm.referenceWindowY) {
+            vm.referenceWindowX = fitted.x
+            vm.referenceWindowY = fitted.y
+            vm.persistReferenceState()
+        }
+    }
 
     // Floating Window Container
     Box(

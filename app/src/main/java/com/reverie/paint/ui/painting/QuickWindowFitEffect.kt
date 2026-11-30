@@ -36,13 +36,15 @@ internal fun QuickWindowFitInsideEffect(
     windowSize: IntSize,
     fit: () -> Boolean,
     persist: () -> Unit,
+    /** 变化时重新「上膛」(例如快捷操作栏切换布局后窗口形状变了, 需要再贴回屏内一次) */
+    rearmKey: Any? = null,
 ) {
     val currentFit by rememberUpdatedState(fit)
     val currentPersist by rememberUpdatedState(persist)
     val armed = remember { BooleanArray(1) { true } }
     val movedPending = remember { BooleanArray(1) }
 
-    LaunchedEffect(isCollapsed) {
+    LaunchedEffect(isCollapsed, rearmKey) {
         if (isCollapsed) {
             armed[0] = false
         } else {
