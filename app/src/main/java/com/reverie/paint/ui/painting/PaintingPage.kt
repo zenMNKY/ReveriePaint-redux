@@ -2703,8 +2703,8 @@ fun PaintingPage(
 
         AnimatedVisibility(
             visible = layerPanelOpen,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
+            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.topBarAtEnd) 40 else -40 },
+            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.topBarAtEnd) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             LayerPanel(
@@ -2733,8 +2733,8 @@ fun PaintingPage(
         }
         AnimatedVisibility(
             visible = settingsPanelOpen,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
+            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.topBarAtEnd) 40 else -40 },
+            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.topBarAtEnd) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             SettingsPanel(

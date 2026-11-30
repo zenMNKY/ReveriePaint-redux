@@ -135,6 +135,7 @@ import com.reverie.paint.ui.components.DragPillHandle
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.PinButton
 import com.reverie.paint.R
+import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReSlider
@@ -523,8 +524,9 @@ fun LayerPanel(
             }
         }
     } else {
-        (if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd) to
-            (if (vm.leftHandMode) Modifier.padding(start = 8.dp, top = 44.dp) else Modifier.padding(end = 8.dp, top = 44.dp))
+        // 图层面板从顶栏弹出, 与顶栏同侧 (左手模式 + 「顶栏靠右」时仍在右侧)
+        (if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart) to
+            (if (vm.topBarAtEnd) Modifier.padding(end = 8.dp, top = 44.dp) else Modifier.padding(start = 8.dp, top = 44.dp))
     }
 
     Box(
