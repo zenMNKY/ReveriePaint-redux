@@ -2268,6 +2268,8 @@
     <string name="theme_quick_slider_height_desc">调绘画界面左下角笔刷大小与不透明度滑块的长度喵</string>
     <string name="theme_left_hand_mode_title">左手作画模式</string>
     <string name="theme_left_hand_mode_desc">把快捷工具栏和滑块停到屏幕右侧，方便左手拿笔喵</string>
+    <string name="theme_top_bar_right_title">顶栏靠右喵</string>
+    <string name="theme_top_bar_right_desc">左手模式下仍把顶栏留在屏幕右侧喵</string>
     <string name="theme_category_layout">界面布局</string>
     <string name="theme_layout_docked">默认贴边布局</string>
     <string name="theme_layout_docked_desc">经典停靠布局，工具栏和滑块贴边停靠喵</string>

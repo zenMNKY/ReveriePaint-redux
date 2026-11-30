@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReMenuItem
 import com.reverie.paint.ui.components.ReSwitch
@@ -142,10 +143,10 @@ fun SettingsPanel(
                 }
             }
         } else {
-            (if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd) to Modifier.padding(
+            (if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart) to Modifier.padding(
                 top = 44.dp,
-                start = if (vm.leftHandMode) 8.dp else 0.dp,
-                end = if (vm.leftHandMode) 0.dp else 8.dp,
+                start = if (vm.topBarAtEnd) 0.dp else 8.dp,
+                end = if (vm.topBarAtEnd) 8.dp else 0.dp,
                 bottom = 16.dp,
             )
         }

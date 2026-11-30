@@ -74,6 +74,24 @@ internal fun PaintViewModel.updateLeftHandMode(enabled: Boolean) {
     }
 }
 
+/** 左手模式下是否把顶栏保持在右侧 */
+internal fun PaintViewModel.updateTopBarRightInLeftHand(enabled: Boolean) {
+    topBarRightInLeftHand = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("topBarRightInLeftHand", enabled)
+            .apply()
+    }
+}
+
+/**
+ * 顶栏当前是否停靠在屏幕右侧 (end 侧): 右手模式一律在右; 左手模式默认镜像到左,
+ * 开启「顶栏靠右」后仍留在右侧。顶栏下方贴着它弹出的面板 (设置 / 辅助线) 也跟随这一侧。
+ */
+internal val PaintViewModel.topBarAtEnd: Boolean
+    get() = !leftHandMode || topBarRightInLeftHand
+
 internal fun PaintViewModel.updateFloatingUiEnabled(enabled: Boolean) {
     floatingUiConfig = floatingUiConfig.copy(enabled = enabled)
     persistFloatingUiConfig()

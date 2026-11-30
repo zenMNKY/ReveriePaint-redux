@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 
+import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.isHistoryBlockedByTransform
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +64,7 @@ fun TopBar(
     val context = androidx.compose.ui.platform.LocalContext.current
     val shape = if (isFloating) {
         androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    } else if (vm.leftHandMode) {
+    } else if (!vm.topBarAtEnd) {
         androidx.compose.foundation.shape.RoundedCornerShape(bottomEnd = 16.dp)
     } else {
         androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 16.dp)

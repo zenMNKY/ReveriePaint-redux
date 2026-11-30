@@ -683,6 +683,8 @@ class PaintViewModel : ViewModel() {
     var layerHeaderInheritAlpha by mutableStateOf(false) // 图层面板顶部按钮行为: false 为剪切蒙版, true 为继承透明度
     var quickSliderHeightDp by mutableIntStateOf(175) // 绘画界面快捷滑块长度 (100 - 260 dp, 默认 175)
     var leftHandMode by mutableStateOf(false) // 左手模式: 快捷工具栏与滑块镜像停靠在右侧
+    /** 左手模式下仍把顶栏保持在屏幕右侧 (默认关: 左手模式下顶栏镜像到左侧); 非左手模式下无效 */
+    var topBarRightInLeftHand by mutableStateOf(false)
     /** 自由悬浮布局配置 (平板专属) */
     var floatingUiConfig by mutableStateOf(com.reverie.paint.model.FloatingUiConfig())
 

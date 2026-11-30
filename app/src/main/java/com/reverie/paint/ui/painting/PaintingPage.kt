@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
+import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.*
 import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
@@ -1649,7 +1650,7 @@ fun PaintingPage(
                 // ---- Default Attached Top bar ----
                     TopBar(
                         modifier = Modifier
-                            .align(if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd)
+                            .align(if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart)
                             .statusBarsPadding()
                             .zIndex(50f)
                             .paintingChromeEntrance(
@@ -3017,10 +3018,10 @@ fun PaintingPage(
                 }
             }
         } else {
-            (if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd) to Modifier.padding(
+            (if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart) to Modifier.padding(
                 top = 56.dp,
-                start = if (vm.leftHandMode) 12.dp else 0.dp,
-                end = if (vm.leftHandMode) 0.dp else 12.dp,
+                start = if (vm.topBarAtEnd) 0.dp else 12.dp,
+                end = if (vm.topBarAtEnd) 12.dp else 0.dp,
             )
         }
         androidx.compose.animation.AnimatedVisibility(

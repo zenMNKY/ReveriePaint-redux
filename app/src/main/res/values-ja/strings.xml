@@ -2189,6 +2189,8 @@
     <string name="theme_quick_slider_height_desc">ペイント画面左下のブラシサイズ・不透明度スライダーの長さを調整</string>
     <string name="theme_left_hand_mode_title">左手モード</string>
     <string name="theme_left_hand_mode_desc">ツールバーとスライダーを画面右側に配置し、左手での描画を快適にします</string>
+    <string name="theme_top_bar_right_title">トップバーを右に配置</string>
+    <string name="theme_top_bar_right_desc">左利きモードでもトップバーを画面の右側に維持します</string>
     <string name="theme_category_layout">UIレイアウト</string>
     <string name="theme_layout_docked">デフォルト（固定ドック）</string>
     <string name="theme_layout_docked_desc">ツールバーとスライダーが画面端にドッキングする定番レイアウト</string>
