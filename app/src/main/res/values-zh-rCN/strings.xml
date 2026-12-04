@@ -1229,6 +1229,7 @@
     <string name="painting_dialog_import_as_reference">载入参考图窗口</string>
     <string name="painting_dialog_import_as_project">导入为画廊新作品</string>
     <string name="reference_title">参考</string>
+    <string name="reference_minimize">最小化</string>
     <string name="reference_tab_image">图片</string>
     <string name="reference_tab_canvas">画布</string>
     <string name="reference_add_image">添加图片</string>

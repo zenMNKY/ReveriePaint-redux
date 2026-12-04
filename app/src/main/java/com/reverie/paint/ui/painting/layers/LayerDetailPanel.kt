@@ -129,6 +129,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
+import com.reverie.paint.core.fillLayerForeground
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
@@ -1412,6 +1413,10 @@ internal fun LayerDetailPage(
                 OpItem(R.drawable.ic_erase, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
                     vm.clearLayer(index)
                 }
+                // 蒙版也可以用前景色整层填充 (白 = 显示, 黑 = 隐藏)
+                OpItem(R.drawable.ic_fill, stringResource(R.string.shortcut_def_layer_fill_fg), enabled = canEditMask && layer?.locked != true) {
+                    vm.fillLayerForeground(index)
+                }
                 val isSelectionMask = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
                 if (isSelectionMask) {
                     OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_activate_selection_mask)) {
@@ -1445,6 +1450,16 @@ internal fun LayerDetailPage(
                     enabled = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
                 ) {
                     vm.clearLayer(index)
+                }
+                // 用前景色填充整层: 只对像素图层有意义 (图层组 / 填充层 / 滤镜层 / 笔画层 / 文字层不显示)
+                if (!isFilterLayer && !isFillLayer && !isStrokeLayer && !isTextLayer && layer?.isGroup != true) {
+                    OpItem(
+                        R.drawable.ic_fill,
+                        stringResource(R.string.shortcut_def_layer_fill_fg),
+                        enabled = layer?.locked != true && canModifyProps,
+                    ) {
+                        vm.fillLayerForeground(index)
+                    }
                 }
                 OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_layer), enabled = !isBg && layer?.locked != true && canDelete) {
                     vm.removeLayer(index)

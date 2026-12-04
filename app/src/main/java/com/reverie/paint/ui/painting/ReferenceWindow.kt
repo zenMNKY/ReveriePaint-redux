@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -160,9 +162,10 @@ fun ReferenceWindow(
     var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
 
-    // 开窗时把整窗贴回屏内 (横竖屏切换后, 或上次关闭时窗口有一部分在屏外)。只在打开那一刻做,
+    // 开窗 / 从最小化还原时把整窗贴回屏内 (横竖屏切换后, 或上次关闭时窗口有一部分在屏外)。只在这两个时刻做,
     // 之后用户拖动 / 缩放窗口不再干预 (缩放时窗口边缘会随手指增大, 此时不应被拉回)。
-    LaunchedEffect(Unit) {
+    LaunchedEffect(vm.referenceWindowMinimized) {
+        if (vm.referenceWindowMinimized) return@LaunchedEffect
         if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) return@LaunchedEffect
         val w = with(density) { vm.referenceWindowWidth.dp.toPx() }
         val h = with(density) { vm.referenceWindowHeight.dp.toPx() }
@@ -176,6 +179,18 @@ fun ReferenceWindow(
             vm.referenceWindowY = fitted.y
             vm.persistReferenceState()
         }
+    }
+
+    // 最小化: 只显示一个可拖动的小方块图标, 点击还原 (窗口状态与内容保持不变)
+    if (vm.referenceWindowMinimized) {
+        ReferenceMinimizedChip(
+            vm = vm,
+            modifier = modifier,
+            screenWidthPx = screenWidthPx,
+            screenHeightPx = screenHeightPx,
+            density = density,
+        )
+        return
     }
 
     // Floating Window Container
@@ -620,7 +635,9 @@ fun ReferenceWindow(
                     vm.persistReferenceState()
                 },
                 onToggleSettings = { showSettingsPopup = !showSettingsPopup },
+                onMinimize = { vm.referenceWindowMinimized = true },
                 onClose = {
+                    vm.referenceWindowMinimized = false
                     vm.referenceWindowOpen = false
                     vm.persistReferenceState()
                     vm.scheduleReleaseUnusedTileSnapshots()
@@ -754,6 +771,7 @@ private fun ReferenceTopBar(
     onOpenAlbum: () -> Unit,
     onDrag: (Float, Float) -> Unit,
     onToggleSettings: () -> Unit,
+    onMinimize: () -> Unit,
     onClose: () -> Unit,
     onGripPositioned: (LayoutCoordinates) -> Unit = {},
     modifier: Modifier = Modifier
@@ -851,6 +869,22 @@ private fun ReferenceTopBar(
                         contentDescription = stringResource(R.string.common_settings),
                         tint = Morandi.icon,
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                // 最小化 (方块图标): 收成一个小方块, 点它还原
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onMinimize),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_rect),
+                        contentDescription = stringResource(R.string.reference_minimize),
+                        tint = Morandi.icon,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
@@ -1651,5 +1685,76 @@ private fun sampleReferenceColor(
             return if (isGrayscale) toGrayscale(pixel) else Color(pixel)
         }
         return null
+    }
+}
+
+
+/**
+ * 参考图窗口最小化后的小方块图标: 圆角方块 + 参考图图标, 点击还原, 可拖动 (位置与窗口左上角共用同一组坐标,
+ * 还原时窗口回到图标所在位置, 再由开窗贴边逻辑保证整窗在屏内)。
+ */
+@Composable
+private fun ReferenceMinimizedChip(
+    vm: PaintViewModel,
+    modifier: Modifier,
+    screenWidthPx: Float,
+    screenHeightPx: Float,
+    density: androidx.compose.ui.unit.Density,
+) {
+    val chipShape = RoundedCornerShape(13.dp)
+    Box(
+        modifier = modifier
+            .offset {
+                val unpositioned = isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)
+                val x = if (!unpositioned) {
+                    vm.referenceWindowX.roundToInt()
+                } else {
+                    val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
+                    ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f).roundToInt()
+                }
+                val y = if (!unpositioned) {
+                    vm.referenceWindowY.roundToInt()
+                } else {
+                    val panelHPx = with(density) { vm.referenceWindowHeight.dp.toPx() }
+                    ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f).roundToInt()
+                }
+                IntOffset(x, y)
+            }
+            .size(46.dp)
+            .shadow(6.dp, chipShape)
+            .clip(chipShape)
+            .background(Morandi.panel.copy(alpha = 0.96f))
+            .border(1.dp, Morandi.border, chipShape)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = {
+                    vm.referenceWindowMinimized = false
+                })
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = {
+                        // 未定位时先固化当前居中位置, 之后的拖动才有基准
+                        if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
+                            val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
+                            val panelHPx = with(density) { vm.referenceWindowHeight.dp.toPx() }
+                            vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
+                            vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
+                        }
+                    },
+                    onDragEnd = { vm.persistReferenceState() },
+                ) { change, dragAmount ->
+                    change.consume()
+                    vm.referenceWindowX += dragAmount.x
+                    vm.referenceWindowY += dragAmount.y
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_reference),
+            contentDescription = stringResource(R.string.reference_title),
+            tint = Morandi.icon,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }

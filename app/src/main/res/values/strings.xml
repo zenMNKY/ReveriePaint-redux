@@ -1229,6 +1229,7 @@
     <string name="painting_dialog_import_as_reference">Load into Reference Window</string>
     <string name="painting_dialog_import_as_project">Import as New Artwork</string>
     <string name="reference_title">Reference</string>
+    <string name="reference_minimize">Minimize</string>
     <string name="reference_tab_image">Image</string>
     <string name="reference_tab_canvas">Canvas</string>
     <string name="reference_add_image">Add Image</string>

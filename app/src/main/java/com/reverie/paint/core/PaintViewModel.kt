@@ -423,6 +423,8 @@ class PaintViewModel : ViewModel() {
 
     // Reference Tool Window State (常态固定显示参考窗口)
     var referenceWindowOpen by mutableStateOf(false)
+    /** 参考图窗口已最小化为一个小方块图标 (点击还原); 只在本次运行内有效 */
+    var referenceWindowMinimized by mutableStateOf(false)
     // 置中只发生在 referenceWindowOpen 的 false->true 边沿: 面板保持打开时
     // 进入工程/重新组合不重置位置。VM 级字段跨工程保留。
     var referenceWindowWasOpen = false

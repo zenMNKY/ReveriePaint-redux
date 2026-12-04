@@ -154,18 +154,18 @@ fun QuickActionWindow(
     val defaultW = with(density) {
         if (isCollapsed) 64.dp.toPx()
         else when (layoutMode) {
-            QuickActionLayoutMode.COLUMN -> (40f * uiScale).dp.toPx()
-            QuickActionLayoutMode.ROW -> (220f * uiScale).dp.toPx()
-            QuickActionLayoutMode.GRID_2 -> (96f * uiScale).dp.toPx()
-            QuickActionLayoutMode.GRID_3 -> (130f * uiScale).dp.toPx()
+            QuickActionLayoutMode.COLUMN -> (56f * uiScale).dp.toPx()
+            QuickActionLayoutMode.ROW -> (240f * uiScale).dp.toPx()
+            QuickActionLayoutMode.GRID_2 -> 110.dp.toPx()
+            QuickActionLayoutMode.GRID_3 -> 160.dp.toPx()
         }
     }
     val defaultH = with(density) {
         if (isCollapsed) 44.dp.toPx()
         else when (layoutMode) {
-            QuickActionLayoutMode.COLUMN -> 270.dp.toPx()
-            QuickActionLayoutMode.ROW -> 66.dp.toPx()
-            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> 140.dp.toPx()
+            QuickActionLayoutMode.COLUMN -> 280.dp.toPx()
+            QuickActionLayoutMode.ROW -> 76.dp.toPx()
+            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> 160.dp.toPx()
         }
     }
 
@@ -324,7 +324,7 @@ fun QuickActionWindow(
             Column(
                 modifier = Modifier
                     .wrapContentSize()
-                    .padding((5f * uiScale).dp),
+                    .padding((6f * uiScale).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // 1. 顶部控制栏 (拖拽把手 + 折叠 + 设置 + 关闭)
@@ -333,9 +333,9 @@ fun QuickActionWindow(
                         .then(
                             when (layoutMode) {
                                 QuickActionLayoutMode.ROW -> Modifier.widthIn(min = (120f * uiScale).dp)
-                                QuickActionLayoutMode.COLUMN -> Modifier.width((38f * uiScale).dp)
-                                QuickActionLayoutMode.GRID_2 -> Modifier.width((84f * uiScale).dp)
-                                QuickActionLayoutMode.GRID_3 -> Modifier.width((120f * uiScale).dp)
+                                QuickActionLayoutMode.COLUMN -> Modifier.width((44f * uiScale).dp)
+                                QuickActionLayoutMode.GRID_2 -> Modifier.width((96f * uiScale).dp)
+                                QuickActionLayoutMode.GRID_3 -> Modifier.width((144f * uiScale).dp)
                             }
                         )
                         .height((DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP * uiScale).dp)
@@ -510,8 +510,8 @@ fun QuickActionWindow(
                             // 单列底部配置齿轮
                             Box(
                                 modifier = Modifier
-                                    .size((28f * uiScale).dp)
-                                    .clip(RoundedCornerShape((9f * uiScale).dp))
+                                    .size((36f * uiScale).dp)
+                                    .clip(RoundedCornerShape((10f * uiScale).dp))
                                     .clickable { showEditDialog = true },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -519,7 +519,7 @@ fun QuickActionWindow(
                                     painter = painterResource(R.drawable.ic_settings),
                                     contentDescription = "Edit",
                                     tint = Morandi.subText.copy(alpha = 0.7f),
-                                    modifier = Modifier.size((14f * uiScale).dp),
+                                    modifier = Modifier.size((16f * uiScale).dp),
                                 )
                             }
                         }
@@ -686,15 +686,15 @@ private fun QuickActionButton(
         // 图标 + 文字标签
         Column(
             modifier = Modifier
-                .width((44f * uiScale).dp)
+                .width((52f * uiScale).dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape((9f * uiScale).dp))
+                .clip(RoundedCornerShape((10f * uiScale).dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onClick()
                 }
-                .padding(vertical = (4f * uiScale).dp, horizontal = 2.dp),
+                .padding(vertical = (6f * uiScale).dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -703,15 +703,15 @@ private fun QuickActionButton(
                 fallbackLabel = labelText,
                 customIcon = customIcon,
                 tint = tint,
-                size = (16f * uiScale).dp,
+                size = (18f * uiScale).dp,
                 contentDescription = labelText,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
-            Spacer(Modifier.height((2f * uiScale).dp))
+            Spacer(Modifier.height((3f * uiScale).dp))
             Text(
                 text = labelText,
                 color = if (isActivated) Morandi.onAccent else Morandi.subText,
-                fontSize = (8f * uiScale).sp,
+                fontSize = (9f * uiScale).sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
             )
@@ -720,9 +720,9 @@ private fun QuickActionButton(
         // 纯高质感图标胶囊
         Box(
             modifier = Modifier
-                .size((28f * uiScale).dp)
+                .size((38f * uiScale).dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape((9f * uiScale).dp))
+                .clip(RoundedCornerShape((10f * uiScale).dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -735,7 +735,7 @@ private fun QuickActionButton(
                 fallbackLabel = labelText,
                 customIcon = customIcon,
                 tint = tint,
-                size = (16f * uiScale).dp,
+                size = (20f * uiScale).dp,
                 contentDescription = labelText,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
