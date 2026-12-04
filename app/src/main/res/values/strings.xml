@@ -2299,6 +2299,15 @@
     <string name="typography_font_import_failed">Failed to import font, check file format</string>
     <string name="typography_font_empty_custom">No custom fonts imported</string>
     <string name="typography_font_delete">Delete Font</string>
+    <string name="font_group_all">All</string>
+    <string name="font_group_new">New group</string>
+    <string name="font_group_name_hint">Group name</string>
+    <string name="font_group_rename">Rename group</string>
+    <string name="font_group_delete">Delete group</string>
+    <string name="font_group_empty">No fonts in this group yet. Tap the folder icon on a font to add it.</string>
+    <string name="font_group_assign_title">Add to groups</string>
+    <string name="font_group_assign_none">No groups yet. Create one first.</string>
+    <string name="typography_font_groups_btn">Groups</string>
     <string name="typography_font_lxgw_wenkai">LXGW WenKai (Built-in)</string>
     <string name="typography_vertical">Vertical</string>
     <string name="typography_horizontal">Horizontal</string>

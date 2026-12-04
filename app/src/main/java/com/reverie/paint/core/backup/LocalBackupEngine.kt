@@ -21,6 +21,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
+import com.reverie.paint.core.FontManager
 import com.reverie.paint.model.BackupPreferenceKeys
 
 object LocalBackupEngine {
@@ -29,6 +30,9 @@ object LocalBackupEngine {
     const val MANIFEST_ENTRY = "manifest.json"
     const val PREFERENCES_ENTRY = "data/preferences.json"
     const val PALETTES_ENTRY = "data/palettes.json"
+    /** 用户导入的字体文件 (来自 filesDir/custom_fonts) 与字体清单 / 分组 */
+    const val CUSTOM_FONTS_PREFIX = "data/custom_fonts/"
+    const val FONT_STATE_ENTRY = "data/font_manager.json"
     const val SHORTCUTS_ENTRY = "data/shortcuts_stylus.json"
     const val BRUSH_IDENTITY_ENTRY = "data/brushes/identity.json"
     const val BRUSH_GROUPS_ENTRY = "data/brushes/brush_groups.json"
@@ -113,7 +117,8 @@ object LocalBackupEngine {
             }
             BackupCategory.REFERENCES_FONTS -> {
                 val refs = scanFiles(File(filesDir, "project_references")) + scanFiles(File(filesDir, "ref_images"))
-                val fonts = scanFiles(File(filesDir, "fonts"))
+                // 导入的字体实际存放在 custom_fonts (旧版只扫了不存在的 fonts 目录, 导致字体从未进过备份)
+                val fonts = scanFiles(File(filesDir, "fonts")) + scanFiles(File(filesDir, FontManager.FONTS_DIR_NAME))
                 val totalBytes = refs.sumOf { it.length() } + fonts.sumOf { it.length() }
                 CategoryEstimate(refs.size + fonts.size, totalBytes, "${refs.size} 个参考图, ${fonts.size} 个字体")
             }
@@ -137,6 +142,10 @@ object LocalBackupEngine {
             outputStream = outputStream,
             appVersion = appVersion,
             onProgress = onProgress,
+            // 字体清单与字体分组 (在 font_manager_prefs 里, 不在 paint_prefs), 随「参考图与字体」类别一并备份
+            fontStateJson = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
+                FontManager.exportBackupState(context)
+            } else null,
         )
     }
 
@@ -148,6 +157,7 @@ object LocalBackupEngine {
         appVersion: String = "",
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
         groupsMap: Map<String, *> = emptyMap<String, Any>(),
+        fontStateJson: String? = null,
     ) {
         val projectFiles = if (selectedCategories.contains(BackupCategory.PROJECTS)) {
             scanFiles(File(filesDir, "projects")) { it.name.endsWith(".revp", ignoreCase = true) }
@@ -192,8 +202,12 @@ object LocalBackupEngine {
             scanFiles(File(filesDir, "fonts"))
         } else emptyList()
 
+        val customFontFiles = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
+            scanFiles(File(filesDir, FontManager.FONTS_DIR_NAME))
+        } else emptyList()
+
         val totalItems = projectFiles.size + autosaveFiles.size + brushPresets.size +
-                brushTips.size + brushPatterns.size + referenceFiles.size + fontFiles.size + 4
+                brushTips.size + brushPatterns.size + referenceFiles.size + fontFiles.size + customFontFiles.size + 5
         var processed = 0
 
         val manifest = BackupManifest(
@@ -361,6 +375,20 @@ object LocalBackupEngine {
                 onProgress(processed, totalItems, f.name)
             }
 
+            // 用户导入的字体文件 + 字体清单 / 分组 (清单只记文件名, 恢复时按本机路径重新登记)
+            for (f in customFontFiles) {
+                writeFileToZip(zip, CUSTOM_FONTS_PREFIX + f.name, f)
+                processed++
+                onProgress(processed, totalItems, f.name)
+            }
+            if (fontStateJson != null) {
+                zip.putNextEntry(ZipEntry(FONT_STATE_ENTRY))
+                zip.write(fontStateJson.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                processed++
+                onProgress(processed, totalItems, "字体清单与分组")
+            }
+
             zip.flush()
         }
     }
@@ -430,6 +458,7 @@ object LocalBackupEngine {
                     ed.commit()
                 }
             },
+            fontsApplier = { json -> FontManager.importBackupState(context, json) },
         )
     }
 
@@ -440,6 +469,7 @@ object LocalBackupEngine {
         options: RestoreOptions,
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
         groupsApplier: ((String) -> Unit)? = null,
+        fontsApplier: ((String) -> Unit)? = null,
         // Android 使用同目录 POSIX rename 原子替换。注入点让 JVM 测试使用宿主文件系统的原子移动，
         // 并能验证替换失败；应用调用方沿用默认实现，不允许退回「删旧文件再拷贝」。
         replaceFile: (File, File) -> Unit = { source, target -> Os.rename(source.path, target.path) },
@@ -458,6 +488,7 @@ object LocalBackupEngine {
         var pendingShortcutsJson: String? = null
         var pendingIdentityJson: String? = null
         var pendingGroupsJson: String? = null
+        var pendingFontStateJson: String? = null
 
         ZipInputStream(inputStream.buffered()).use { zip ->
             var entry = zip.nextEntry
@@ -577,6 +608,20 @@ object LocalBackupEngine {
                         }
                     }
 
+                    name == FONT_STATE_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        runCatching { pendingFontStateJson = String(readEntryBytes(zip), Charsets.UTF_8) }
+                            .onFailure { errors.add("恢复字体清单失败: ${it.message}") }
+                    }
+
+                    name.startsWith(CUSTOM_FONTS_PREFIX) && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        val fileName = name.removePrefix(CUSTOM_FONTS_PREFIX)
+                        if (fileName.isNotEmpty() && !fileName.contains('/') && !fileName.contains("..")) {
+                            val target = File(File(filesDir, FontManager.FONTS_DIR_NAME), fileName)
+                            safeValidatePath(filesDir, target)
+                            writeEntryToFile(zip, target, replaceFile)
+                        }
+                    }
+
                     name.startsWith("data/fonts/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         val fileName = name.removePrefix("data/fonts/")
                         if (fileName.isNotEmpty()) {
@@ -592,6 +637,8 @@ object LocalBackupEngine {
         }
 
         prefApplier?.invoke(pendingPrefsJson, pendingPalettesJson, pendingShortcutsJson)
+        // 字体文件都落盘之后再登记清单与分组
+        pendingFontStateJson?.let { json -> runCatching { fontsApplier?.invoke(json) } }
 
         // 预设文件都落盘之后再并 identity（只收磁盘上真有对应预设的条目）
         var restoredIdentities = 0

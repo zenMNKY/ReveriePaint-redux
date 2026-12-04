@@ -9,6 +9,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.reverie.paint.model.FontGroup
+import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +76,13 @@ fun FontPickerDialog(
     val cfg = vm.typographyConfig
     var customFonts by remember { mutableStateOf(FontManager.loadCustomFonts(context)) }
     val presetFonts = remember { FontManager.getPresets(context) }
+
+    // 字体分组: activeGroupId == null 表示「全部」(保持原来的预设 / 自定义分栏), 否则只显示该分组里的字体
+    var groups by remember { mutableStateOf(FontManager.loadGroups(context)) }
+    var activeGroupId by remember { mutableStateOf<String?>(null) }
+    var groupDialog by remember { mutableStateOf<GroupDialogState?>(null) }
+    var assignFont by remember { mutableStateOf<FontItem?>(null) }
+    if (activeGroupId != null && groups.none { it.id == activeGroupId }) activeGroupId = null
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -135,6 +153,15 @@ fun FontPickerDialog(
                 }
             }
 
+            // 分组栏: 全部 | 各分组 | +  (点分组筛选; 长按分组重命名 / 删除)
+            FontGroupBar(
+                groups = groups,
+                activeGroupId = activeGroupId,
+                onSelect = { activeGroupId = it },
+                onCreate = { groupDialog = GroupDialogState.Create },
+                onEdit = { groupDialog = GroupDialogState.Edit(it) },
+            )
+
             // 字体列表
             LazyColumn(
                 modifier = Modifier
@@ -143,6 +170,57 @@ fun FontPickerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 4.dp),
             ) {
+                val activeGroup = groups.firstOrNull { it.id == activeGroupId }
+                if (activeGroup != null) {
+                    val groupFonts = (presetFonts + customFonts).filter { it.id in activeGroup.fontIds }
+                    if (groupFonts.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Morandi.panel.copy(alpha = 0.5f))
+                                    .padding(vertical = 16.dp, horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.font_group_empty),
+                                    color = Morandi.subText,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                    items(groupFonts, key = { "g_" + it.id }) { item ->
+                        val isSelected = if (item.isCustom) {
+                            cfg.fontPath == item.filePath || cfg.fontFamilyName == item.id
+                        } else {
+                            cfg.fontPath.isNullOrBlank() && cfg.fontFamilyName == item.id
+                        }
+                        FontItemCard(
+                            font = item,
+                            selected = isSelected,
+                            onSelect = {
+                                vm.typographyConfig = if (item.isCustom) {
+                                    cfg.copy(fontFamilyName = item.id, fontPath = item.filePath)
+                                } else {
+                                    cfg.copy(fontFamilyName = item.id, fontPath = null)
+                                }
+                            },
+                            onGroups = { assignFont = item },
+                            onDelete = if (item.isCustom) {
+                                {
+                                    FontManager.deleteCustomFont(context, item)
+                                    customFonts = FontManager.loadCustomFonts(context)
+                                    groups = FontManager.loadGroups(context)
+                                    if (isSelected) {
+                                        vm.typographyConfig = cfg.copy(fontFamilyName = "system:default", fontPath = null)
+                                    }
+                                }
+                            } else null,
+                        )
+                    }
+                } else {
                 // 1. 系统与预设字体分类
                 item {
                     Text(
@@ -169,6 +247,7 @@ fun FontPickerDialog(
                         onSelect = {
                             vm.typographyConfig = cfg.copy(fontFamilyName = item.id, fontPath = null)
                         },
+                        onGroups = { assignFont = item },
                     )
                 }
 
@@ -214,15 +293,18 @@ fun FontPickerDialog(
                                     fontPath = item.filePath,
                                 )
                             },
+                            onGroups = { assignFont = item },
                             onDelete = {
                                 FontManager.deleteCustomFont(context, item)
                                 customFonts = FontManager.loadCustomFonts(context)
+                                groups = FontManager.loadGroups(context)
                                 if (isSelected) {
                                     vm.typographyConfig = cfg.copy(fontFamilyName = "system:default", fontPath = null)
                                 }
                             },
                         )
                     }
+                }
                 }
             }
 
@@ -257,6 +339,218 @@ fun FontPickerDialog(
             }
         }
     }
+
+    // 新建 / 重命名 / 删除分组
+    groupDialog?.let { state ->
+        val editing = (state as? GroupDialogState.Edit)?.group
+        var text by remember(state) { mutableStateOf(editing?.name ?: "") }
+        TextInputGuard(vm)
+        AlertDialog(
+            onDismissRequest = { groupDialog = null },
+            containerColor = Morandi.panel,
+            shape = RoundedCornerShape(14.dp),
+            title = {
+                Text(
+                    stringResource(if (editing == null) R.string.font_group_new else R.string.font_group_rename),
+                    color = Morandi.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.font_group_name_hint), color = Morandi.subText) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Morandi.text,
+                        unfocusedTextColor = Morandi.text,
+                        focusedBorderColor = Morandi.accent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Morandi.panelHi,
+                        unfocusedContainerColor = Morandi.panelHi,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                ReTextButton(
+                    stringResource(R.string.common_confirm),
+                    onClick = {
+                        if (text.isNotBlank()) {
+                            if (editing == null) {
+                                groups = FontManager.createGroup(context, text)
+                                activeGroupId = groups.lastOrNull()?.id
+                            } else {
+                                groups = FontManager.renameGroup(context, editing.id, text)
+                            }
+                            groupDialog = null
+                        }
+                    },
+                    textColor = Morandi.accent,
+                )
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (editing != null) {
+                        ReTextButton(
+                            stringResource(R.string.font_group_delete),
+                            onClick = {
+                                groups = FontManager.deleteGroup(context, editing.id)
+                                if (activeGroupId == editing.id) activeGroupId = null
+                                groupDialog = null
+                            },
+                            textColor = Morandi.accentHi,
+                        )
+                    }
+                    ReTextButton(stringResource(R.string.common_cancel), { groupDialog = null }, textColor = Morandi.subText)
+                }
+            },
+        )
+    }
+
+    // 把字体加入 / 移出分组 (一个字体可同时属于多个分组)
+    assignFont?.let { font ->
+        AlertDialog(
+            onDismissRequest = { assignFont = null },
+            containerColor = Morandi.panel,
+            shape = RoundedCornerShape(14.dp),
+            title = {
+                Text(
+                    stringResource(R.string.font_group_assign_title),
+                    color = Morandi.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(font.displayName, color = Morandi.subText, fontSize = 12.sp, maxLines = 1)
+                    if (groups.isEmpty()) {
+                        Text(
+                            stringResource(R.string.font_group_assign_none),
+                            color = Morandi.subText,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+                    groups.forEach { g ->
+                        val member = font.id in g.fontIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { groups = FontManager.setFontInGroup(context, font.id, g.id, !member) }
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Checkbox(
+                                checked = member,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = Morandi.accent,
+                                    uncheckedColor = Morandi.border,
+                                ),
+                            )
+                            Text(g.name, color = Morandi.text, fontSize = 13.sp, maxLines = 1)
+                        }
+                    }
+                    ReTextButton(
+                        stringResource(R.string.font_group_new),
+                        onClick = { groupDialog = GroupDialogState.Create },
+                        textColor = Morandi.accent,
+                    )
+                }
+            },
+            confirmButton = {
+                ReTextButton(stringResource(R.string.common_confirm), { assignFont = null }, textColor = Morandi.accent)
+            },
+        )
+    }
+}
+
+private sealed interface GroupDialogState {
+    data object Create : GroupDialogState
+    data class Edit(val group: FontGroup) : GroupDialogState
+}
+
+/** 分组栏: 「全部」+ 各分组 + 「+」; 点分组筛选, 长按分组弹出重命名 / 删除 */
+@Composable
+private fun FontGroupBar(
+    groups: List<FontGroup>,
+    activeGroupId: String?,
+    onSelect: (String?) -> Unit,
+    onCreate: () -> Unit,
+    onEdit: (FontGroup) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FontGroupChip(
+            text = stringResource(R.string.font_group_all),
+            selected = activeGroupId == null,
+            onClick = { onSelect(null) },
+        )
+        groups.forEach { g ->
+            FontGroupChip(
+                text = g.name,
+                selected = activeGroupId == g.id,
+                onClick = { onSelect(g.id) },
+                onLongClick = { onEdit(g) },
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(Morandi.panel)
+                .clickable(onClick = onCreate),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_plus),
+                contentDescription = stringResource(R.string.font_group_new),
+                tint = Morandi.subText,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FontGroupChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) Morandi.accent.copy(alpha = 0.16f) else Morandi.panel)
+            .border(
+                1.dp,
+                if (selected) Morandi.accent else Morandi.border.copy(alpha = 0.5f),
+                RoundedCornerShape(16.dp),
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = if (selected) Morandi.accent else Morandi.text,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -264,6 +558,7 @@ private fun FontItemCard(
     font: FontItem,
     selected: Boolean,
     onSelect: () -> Unit,
+    onGroups: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -323,6 +618,25 @@ private fun FontItemCard(
                     fontSize = 11.sp,
                     fontFamily = sampleFontFamily,
                     maxLines = 1,
+                )
+            }
+        }
+
+        // 分组按钮: 打开「加入分组」对话框
+        if (onGroups != null) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onGroups)
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_folder),
+                    contentDescription = stringResource(R.string.typography_font_groups_btn),
+                    tint = Morandi.subText.copy(alpha = 0.7f),
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }

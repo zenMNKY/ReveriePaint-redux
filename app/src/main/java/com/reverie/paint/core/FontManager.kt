@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.reverie.paint.R
+import com.reverie.paint.model.FontGroup
+import com.reverie.paint.model.FontGroupsCodec
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -35,7 +37,9 @@ data class FontItem(
 object FontManager {
     private const val PREFS_NAME = "font_manager_prefs"
     private const val KEY_CUSTOM_FONTS = "custom_fonts_json"
-    private const val FONTS_DIR_NAME = "custom_fonts"
+    private const val KEY_FONT_GROUPS = "font_groups_json"
+    /** 导入字体所在目录名 (filesDir 下); 备份引擎需要同一个名字去打包字体文件 */
+    const val FONTS_DIR_NAME = "custom_fonts"
 
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
 
@@ -59,6 +63,96 @@ object FontManager {
             FontItem(id = "system:cursive", displayName = context.getString(R.string.typography_font_cursive)),
             FontItem(id = "system:sans", displayName = context.getString(R.string.typography_font_sans)),
         )
+    }
+
+    // ------------------------------------------------------------------ 字体分组
+
+    fun loadGroups(context: Context): List<FontGroup> =
+        FontGroupsCodec.decode(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_FONT_GROUPS, null),
+        )
+
+    private fun saveGroups(context: Context, groups: List<FontGroup>): List<FontGroup> {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_FONT_GROUPS, FontGroupsCodec.encode(groups)).apply()
+        return groups
+    }
+
+    /** 新建分组, 返回更新后的分组列表 */
+    fun createGroup(context: Context, name: String): List<FontGroup> {
+        val clean = name.trim()
+        val current = loadGroups(context)
+        if (clean.isBlank()) return current
+        val id = "fg_${System.currentTimeMillis()}_${(0..9999).random()}"
+        return saveGroups(context, current + FontGroup(id, clean))
+    }
+
+    fun renameGroup(context: Context, groupId: String, name: String): List<FontGroup> {
+        val clean = name.trim()
+        val current = loadGroups(context)
+        if (clean.isBlank()) return current
+        return saveGroups(context, current.map { if (it.id == groupId) it.copy(name = clean) else it })
+    }
+
+    fun deleteGroup(context: Context, groupId: String): List<FontGroup> =
+        saveGroups(context, loadGroups(context).filter { it.id != groupId })
+
+    fun setFontInGroup(context: Context, fontId: String, groupId: String, member: Boolean): List<FontGroup> =
+        saveGroups(context, FontGroupsCodec.withMembership(loadGroups(context), groupId, fontId, member))
+
+    fun fontsDir(context: Context): File = File(context.filesDir, FONTS_DIR_NAME)
+
+    // ------------------------------------------------------------------ 备份 / 恢复
+
+    /**
+     * 备份用: 导入字体清单 (只记录文件名, 不记录绝对路径, 换机后才能重定位) + 字体分组。
+     * 字体文件本身由备份引擎从 [FONTS_DIR_NAME] 目录单独打包。
+     */
+    fun exportBackupState(context: Context): String {
+        val fonts = JSONArray()
+        for (f in loadCustomFonts(context)) {
+            val file = f.filePath?.let { File(it).name } ?: continue
+            fonts.put(JSONObject().put("id", f.id).put("name", f.displayName).put("file", file))
+        }
+        return JSONObject()
+            .put("version", 1)
+            .put("fonts", fonts)
+            .put("groups", JSONArray(FontGroupsCodec.encode(loadGroups(context))))
+            .toString()
+    }
+
+    /**
+     * 恢复备份后调用 (字体文件已写入 [FONTS_DIR_NAME]): 把清单里文件确实存在的字体按本机路径重新登记,
+     * 并与本地分组合并 (不覆盖本地已有的分组)。
+     */
+    fun importBackupState(context: Context, json: String) {
+        try {
+            val root = JSONObject(json)
+            val dir = fontsDir(context)
+            val existing = loadCustomFonts(context).associateBy { it.id }.toMutableMap()
+            val fonts = root.optJSONArray("fonts")
+            if (fonts != null) {
+                for (i in 0 until fonts.length()) {
+                    val o = fonts.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    val file = File(dir, o.optString("file"))
+                    if (id.isBlank() || !file.isFile || !file.canRead()) continue
+                    existing[id] = FontItem(
+                        id = id,
+                        displayName = o.optString("name").ifBlank { file.nameWithoutExtension },
+                        filePath = file.absolutePath,
+                        isCustom = true,
+                    )
+                }
+            }
+            saveCustomFonts(context, existing.values.toList())
+            val incoming = FontGroupsCodec.decode(root.optJSONArray("groups")?.toString())
+            if (incoming.isNotEmpty()) {
+                saveGroups(context, FontGroupsCodec.merge(loadGroups(context), incoming))
+            }
+        } catch (_: Throwable) {
+            // 备份里的字体清单损坏时忽略, 不影响其它内容的恢复
+        }
     }
 
     fun loadCustomFonts(context: Context): List<FontItem> {
@@ -158,6 +252,7 @@ object FontManager {
             typefaceCache.remove(font.filePath)
             val list = loadCustomFonts(context).filter { it.id != font.id }
             saveCustomFonts(context, list)
+            saveGroups(context, FontGroupsCodec.withoutFont(loadGroups(context), font.id))
         } catch (_: Throwable) {}
     }
 

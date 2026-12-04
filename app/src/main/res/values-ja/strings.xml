@@ -1709,6 +1709,15 @@
     <string name="typography_font_import_failed">フォントのインポートに失敗しました。ファイル形式を確認してください</string>
     <string name="typography_font_empty_custom">カスタムフォントはまだインポートされていません</string>
     <string name="typography_font_delete">フォントを削除</string>
+    <string name="font_group_all">すべて</string>
+    <string name="font_group_new">新しいグループ</string>
+    <string name="font_group_name_hint">グループ名</string>
+    <string name="font_group_rename">グループ名を変更</string>
+    <string name="font_group_delete">グループを削除</string>
+    <string name="font_group_empty">このグループにはまだフォントがありません。フォントのフォルダアイコンをタップして追加します。</string>
+    <string name="font_group_assign_title">グループに追加</string>
+    <string name="font_group_assign_none">グループがありません。先に作成してください。</string>
+    <string name="typography_font_groups_btn">グループ</string>
     <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内蔵)</string>
     <string name="typography_vertical">垂直に</string>
     <string name="typography_horizontal">水平に</string>

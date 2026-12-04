@@ -2299,6 +2299,15 @@
     <string name="typography_font_import_failed">字体导入失败，请检查文件格式</string>
     <string name="typography_font_empty_custom">暂未导入自定义字体</string>
     <string name="typography_font_delete">删除字体</string>
+    <string name="font_group_all">全部</string>
+    <string name="font_group_new">新建分组</string>
+    <string name="font_group_name_hint">分组名称</string>
+    <string name="font_group_rename">重命名分组</string>
+    <string name="font_group_delete">删除分组</string>
+    <string name="font_group_empty">此分组还没有字体。点按字体上的文件夹图标即可加入。</string>
+    <string name="font_group_assign_title">加入分组</string>
+    <string name="font_group_assign_none">还没有分组，请先新建一个</string>
+    <string name="typography_font_groups_btn">分组</string>
     <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内置)</string>
     <string name="typography_vertical">竖排</string>
     <string name="typography_horizontal">横排</string>

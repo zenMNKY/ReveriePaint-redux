@@ -1757,6 +1757,15 @@
     <string name="typography_font_import_failed">字体没叼进来，看看文件格式喵</string>
     <string name="typography_font_empty_custom">还没有叼进来的自定义字体喵 (´･ω･`)</string>
     <string name="typography_font_delete">拍飞字体</string>
+    <string name="font_group_all">全部喵</string>
+    <string name="font_group_new">新建分组喵</string>
+    <string name="font_group_name_hint">分组名称</string>
+    <string name="font_group_rename">重命名分组</string>
+    <string name="font_group_delete">删除分组</string>
+    <string name="font_group_empty">这个分组里还没有字体喵。点字体上的文件夹图标就能加进来。</string>
+    <string name="font_group_assign_title">加入分组喵</string>
+    <string name="font_group_assign_none">还没有分组，先新建一个吧喵</string>
+    <string name="typography_font_groups_btn">分组</string>
     <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内置)</string>
     <string name="typography_vertical">竖排</string>
     <string name="typography_horizontal">横排</string>

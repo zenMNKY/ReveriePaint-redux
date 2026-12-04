@@ -1709,6 +1709,15 @@
     <string name="typography_font_import_failed">字型匯入失敗，請檢查檔案格式</string>
     <string name="typography_font_empty_custom">暫未匯入自定義字型</string>
     <string name="typography_font_delete">刪除字型</string>
+    <string name="font_group_all">全部</string>
+    <string name="font_group_new">新增群組</string>
+    <string name="font_group_name_hint">群組名稱</string>
+    <string name="font_group_rename">重新命名群組</string>
+    <string name="font_group_delete">刪除群組</string>
+    <string name="font_group_empty">此群組還沒有字型。點按字型上的資料夾圖示即可加入。</string>
+    <string name="font_group_assign_title">加入群組</string>
+    <string name="font_group_assign_none">還沒有群組，請先新增一個</string>
+    <string name="typography_font_groups_btn">群組</string>
     <string name="typography_font_lxgw_wenkai">霞鶩文楷 (內建)</string>
     <string name="typography_vertical">豎排</string>
     <string name="typography_horizontal">橫排</string>
