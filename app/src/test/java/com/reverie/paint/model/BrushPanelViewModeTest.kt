@@ -32,6 +32,25 @@ class BrushPanelViewModeTest {
     }
 
     @Test
+    fun `removed two column mode falls back to the default view`() {
+        assertEquals(BrushPanelViewMode.STROKE_ICON_NAME, BrushPanelViewMode.fromPrefs("two_column", false))
+        assertEquals(BrushPanelViewMode.STROKE_ICON_NAME, BrushPanelViewMode.fromPrefs("two_column", true))
+    }
+
+    @Test
+    fun `mode order is grid list icon-name-stroke name-stroke`() {
+        assertEquals(
+            listOf(
+                BrushPanelViewMode.GRID,
+                BrushPanelViewMode.LIST,
+                BrushPanelViewMode.STROKE_ICON_NAME,
+                BrushPanelViewMode.STROKE_NAME,
+            ),
+            BrushPanelViewMode.entries.toList(),
+        )
+    }
+
+    @Test
     fun `mode capability flags reflect layout contracts`() {
         assertTrue(BrushPanelViewMode.STROKE_ICON_NAME.showsStrokePreview)
         assertTrue(BrushPanelViewMode.STROKE_ICON_NAME.showsPresetIcon)
@@ -40,11 +59,6 @@ class BrushPanelViewModeTest {
         assertTrue(BrushPanelViewMode.STROKE_NAME.showsStrokePreview)
         assertFalse(BrushPanelViewMode.STROKE_NAME.showsPresetIcon)
         assertFalse(BrushPanelViewMode.STROKE_NAME.isGrid)
-
-        assertTrue(BrushPanelViewMode.TWO_COLUMN.showsStrokePreview)
-        assertTrue(BrushPanelViewMode.TWO_COLUMN.showsPresetIcon)
-        assertTrue(BrushPanelViewMode.TWO_COLUMN.isGrid)
-        assertEquals(2, BrushPanelViewMode.TWO_COLUMN.gridColumns)
 
         assertFalse(BrushPanelViewMode.LIST.showsStrokePreview)
         assertTrue(BrushPanelViewMode.LIST.showsPresetIcon)

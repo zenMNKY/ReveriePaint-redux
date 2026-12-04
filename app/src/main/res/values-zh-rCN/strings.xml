@@ -2001,6 +2001,7 @@
     <string name="brush_studio_toast_imported">笔刷导入成功</string>
     <string name="brush_importing_title">正在导入画笔</string>
     <string name="brush_importing_progress">正在解包预设 (%1$d/%2$d)</string>
+    <string name="brush_importing_progress_archive">正在解包笔刷包 (%1$d/%2$d)</string>
     <string name="brush_import_too_large">画笔包太大 (超过 64MB), 请先在电脑上拆分后再导入</string>
     <string name="brush_import_abr_success">成功导入 %1$d 个画笔预设至分组「%2$s」</string>
     <string name="brush_studio_toast_import_failed">导入失败，请检查文件格式</string>

@@ -551,6 +551,8 @@ internal fun ToolbarSqueezedDialog(
 @Composable
 internal fun BrushImportProgressDialog(
     progress: Pair<Int, Int>,
+    /** true: 汇报的是 .bundle / .zip 的解包条目数, 文案不再写「预设」 */
+    archiveMode: Boolean = false,
 ) {
     Box(
         modifier = Modifier
@@ -588,7 +590,11 @@ internal fun BrushImportProgressDialog(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = stringResource(R.string.brush_importing_progress, current, total),
+                text = stringResource(
+                    if (archiveMode) R.string.brush_importing_progress_archive else R.string.brush_importing_progress,
+                    current,
+                    total,
+                ),
                 color = Morandi.subText,
                 fontSize = 13.sp,
             )

@@ -84,7 +84,7 @@ internal fun PaintingGlobalDialogs(
     }
 
     vm.brushImportProgress?.let { progress ->
-        BrushImportProgressDialog(progress = progress)
+        BrushImportProgressDialog(progress = progress, archiveMode = vm.brushImportProgressIsArchive)
     }
 
     if (vm.shadingAssistDialogOpen) {

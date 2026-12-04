@@ -762,6 +762,12 @@ fun BrushPanel(
                                                     .then(catGestureModifier),
                                                 contentAlignment = Alignment.CenterStart
                                             ) {
+                                                // 悬停显示完整组名 (组名在窄栏里会被截断)
+                                                HoverNameTip(
+                                                    text = brushCategoryDisplayName(cat),
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentAlignment = Alignment.CenterStart,
+                                                ) {
                                                 Row(
                                                     modifier = Modifier.padding(start = 12.dp, end = 6.dp),
                                                     verticalAlignment = Alignment.CenterVertically
@@ -784,6 +790,7 @@ fun BrushPanel(
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f, fill = false)
                                                     )
+                                                }
                                                 }
                                             }
                                         }
@@ -961,7 +968,6 @@ fun BrushPanel(
                                                 val modeIconRes = when (vm.brushPanelViewMode) {
                                                     BrushPanelViewMode.STROKE_ICON_NAME -> R.drawable.ic_brush_quick
                                                     BrushPanelViewMode.STROKE_NAME -> R.drawable.ic_shape_stroke
-                                                    BrushPanelViewMode.TWO_COLUMN -> R.drawable.ic_columns_2
                                                     BrushPanelViewMode.LIST -> R.drawable.ic_menu
                                                     BrushPanelViewMode.GRID -> R.drawable.ic_grid
                                                 }
@@ -978,6 +984,24 @@ fun BrushPanel(
                                                         modifier = Modifier.width(196.dp),
                                                     ) {
                                                         ReDropdownMenuItem(
+                                                            text = stringResource(R.string.brush_view_mode_grid),
+                                                            icon = R.drawable.ic_grid,
+                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
+                                                            onClick = {
+                                                                showViewModeMenu = false
+                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
+                                                            },
+                                                        )
+                                                        ReDropdownMenuItem(
+                                                            text = stringResource(R.string.brush_view_mode_list),
+                                                            icon = R.drawable.ic_menu,
+                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
+                                                            onClick = {
+                                                                showViewModeMenu = false
+                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
+                                                            },
+                                                        )
+                                                        ReDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_stroke_icon),
                                                             icon = R.drawable.ic_brush_quick,
                                                             selected = vm.brushPanelViewMode == BrushPanelViewMode.STROKE_ICON_NAME,
@@ -993,33 +1017,6 @@ fun BrushPanel(
                                                             onClick = {
                                                                 showViewModeMenu = false
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_NAME)
-                                                            },
-                                                        )
-                                                        ReDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_two_col),
-                                                            icon = R.drawable.ic_columns_2,
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.TWO_COLUMN,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.TWO_COLUMN)
-                                                            },
-                                                        )
-                                                        ReDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_list),
-                                                            icon = R.drawable.ic_menu,
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
-                                                            },
-                                                        )
-                                                        ReDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_grid),
-                                                            icon = R.drawable.ic_grid,
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
                                                             },
                                                         )
                                                     }
@@ -1341,6 +1338,8 @@ fun BrushPanel(
                                                                         }
                                                                 )
                                                             } else {
+                                                                // 图标网格没有名字: 悬停显示笔刷全名
+                                                                HoverNameTip(text = preset.name, modifier = Modifier.fillMaxWidth()) {
                                                                 PresetGridCard(
                                                                     preset = preset,
                                                                     isSelected = isSelected,
@@ -1375,6 +1374,7 @@ fun BrushPanel(
                                                                             if (isDraggingThis) alpha = 0.25f
                                                                         }
                                                                 )
+                                                                }
                                                             }
                                                         }
                                                     }

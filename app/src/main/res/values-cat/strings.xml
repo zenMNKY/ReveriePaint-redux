@@ -1463,6 +1463,7 @@
     <string name="brush_studio_toast_imported">笔刷叼进来啦</string>
     <string name="brush_importing_title">正在叼进来画笔</string>
     <string name="brush_importing_progress">正在解包预设 (%1$d/%2$d)</string>
+    <string name="brush_importing_progress_archive">正在解包笔刷包喵 (%1$d/%2$d)</string>
     <string name="brush_import_abr_success">%1$d 个画笔预设叼进「%2$s」啦喵</string>
     <string name="brush_studio_toast_import_failed">叼不进来，看看文件格式喵</string>
     <string name="brush_studio_toast_tip_imported">自定义笔尖叼进来啦</string>

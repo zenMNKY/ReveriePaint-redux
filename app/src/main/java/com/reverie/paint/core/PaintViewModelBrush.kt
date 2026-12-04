@@ -1449,8 +1449,12 @@ import kotlinx.coroutines.withContext
                     tempArchive.outputStream().buffered().use { out ->
                         input.buffered().use { it.copyTo(out, bufferSize = 64 * 1024) }
                     }
+                    // 大型笔刷包解包可能要几十秒: 通过主线程 Handler 汇报进度 (按先后顺序投递, 结束时再投递一次清空)
+                    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                    mainHandler.post { brushImportProgressIsArchive = true }
                     com.reverie.paint.core.brushstore.BrushImportPipeline.importArchive(
                         tempArchive, filename, presetDir, brushDir, patternDir,
+                        onProgress = { done, total -> mainHandler.post { brushImportProgress = Pair(done, total) } },
                     )
                 } catch (oom: OutOfMemoryError) {
                     com.reverie.paint.core.brushstore.BrushDiagnostics.log("import_oom", "file" to filename, "msg" to oom.message)
@@ -1460,6 +1464,10 @@ import kotlinx.coroutines.withContext
                     return BrushImportResult(success = false)
                 } finally {
                     tempArchive.delete()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        brushImportProgress = null
+                        brushImportProgressIsArchive = false
+                    }
                 }
                 val importedPresets = result.imported.map { it.name }
                 val presetToTagMap = result.imported.mapNotNull { imp -> imp.tag?.let { imp.name to it } }.toMap()

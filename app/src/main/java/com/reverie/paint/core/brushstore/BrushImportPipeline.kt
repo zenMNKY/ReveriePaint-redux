@@ -424,6 +424,8 @@ object BrushImportPipeline {
         brushDir: File,
         patternDir: File,
         depth: Int = 0,
+        /** 解包进度回调 (已处理条目数, 总条目数 ×2: 资源遍历与预设遍历各扫一遍压缩包)。只在顶层包上汇报, 嵌套包不重复回调。 */
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): Result {
         val root = BrushStoreBootstrap.storeRootDir ?: File(brushDir.parentFile ?: brushDir, BrushStoreBootstrap.STORE_DIR)
         val store = BrushStoreBootstrap.resourceStore ?: ResourceStore(root, brushDir, patternDir)
@@ -442,9 +444,21 @@ object BrushImportPipeline {
                     tags = zip.getInputStream(manifestEntry).use { parseManifestTags(it.readBytes()) }
                 }
 
+                val progressTotal = zip.size() * 2
+                var progressDone = 0
+                // 每处理 4 个条目汇报一次, 避免成千上万次回调拖慢导入
+                fun tick() {
+                    progressDone++
+                    if (onProgress != null && (progressDone % 4 == 0 || progressDone >= progressTotal)) {
+                        onProgress(progressDone, progressTotal)
+                    }
+                }
+                onProgress?.invoke(0, progressTotal)
+
                 val entries1 = zip.entries()
                 while (entries1.hasMoreElements()) {
                     val e = entries1.nextElement()
+                    tick()
                     val path = e.name.replace('\\', '/')
                     if (e.isDirectory || path.contains("../") || path.startsWith("__MACOSX/")) continue
                     val file = path.substringAfterLast('/')
@@ -510,6 +524,7 @@ object BrushImportPipeline {
                     val entries2 = zip.entries()
                     while (entries2.hasMoreElements()) {
                         val e = entries2.nextElement()
+                        tick()
                         val path = e.name.replace('\\', '/')
                         if (e.isDirectory || path.contains("../") || path.startsWith("__MACOSX/")) continue
                         val file = path.substringAfterLast('/')
@@ -563,6 +578,7 @@ object BrushImportPipeline {
                         }
                     }
                 }
+                onProgress?.invoke(progressTotal, progressTotal)
             }
         } finally {
             for ((_, f) in nestedFiles) {

@@ -1415,6 +1415,7 @@
     <string name="brush_studio_toast_imported">ブラシをインポートしました</string>
     <string name="brush_importing_title">ブラシをインポート中</string>
     <string name="brush_importing_progress">プリセットを展開中 (%1$d/%2$d)</string>
+    <string name="brush_importing_progress_archive">バンドルを展開中 (%1$d/%2$d)</string>
     <string name="brush_import_abr_success">%1$d 個のブラシプリセットをグループ「%2$s」にインポートしました</string>
     <string name="brush_studio_toast_import_failed">インポートに失敗しました。ファイル形式を確認してください</string>
     <string name="brush_studio_toast_tip_imported">カスタム先端をインポートしました</string>
