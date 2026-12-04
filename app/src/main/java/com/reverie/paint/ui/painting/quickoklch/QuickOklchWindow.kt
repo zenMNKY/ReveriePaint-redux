@@ -519,9 +519,10 @@ fun QuickOklchWindow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val tabs = listOf(
-                            Triple(OklchPickerMode.SWATCHES, R.drawable.ic_grid, R.string.color_tab_palette),
+                            // 色板页放在最右 (滑块之后)
                             Triple(OklchPickerMode.LIGHTNESS_WHEEL, R.drawable.ic_tabler_color_wheel, R.string.color_tab_wheel),
                             Triple(OklchPickerMode.SLIDERS, R.drawable.ic_sliders, R.string.color_tab_slider),
+                            Triple(OklchPickerMode.SWATCHES, R.drawable.ic_grid, R.string.color_tab_palette),
                         )
                         tabs.forEach { (mode, iconRes, descRes) ->
                             QuickColorBottomTabButton(

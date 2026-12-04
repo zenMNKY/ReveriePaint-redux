@@ -244,13 +244,13 @@ fun ColorPanel(
                             onInteractionStart = { isInteracting = true },
                             onInteractionEnd = { isInteracting = false }
                         )
-                        3 -> PalettesPage(
+                        4 -> PalettesPage(
                             vm = vm,
                             onColorSelected = { hex ->
                                 vm.updateBrushColor(hex)
                             }
                         )
-                        4 -> SlidersNumericPage(
+                        3 -> SlidersNumericPage(
                             vm = vm,
                             hue = hue,
                             sat = sat,
@@ -391,8 +391,8 @@ private fun ColorPanelHeader(
                         0 -> stringResource(R.string.color_tab_wheel)
                         1 -> stringResource(R.string.color_tab_square)
                         2 -> stringResource(R.string.color_tab_harmony)
-                        3 -> stringResource(R.string.color_tab_palette)
-                        else -> stringResource(R.string.color_tab_slider)
+                        3 -> stringResource(R.string.color_tab_slider)
+                        else -> stringResource(R.string.color_tab_palette)
                     },
                     color = Morandi.text,
                     fontSize = 14.sp,
@@ -508,14 +508,14 @@ internal fun ColorPanelBottomTabs(
                 drawCircle(tint, radius = 1.8.dp.toPx(), center = p3)
             }
             3 -> Icon(
-                painter = painterResource(R.drawable.ic_grid),
-                contentDescription = stringResource(R.string.color_tab_palette),
+                painter = painterResource(R.drawable.ic_sliders),
+                contentDescription = stringResource(R.string.color_tab_slider),
                 tint = tint,
                 modifier = Modifier.size(18.dp),
             )
             else -> Icon(
-                painter = painterResource(R.drawable.ic_sliders),
-                contentDescription = stringResource(R.string.color_tab_slider),
+                painter = painterResource(R.drawable.ic_grid),
+                contentDescription = stringResource(R.string.color_tab_palette),
                 tint = tint,
                 modifier = Modifier.size(18.dp),
             )

@@ -140,6 +140,13 @@ internal fun PaintViewModel.touchStart(
         onStylusStrokeEnded()
         return false
     }
+    // 文字层只能用文字工具编辑: 手势入口 (handleToolDown) 的拦截只覆盖落笔那一帧, 之后的移动事件仍会走到这里开始笔画,
+    // 因此在笔画开始的统一入口也必须拦截, 否则会出现「提示了但仍然能画」。
+    if (curLayer != null && activeTextLayers.containsKey(curLayer.id)) {
+        showActionToast(R.string.canvas_toast_text_not_drawable, com.reverie.paint.R.drawable.ic_text)
+        onStylusStrokeEnded()
+        return false
+    }
     if (curLayer?.locked == true) {
         showActionToast(R.string.canvas_toast_layer_locked, com.reverie.paint.R.drawable.ic_lock)
         onStylusStrokeEnded()

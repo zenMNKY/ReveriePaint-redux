@@ -511,8 +511,10 @@ fun HomePage(vm: PaintViewModel) {
                 val density = LocalDensity.current
                 val config = LocalConfiguration.current
                 val isTabletWidth = config.screenWidthDp >= 600
+                // 「小」: 手机上 150dp 的最小格宽与「标准」的 164dp 算出的列数相同 (两档都是 2 列), 选了没有任何变化。
+                // 这里取 96dp, 在 ≥352dp 宽的手机上稳定得到 3 列; 平板同理缩小到 120dp 以多出一两列。
                 val gridMinCell = when (vm.galleryCardSize) {
-                    "COMPACT" -> if (isTabletWidth) 156.dp else 150.dp
+                    "COMPACT" -> if (isTabletWidth) 120.dp else 96.dp
                     "LARGE" -> if (isTabletWidth) 224.dp else 220.dp
                     else -> if (isTabletWidth) 182.dp else 164.dp
                 }

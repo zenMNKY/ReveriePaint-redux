@@ -329,7 +329,7 @@ internal fun FullColorPickerDialog(
                                     allowShadingSphere = allowShadingSphere,
                                 )
                             }
-                            3 -> Box(
+                            4 -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = bodyMaxHeight),

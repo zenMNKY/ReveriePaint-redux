@@ -679,23 +679,7 @@ fun QuickColorWindow(
                             )
                         }
 
-                        // Tab 2: 色板
-                        QuickColorBottomTabButton(
-                            selected = vm.quickColorTab == 2,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickColorTab = 2
-                                vm.persistQuickColorState()
-                            },
-                        ) { tint ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_grid),
-                                contentDescription = stringResource(R.string.color_tab_palette),
-                                tint = tint,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-
+                        // 色板页放在最右 (滑块之后); 标签编号不变 (2 = 色板, 3 = 滑块), 已保存的选中页不受影响
                         // Tab 3: 滑块
                         QuickColorBottomTabButton(
                             selected = vm.quickColorTab == 3,
@@ -708,6 +692,22 @@ fun QuickColorWindow(
                             Icon(
                                 painter = painterResource(R.drawable.ic_sliders),
                                 contentDescription = stringResource(R.string.color_tab_slider),
+                                tint = tint,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                        // Tab 2: 色板
+                        QuickColorBottomTabButton(
+                            selected = vm.quickColorTab == 2,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.quickColorTab = 2
+                                vm.persistQuickColorState()
+                            },
+                        ) { tint ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_grid),
+                                contentDescription = stringResource(R.string.color_tab_palette),
                                 tint = tint,
                                 modifier = Modifier.size(17.dp),
                             )
