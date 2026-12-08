@@ -1508,6 +1508,104 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
     }
 }
 
+/**
+ * 向下转移 (类似 Clip Studio 的「转移到下方图层」): 把第 [i] 层的内容并入它下方的像素层, 本层保留为一个空层
+ * (名称、混合模式、不透明度、蒙版等属性都不变)。与「向下合并」的区别是本层不会被删除。
+ *
+ * - 本层: 像素层 / 矢量层 / 笔画层; 背景、图层组、填充 / 滤镜层、文字层、锁定层不适用。
+ * - 下层: 像素层 / 矢量层 / 笔画层 (跳过中间的图层组)。下层是矢量 / 笔画层时先栅格化它: 与 CSP 合并时转为像素层的规则一致,
+ *   否则转移过来的像素没有地方放 (矢量层本身只存笔画数据)。
+ * - 实现: 一个撤销宏里依次 复制本层 → 把原层 (连同其蒙版效果) 合并进下层 → 找回复制层、清空并恢复原名; 一次撤销整体还原。
+ *   合并沿用「向下合并」的合成规则 (按本层的不透明度与混合模式合成)。
+ */
+internal fun PaintViewModel.transferDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
+    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
+        discardTransientTransformSelection()
+    }
+    val upper = layers.getOrNull(i)
+    if (upper == null) {
+        onResult?.invoke(false)
+        return
+    }
+    if (upper.locked) {
+        showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+        onResult?.invoke(false)
+        return
+    }
+    fun transferable(nodeType: Int) =
+        nodeType == LayerNodeType.PAINT || nodeType == LayerNodeType.VECTOR || nodeType == LayerNodeType.STROKE
+    if (upper.isBackground || upper.isGroup || !transferable(upper.nodeType) || activeTextLayers.containsKey(upper.id)) {
+        showActionToast(R.string.layer_toast_transfer_unsupported, R.drawable.ic_arrow_down)
+        onResult?.invoke(false)
+        return
+    }
+    var ti = i - 1
+    while (ti > 0 && layers.getOrNull(ti)?.isGroup == true) {
+        ti--
+    }
+    val lower = layers.getOrNull(ti)
+    if (lower == null || lower.isGroup || !(lower.isBackground || transferable(lower.nodeType)) ||
+        activeTextLayers.containsKey(lower.id)
+    ) {
+        showActionToast(R.string.layer_toast_transfer_unsupported, R.drawable.ic_arrow_down)
+        onResult?.invoke(false)
+        return
+    }
+    if (lower.locked) {
+        showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+        onResult?.invoke(false)
+        return
+    }
+    if (!ensureCollabLayerEditable(i) || !ensureCollabLayerEditable(ti)) {
+        onResult?.invoke(false)
+        return
+    }
+    val upperName = upper.name
+    val lowerIsVector = lower.nodeType == LayerNodeType.VECTOR || lower.nodeType == LayerNodeType.STROKE
+    val lowerIsStroke = lower.nodeType == LayerNodeType.STROKE
+    var ok = false
+    var emptiedIndex = -1
+    runLayerCore(after = {
+        if (ok) {
+            notifyLayerChanged(pixelChanged = true)
+            if (emptiedIndex >= 0) setCurrentLayer(emptiedIndex)
+        }
+        onResult?.invoke(ok)
+    }) {
+        ReverieCoreBridge.beginUndoMacro("Transfer Down")
+        try {
+            if (lowerIsVector) {
+                if (lowerIsStroke) ReverieCoreBridge.rasterizeLayerStroke(ti) else ReverieCoreBridge.rasterizeLayer(ti)
+            }
+            val copyIdx = ReverieCoreBridge.copyLayer(i)
+            if (copyIdx >= 0) {
+                val copyName = ReverieCoreBridge.layerName(copyIdx)
+                if (ReverieCoreBridge.mergeDown(i)) {
+                    // 原层 (及其附属蒙版) 已并入下层并移除, 层序整体前移: 用复制层的唯一名字重新定位
+                    var idx = -1
+                    for (k in 0 until ReverieCoreBridge.layerCount()) {
+                        if (ReverieCoreBridge.layerName(k) == copyName) {
+                            idx = k
+                            break
+                        }
+                    }
+                    if (idx >= 0) {
+                        ReverieCoreBridge.clearLayer(idx)
+                        ReverieCoreBridge.setLayerName(idx, upperName)
+                        emptiedIndex = idx
+                        ok = true
+                    }
+                } else {
+                    // 合并失败: 撤掉刚复制出来的副本, 不留多余图层
+                    ReverieCoreBridge.removeLayer(copyIdx)
+                }
+            }
+        } finally {
+            ReverieCoreBridge.endUndoMacro()
+        }
+    }
+}
+
 internal fun PaintViewModel.soloLayer(i: Int) {
     runLayerCore(after = ::notifyLayerChanged) {
         ReverieCoreBridge.soloLayer(i)

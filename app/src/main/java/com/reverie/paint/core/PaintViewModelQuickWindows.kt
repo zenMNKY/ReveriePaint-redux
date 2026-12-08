@@ -806,6 +806,9 @@ internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.Q
         com.reverie.paint.model.QuickAction.MERGE_DOWN -> {
             mergeDown(currentLayerIndex)
         }
+        com.reverie.paint.model.QuickAction.TRANSFER_DOWN -> {
+            transferDown(currentLayerIndex)
+        }
         com.reverie.paint.model.QuickAction.CLEAR_LAYER -> {
             clearLayer(currentLayerIndex)
         }

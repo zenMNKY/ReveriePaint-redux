@@ -131,6 +131,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.fillLayerForeground
+import com.reverie.paint.core.transferDown
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
@@ -1296,10 +1297,6 @@ internal fun LayerDetailPage(
                 OpItem(R.drawable.ic_erase, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
                     vm.clearLayer(index)
                 }
-                // 蒙版也可以用前景色整层填充 (白 = 显示, 黑 = 隐藏)
-                OpItem(R.drawable.ic_fill, stringResource(R.string.shortcut_def_layer_fill_fg), enabled = canEditMask && layer?.locked != true) {
-                    vm.fillLayerForeground(index)
-                }
                 val isSelectionMask = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
                 if (isSelectionMask) {
                     OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_activate_selection_mask)) {
@@ -1320,6 +1317,10 @@ internal fun LayerDetailPage(
                 }
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true, enabled = canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
+                }
+                // 蒙版也可以用前景色整层填充 (白 = 显示, 黑 = 隐藏)
+                OpItem(R.drawable.ic_fill, stringResource(R.string.shortcut_def_layer_fill_fg), enabled = canEditMask && layer?.locked != true) {
+                    vm.fillLayerForeground(index)
                 }
             }
         } else {
@@ -1347,16 +1348,6 @@ internal fun LayerDetailPage(
                 ) {
                     vm.clearLayer(index)
                 }
-                // 用前景色填充整层: 只对像素图层有意义 (图层组 / 填充层 / 滤镜层 / 笔画层 / 文字层不显示)
-                if (!isFilterLayer && !isFillLayer && !isStrokeLayer && !isTextLayer && layer?.isGroup != true) {
-                    OpItem(
-                        R.drawable.ic_fill,
-                        stringResource(R.string.shortcut_def_layer_fill_fg),
-                        enabled = layer?.locked != true && canModifyProps,
-                    ) {
-                        vm.fillLayerForeground(index)
-                    }
-                }
                 OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_layer), enabled = !isBg && layer?.locked != true && canDelete) {
                     vm.removeLayer(index)
                     onBack()
@@ -1372,6 +1363,15 @@ internal fun LayerDetailPage(
                 OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_down), enabled = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete) {
                     vm.mergeDown(index)
                     onBack()
+                }
+                // 向下转移 (类似 CSP「转移到下方图层」): 把本层内容合进下一层, 本层保留为空层。文字层 / 滤镜层 / 填充层 / 图层组不适用
+                OpItem(
+                    R.drawable.ic_arrow_down,
+                    stringResource(R.string.layer_op_transfer_down),
+                    enabled = !isBg && index > 1 && !isFilterLayer && !isFillLayer && !isTextLayer && layer?.isGroup != true &&
+                        layer?.locked != true && canModifyProps,
+                ) {
+                    vm.transferDown(index)
                 }
                 OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer), enabled = !isFilterLayer) {
                     triggerSelectFromLayer()
@@ -1410,6 +1410,16 @@ internal fun LayerDetailPage(
                             vm.rasterizeLayer(index)
                             onBack()
                         }
+                    }
+                }
+                // 用前景色填充整层: 只对像素图层有意义 (图层组 / 填充层 / 滤镜层 / 笔画层 / 文字层不显示)
+                if (!isFilterLayer && !isFillLayer && !isStrokeLayer && !isTextLayer && layer?.isGroup != true) {
+                    OpItem(
+                        R.drawable.ic_fill,
+                        stringResource(R.string.shortcut_def_layer_fill_fg),
+                        enabled = layer?.locked != true && canModifyProps,
+                    ) {
+                        vm.fillLayerForeground(index)
                     }
                 }
             }

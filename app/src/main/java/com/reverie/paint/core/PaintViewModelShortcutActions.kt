@@ -208,6 +208,7 @@ private fun PaintViewModel.executeLayerShortcutAction(id: String): Boolean {
         "layer_duplicate" -> copyLayer(currentLayerIndex)
         "layer_delete" -> removeLayer(currentLayerIndex)
         "layer_merge_down" -> mergeDown(currentLayerIndex)
+        "layer_transfer_down" -> transferDown(currentLayerIndex)
         "layer_clear" -> clearLayer(currentLayerIndex)
         "layer_toggle_vis" -> toggleLayerVisible(currentLayerIndex)
         // 用 UI 镜像读当前状态, 避免在按键路径上额外做一次 JNI 读取 (与快捷面板 ALPHA_LOCK 一致)

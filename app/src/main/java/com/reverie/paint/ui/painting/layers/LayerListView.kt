@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
+import com.reverie.paint.core.transferDown
 import com.reverie.paint.core.*
 import com.reverie.paint.model.layersHiddenByHiddenGroup
 import com.reverie.paint.ui.components.ReSlider
@@ -823,6 +824,18 @@ internal fun LayerListView(
                         if (now - lastLayerOpTime > 350L && selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true) {
                             lastLayerOpTime = now
                             vm.mergeDown(selectedIndex)
+                        }
+                    },
+                )
+                TopIcon(
+                    resId = R.drawable.ic_arrow_down,
+                    desc = stringResource(R.string.layer_op_transfer_down),
+                    enabled = selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true,
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        if (now - lastLayerOpTime > 350L && selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true) {
+                            lastLayerOpTime = now
+                            vm.transferDown(selectedIndex)
                         }
                     },
                 )

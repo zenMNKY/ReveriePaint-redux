@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -794,15 +795,27 @@ private fun ReferenceTopBar(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Drag Pill Handle in center top
+        // 顶部居中的小条: 点击最小化 (与其他快捷小窗一致); 拖动仍由外层把手区域处理
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
-                .size(36.dp, 3.5.dp)
+                .size(64.dp, 16.dp)
                 .clip(CircleShape)
-                .background(Morandi.subText.copy(alpha = 0.5f))
-        )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onMinimize,
+                ),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(36.dp, 3.5.dp)
+                    .clip(CircleShape)
+                    .background(Morandi.subText.copy(alpha = 0.5f))
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -872,22 +885,6 @@ private fun ReferenceTopBar(
                         contentDescription = stringResource(R.string.common_settings),
                         tint = Morandi.icon,
                         modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                // 最小化 (方块图标): 收成一个小方块, 点它还原
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onMinimize),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_rect),
-                        contentDescription = stringResource(R.string.reference_minimize),
-                        tint = Morandi.icon,
-                        modifier = Modifier.size(15.dp)
                     )
                 }
 

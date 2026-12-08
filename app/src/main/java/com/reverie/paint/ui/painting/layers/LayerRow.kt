@@ -1519,6 +1519,15 @@ internal fun DrawerAction(
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(resId), contentDescription = desc, tint = contentColor, modifier = Modifier.size(18.dp))
-        Text(desc, color = contentColor, fontSize = 9.sp, maxLines = 1)
+        // 文字撑满按钮宽度并居中: 之前 Text 只有自身宽度且默认左对齐, 按钮较窄时标签 (反转 / 应用 / 删除) 会偏向一侧
+        Text(
+            desc,
+            color = contentColor,
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+        )
     }
 }

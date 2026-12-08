@@ -24,6 +24,7 @@ object BrushBackupMerge {
     /** `brush_groups` 里随备份走的键（其余键是索引 / 迁移标记 / 旧名字键，跟设备绑定，不带）。 */
     val GROUPS_KEYS = listOf(
         BrushIdPrefs.GROUPS_IDS, BrushIdPrefs.ORDER_IDS, "custom_groups", "category_order", "tool_brush_states",
+        "builtin_group_aliases", "hidden_builtin_groups",
     )
 
     /** `paint_prefs` 里按 id 存的三项，恢复时并集而不是覆盖。 */
@@ -146,6 +147,14 @@ object BrushBackupMerge {
         return out.toString()
     }
 
+    /** 内置分组改名 {内置名: 新名}: 本地已有的保留, 备份里多出来的补上 */
+    private fun mergeAliasMap(existing: String?, incoming: String): String {
+        val out = JSONObject()
+        runCatching { JSONObject(incoming) }.getOrNull()?.let { o -> o.keys().forEach { k -> out.put(k, o.getString(k)) } }
+        runCatching { JSONObject(existing ?: "{}") }.getOrNull()?.let { o -> o.keys().forEach { k -> out.put(k, o.getString(k)) } }
+        return out.toString()
+    }
+
     private fun mergeStringList(existing: String?, incoming: String): String =
         JSONArray((list(existing) + list(incoming)).distinct()).toString()
 
@@ -161,7 +170,8 @@ object BrushBackupMerge {
             val old = existing(key)
             puts[key] = when (key) {
                 BrushIdPrefs.GROUPS_IDS -> mergeGroupPairs(old, v)
-                BrushIdPrefs.ORDER_IDS, "custom_groups", "category_order" -> mergeStringList(old, v)
+                BrushIdPrefs.ORDER_IDS, "custom_groups", "category_order", "hidden_builtin_groups" -> mergeStringList(old, v)
+                "builtin_group_aliases" -> mergeAliasMap(old, v)
                 else -> mergeToolStates(old, v)
             }
         }

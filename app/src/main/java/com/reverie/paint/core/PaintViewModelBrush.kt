@@ -109,6 +109,20 @@ import kotlinx.coroutines.withContext
                 }
             }.getOrDefault(emptyList())
         } else emptyList()
+
+        // 内置分组的重命名 / 隐藏 (见 BrushGroupAliases)
+        BrushGroupAliases.aliases = prefs().getString("builtin_group_aliases", null)?.let { raw ->
+            runCatching {
+                val o = org.json.JSONObject(raw)
+                o.keys().asSequence().associateWith { o.getString(it) }.filterValues { it.isNotBlank() }
+            }.getOrNull()
+        } ?: emptyMap()
+        BrushGroupAliases.hidden = prefs().getString("hidden_builtin_groups", null)?.let { raw ->
+            runCatching {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).map { arr.getString(it) }.filter { it.isNotBlank() }
+            }.getOrNull()
+        } ?: emptyList()
     }
 
     internal fun PaintViewModel.saveBrushGroups() {
@@ -118,6 +132,11 @@ import kotlinx.coroutines.withContext
             prefs().edit()
                 .putString(BrushIdPrefs.GROUPS_IDS, BrushIdPrefs.encodeGroups(userBrushGroups))
                 .putString("custom_groups", cust.toString())
+                .putString(
+                    "builtin_group_aliases",
+                    org.json.JSONObject().also { o -> BrushGroupAliases.aliases.forEach { (k, v) -> o.put(k, v) } }.toString(),
+                )
+                .putString("hidden_builtin_groups", org.json.JSONArray(BrushGroupAliases.hidden).toString())
                 .apply()
         } catch (e: Exception) {
             android.util.Log.e("ReveriePaint", "saveBrushGroups failed", e)
@@ -131,6 +150,12 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.createBrushGroup(name: String): Boolean {
         val n = name.trim()
         if (n.isEmpty()) return false
+        // 同名重新创建被「删除」(隐藏) 的内置分组 = 恢复它
+        if (n in BrushGroupAliases.hidden) {
+            BrushGroupAliases.hidden = BrushGroupAliases.hidden - n
+            saveBrushGroups()
+            return true
+        }
         if (customBrushGroups.contains(n) || n == "全部") return false
         customBrushGroups = customBrushGroups + n
         saveBrushGroups()
@@ -291,8 +316,23 @@ import kotlinx.coroutines.withContext
     }
 
     internal fun PaintViewModel.renameBrushGroup(oldName: String, newName: String): Boolean {
-        if (isBuiltInGroup(oldName)) return false
         val clean = newName.trim().ifEmpty { return false }
+        if (isBuiltInGroup(oldName)) {
+            // 内置分组: 只改显示名 (笔刷归组不动), 与其他分组的显示名重名则拒绝
+            val shownNow = BrushGroupAliases.aliases[oldName] ?: oldName
+            if (clean == shownNow) return true
+            val others = brushPresets.map { it.group }.distinct()
+                .filter { it != oldName && it !in BrushGroupAliases.hidden }
+                .map { BrushGroupAliases.aliases[it] ?: it } + customBrushGroups
+            if (clean in others || clean in listOf("全部", "常用", "最近")) return false
+            BrushGroupAliases.aliases = if (clean == oldName) {
+                BrushGroupAliases.aliases - oldName
+            } else {
+                BrushGroupAliases.aliases + (oldName to clean)
+            }
+            saveBrushGroups()
+            return true
+        }
         if (clean == oldName) return true
         if (customBrushGroups.contains(oldName)) {
             customBrushGroups = customBrushGroups.map { if (it == oldName) clean else it }
@@ -978,10 +1018,20 @@ import kotlinx.coroutines.withContext
     /** 删除笔刷组 (内置组不可删除)，支持联动物理删除组内所有自定义笔刷 */
     internal fun PaintViewModel.deleteBrushGroup(name: String, deletePresets: Boolean = true): Boolean {
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
-        if (isBuiltInGroup(name)) return false // 内置组禁止删除
         val presetsInGroup = brushPresets.filter { it.group == name }
 
         if (deletePresets) purgeBrushPresets(presetsInGroup.filter { !it.isBuiltIn })
+
+        if (isBuiltInGroup(name)) {
+            // 内置分组: 内置笔刷只读不能删, 所以「删除」= 隐藏该分组 (笔刷仍在「全部」里), 同名重新创建即可恢复
+            BrushGroupAliases.hidden = (BrushGroupAliases.hidden + name).distinct()
+            BrushGroupAliases.aliases = BrushGroupAliases.aliases - name
+            categoryOrder = categoryOrder.filter { it != name }
+            saveBrushGroups()
+            saveCategoryOrder()
+            reloadBrushPresets()
+            return true
+        }
 
         // 解除该分组下残留预设（如内置笔刷，或未勾选删除笔刷时的自定义笔刷）与当前组的映射
         userBrushGroups = userBrushGroups.filterValues { it != name }

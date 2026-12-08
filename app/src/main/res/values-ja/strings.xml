@@ -1139,6 +1139,8 @@
     <string name="layer_op_flip_h">水平方向</string>
     <string name="layer_op_flip_v">垂直方向</string>
     <string name="layer_op_merge_down">結合</string>
+    <string name="layer_toast_transfer_unsupported">下のレイヤーへ転送できません</string>
+    <string name="layer_op_transfer_down">下のレイヤーへ転送</string>
     <string name="layer_op_select_from_layer">レイヤーから選択範囲を作成</string>
     <string name="layer_op_select_from_group">グループから選択範囲を作成</string>
     <string name="layer_op_lock_layer">レイヤーをロック</string>

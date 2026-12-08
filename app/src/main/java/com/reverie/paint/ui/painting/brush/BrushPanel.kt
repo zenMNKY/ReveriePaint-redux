@@ -142,8 +142,11 @@ fun BrushPanel(
     hazeState: HazeState? = null,
 ) {
     val context = LocalContext.current
-    val rawCategories = remember(vm.brushPresets, vm.customBrushGroups) {
-        val groupsFromPresets = vm.brushPresets.map { it.group }.filter { it.isNotBlank() && it !in listOf("全部", "常用", "最近") }.distinct()
+    val hiddenBuiltInGroups = com.reverie.paint.core.BrushGroupAliases.hidden
+    val rawCategories = remember(vm.brushPresets, vm.customBrushGroups, hiddenBuiltInGroups) {
+        val groupsFromPresets = vm.brushPresets.map { it.group }
+            .filter { it.isNotBlank() && it !in listOf("全部", "常用", "最近") && it !in hiddenBuiltInGroups }
+            .distinct()
         val baseGroups = if (groupsFromPresets.isEmpty()) {
             com.reverie.paint.core.BUILT_IN_BRUSH_GROUPS.filter { it !in listOf("全部", "常用", "最近") }
         } else {
@@ -802,7 +805,7 @@ fun BrushPanel(
                                                 }
                                                 }
                                                 val isSpecialCat = cat in setOf("全部", "常用", "最近")
-                                                val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(cat)
+                                                val isBuiltInCat = isSpecialCat // 内置分组现在也可以重命名 / 删除 (见 BrushGroupAliases)
                                                 val catIndexInList = categories.indexOf(cat)
                                                 CategoryDropdownMenu(
                                                     expanded = categoryMenuTarget == cat,
@@ -1063,7 +1066,7 @@ fun BrushPanel(
                                                         onClick = { showCategoryOverflowMenu = true },
                                                     )
                                                     val isSpecialCat = selectedCategory in setOf("全部", "常用", "最近")
-                                                    val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(selectedCategory)
+                                                    val isBuiltInCat = isSpecialCat
                                                     val catIndexInList = categories.indexOf(selectedCategory)
                                                     CategoryDropdownMenu(
                                                         expanded = showCategoryOverflowMenu,

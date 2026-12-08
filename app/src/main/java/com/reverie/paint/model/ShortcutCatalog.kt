@@ -376,6 +376,8 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_layer_delete, "Delete", "Backspace"))
     add(def("layer_merge_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.shortcut_def_layer_merge_down, "LeftCtrl + E"))
+    add(def("layer_transfer_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
+        R.string.layer_op_transfer_down))
     add(def("layer_clear", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.shortcut_def_layer_clear))
     add(def("layer_toggle_vis", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,

@@ -34,11 +34,14 @@ fun brushCategoryResOf(category: String): Int? = when (category) {
 
 @Composable
 fun brushCategoryDisplayName(category: String): String {
+    // 用户给内置分组改的名字优先 (见 BrushGroupAliases)
+    com.reverie.paint.core.BrushGroupAliases.aliases[category]?.let { return it }
     val res = brushCategoryResOf(category)
     return if (res != null) stringResource(res) else category
 }
 
 fun brushCategoryDisplayName(context: android.content.Context, category: String): String {
+    com.reverie.paint.core.BrushGroupAliases.aliases[category]?.let { return it }
     val res = brushCategoryResOf(category)
     return if (res != null) context.getString(res) else category
 }
