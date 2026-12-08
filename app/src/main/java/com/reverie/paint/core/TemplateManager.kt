@@ -73,13 +73,18 @@ object TemplateManager {
                     val filePath = obj.optString("filePath")
                     if (filePath.isNotEmpty() && File(filePath).exists()) {
                         val file = File(filePath)
+                        val actualExt = if (file.exists()) {
+                            sniffFileFormat(file) ?: file.extension.lowercase()
+                        } else {
+                            file.extension.lowercase()
+                        }
                         var previewPath = obj.optString("previewPath", "")
                         if (previewPath.isEmpty() || !File(previewPath).exists()) {
                             val candidateThumb = File(getTemplatesDir(context), "${file.nameWithoutExtension}_thumb.png")
                             if (candidateThumb.exists() && candidateThumb.length() > 0) {
                                 previewPath = candidateThumb.absolutePath
                                 metaNeedsUpdate = true
-                            } else if (file.extension.lowercase() == "revp" || file.extension.lowercase() == "kra") {
+                            } else if (actualExt == "revp" || actualExt == "kra") {
                                 try {
                                     ZipFile(file).use { zf ->
                                         val entry = zf.getEntry("thumbnail.png")
@@ -100,7 +105,7 @@ object TemplateManager {
                                 } catch (e: Exception) {
                                     android.util.Log.w("TemplateManager", "Failed to extract thumbnail in loadTemplateData", e)
                                 }
-                            } else if (file.extension.lowercase() == "psd") {
+                            } else if (actualExt == "psd") {
                                 if (PsdMetadataReader.extractThumbnail(file, candidateThumb)) {
                                     previewPath = candidateThumb.absolutePath
                                     metaNeedsUpdate = true
@@ -111,7 +116,7 @@ object TemplateManager {
                         var h = obj.optInt("height", 1920)
                         var dpi = obj.optInt("dpi", 300)
                         var layerCount = obj.optInt("layerCount", 1)
-                        if (file.extension.lowercase() == "psd" && (w == 1080 && h == 1920)) {
+                        if (actualExt == "psd" && (w == 1080 && h == 1920)) {
                             val psdMeta = PsdMetadataReader.readMetadata(file)
                             if (psdMeta != null && (psdMeta.width != 1080 || psdMeta.height != 1920 || psdMeta.layerCount > 1)) {
                                 w = psdMeta.width
@@ -291,12 +296,12 @@ object TemplateManager {
         try {
             val contentResolver = context.contentResolver
             val originalName = ImageImportHelper.getFileName(context, uri) ?: "imported_template"
-            val ext = originalName.substringAfterLast('.', "revp").lowercase()
+            val nameExt = originalName.substringAfterLast('.', "").lowercase()
             val templateName = customName?.takeIf { it.isNotBlank() } ?: originalName.substringBeforeLast('.')
 
             val dir = getTemplatesDir(context)
             val id = UUID.randomUUID().toString()
-            var templateFile = File(dir, "$id.$ext")
+            var templateFile = File(dir, "$id.${nameExt.ifBlank { "tmp" }}")
             val thumbFile = File(dir, "${id}_thumb.png")
 
             // 复制文件到 templates 目录
@@ -305,6 +310,24 @@ object TemplateManager {
                     input.copyTo(output)
                 }
             } ?: return@withContext null
+
+            // 以文件头魔数与容器结构为准判定真实格式，避免系统 SAF 丢失扩展名时误判为 revp
+            val sniffed = sniffFileFormat(templateFile)
+            val supportedExts = setOf("revp", "kra", "psd")
+            val ext = when {
+                sniffed in supportedExts -> sniffed!!
+                nameExt in supportedExts -> nameExt
+                else -> {
+                    try { templateFile.delete() } catch (_: Exception) {}
+                    return@withContext null
+                }
+            }
+            if (templateFile.extension.lowercase() != ext) {
+                val renamed = File(dir, "$id.$ext")
+                if (templateFile.renameTo(renamed)) {
+                    templateFile = renamed
+                }
+            }
 
             var w = 1080
             var h = 1920
@@ -419,8 +442,9 @@ object TemplateManager {
 
         val timeTag = SimpleDateFormat("MMdd_HHmm", Locale.getDefault()).format(Date())
         var targetName = "${template.name}_$timeTag"
-        val isPsd = srcFile.extension.lowercase() == "psd"
-        val targetExt = if (isPsd) "revp" else srcFile.extension
+        val actualFormat = sniffFileFormat(srcFile) ?: srcFile.extension.lowercase()
+        val isPsd = actualFormat == "psd"
+        val targetExt = if (isPsd) "revp" else actualFormat.ifBlank { srcFile.extension }
         var targetFile = File(targetDir, "$targetName.$targetExt")
         var counter = 1
         while (targetFile.exists()) {

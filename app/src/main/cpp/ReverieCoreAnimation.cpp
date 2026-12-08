@@ -436,7 +436,9 @@ void ReverieCore::applyOnionSkinGate(bool refreshCaches)
     for (int i = 0; i < m_layers.size(); ++i) {
         KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[i].node);
         if (!pl) continue;
-        const bool target = m_onionSkinActive && !m_onionSkinSuppressed && (i == m_currentLayer);
+        const int mode = m_onionSkinLayerOverrides.value(pl, 0);
+        const bool layerAllowed = (mode > 0) || (mode == 0 && i == m_currentLayer);
+        const bool target = m_onionSkinActive && !m_onionSkinSuppressed && layerAllowed;
         const bool wasEnabled = pl->onionSkinEnabled();
         if (wasEnabled != target) {
             pl->setOnionSkinEnabled(target);
@@ -459,6 +461,55 @@ void ReverieCore::applyOnionSkinGate(bool refreshCaches)
             pl->setDirty(KisOnionSkinCompositor::instance()->calculateExtent(pl->paintDevice()));
         }
     }
+}
+
+void ReverieCore::setLayerOnionSkinMode(int layerIndex, int mode)
+{
+    if (layerIndex < 0 || layerIndex >= m_layers.size()) return;
+    KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[layerIndex].node);
+    if (!pl) return;
+    mode = qBound(-1, mode, 1);
+    if (mode == 0) {
+        m_onionSkinLayerOverrides.remove(pl);
+    } else {
+        m_onionSkinLayerOverrides.insert(pl, mode);
+    }
+    invalidateStrokeOnionCache();
+    applyOnionSkinGate(false);
+    markRegionDirty(QRect(0, 0, m_docWidth, m_docHeight));
+}
+
+QVector<int> ReverieCore::allLayerOnionSkinModes() const
+{
+    QVector<int> out;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[i].node);
+        if (!pl) continue;
+        const int mode = m_onionSkinLayerOverrides.value(pl, 0);
+        if (mode != 0) {
+            out.append(i);
+            out.append(mode);
+        }
+    }
+    return out;
+}
+
+QVector<int> ReverieCore::animationEmptyKeyframes() const
+{
+    QVector<int> out;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, i), false);
+        if (!channel) continue;
+        const QSet<int> times = channel->allKeyframeTimes();
+        for (int t : times) {
+            KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(t);
+            if (key && !key->hasContent()) {
+                out.append(i);
+                out.append(t);
+            }
+        }
+    }
+    return out;
 }
 
 bool ReverieCore::anyLayerOnionSkin() const
@@ -553,7 +604,11 @@ bool ReverieCore::importKeyframeFromBitmap(int layerIndex, int time, int w, int 
 
 void ReverieCore::storeRevAsset(const QString &name, const QByteArray &data)
 {
-    if (name.isEmpty() || data.isEmpty()) return;
+    if (name.isEmpty()) return;
+    if (data.isEmpty()) {
+        m_revAssets.remove(name);
+        return;
+    }
     m_revAssets[name] = data;
 }
 
@@ -666,7 +721,8 @@ bool ReverieCore::addDuplicateKeyframe(int layerIndex, int time)
 
     KUndo2Command *cmd = new KUndo2Command(kundo2_noi18n("Duplicate Keyframe"));
     if (srcTime >= 0 && channel->keyframeAt(srcTime)) {
-        channel->cloneKeyframe(srcTime, time, cmd);  // 共享像素, 首次落笔才分叉
+        // 独立 frameID 深拷贝 (Krita 瓦片引擎底层自动 COW 共享未修改瓦片, 兼顾编辑独立性与内存占用)
+        KisKeyframeChannel::copyKeyframe(channel, srcTime, channel, time, cmd);
     } else {
         channel->addKeyframe(time, cmd);
     }
@@ -924,9 +980,11 @@ bool ReverieCore::renderKeyframeThumb(
 
     // 取该图层指定时刻的关键帧内容。writeToDevice 会把目标关键帧拷进
     // 一块独立设备, 不触碰文档 currentTime, 所以画布当前帧不会被带偏。
+    bool shouldCache = true;
     KisRasterKeyframeChannel *channel =
         rasterChannelOf(nodeAtIndex(m_layers, layerIndex), false);
     if (channel && time >= 0 && channel->keyframeAt(time)) {
+        KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(time);
         KisPaintDeviceWSP srcDevice = channel->paintDevice();
         const KoColorSpace *cs = srcDevice ? srcDevice->colorSpace()
                                            : m_document->colorSpace();
@@ -951,12 +1009,17 @@ bool ReverieCore::renderKeyframeThumb(
                         thumb);
                     p.end();
                 }
+            } else if (key && key->hasContent()) {
+                // 引擎报有内容但画布交集内像素仍空 (落盘竞态): 不写入 C++ 缓存以便重试真正重读
+                shouldCache = false;
             }
         }
     }
 
-    cache.img = out;
-    cache.gen = m_keyframeThumbGen;
+    if (shouldCache) {
+        cache.img = out;
+        cache.gen = m_keyframeThumbGen;
+    }
 
     const int copyH = qMin(h, out.height());
     for (int y = 0; y < copyH; ++y) {
@@ -1010,8 +1073,8 @@ namespace {
 
 class KeyframeTagCommand : public KUndo2Command {
 public:
-    KeyframeTagCommand(ReverieCore *core, int layer, int time, int oldTag, int newTag)
-        : KUndo2Command(kundo2_noi18n("Set Keyframe Tag")), m_core(core), m_layer(layer), m_time(time), m_oldTag(oldTag), m_newTag(newTag) {}
+    KeyframeTagCommand(ReverieCore *core, int layer, int time, int oldTag, int newTag, KUndo2Command *parent = nullptr)
+        : KUndo2Command(kundo2_noi18n("Set Keyframe Tag"), parent), m_core(core), m_layer(layer), m_time(time), m_oldTag(oldTag), m_newTag(newTag) {}
     void redo() override { m_core->loadKeyframeTag(m_layer, m_time, m_newTag); }
     void undo() override { m_core->loadKeyframeTag(m_layer, m_time, m_oldTag); }
 private:
@@ -1083,6 +1146,66 @@ void ReverieCore::loadLastFrameHold(int layerIndex, int hold)
     m_lastFrameHold[layerIndex] = qMax(1, hold);
 }
 
+bool ReverieCore::copyKeyframeToClipboard(int layerIndex, int time)
+{
+    if (!m_document || time < 0) return false;
+    KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, layerIndex), false);
+    if (!channel || !channel->keyframeAt(time)) return false;
+    KisPaintDeviceWSP srcDevice = channel->paintDevice();
+    const KoColorSpace *cs = srcDevice ? srcDevice->colorSpace() : m_document->colorSpace();
+    if (!cs) return false;
+
+    KisPaintDeviceSP clip = new KisPaintDevice(cs);
+    channel->writeToDevice(time, clip);
+    m_keyframeClipboard = clip;
+    m_keyframeClipboardTag = keyframeTag(layerIndex, time);
+    return true;
+}
+
+bool ReverieCore::pasteKeyframeFromClipboard(int layerIndex, int toTime)
+{
+    if (!m_document || !m_keyframeClipboard || toTime < 0 || !layerAnimatable(layerIndex)) return false;
+    KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, layerIndex), true);
+    if (!channel) return false;
+
+    KUndo2Command *macro = new KUndo2Command(kundo2_noi18n("Paste Keyframe"));
+    if (channel->keyframeAt(toTime)) {
+        channel->removeKeyframe(toTime, macro);
+    }
+    if (!channel->keyframeAt(toTime)) {
+        channel->addKeyframe(toTime, macro);
+    }
+    KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(toTime);
+    if (!key) {
+        delete macro;
+        return false;
+    }
+
+    KisPaintDeviceSP tmp = new KisPaintDevice(*m_keyframeClipboard);
+    const KoColorSpace *cs = channel->paintDevice()->colorSpace();
+    if (cs && tmp->colorSpace() != cs) {
+        tmp->convertTo(cs);
+    }
+    channel->paintDevice()->framesInterface()->uploadFrame(key->frameID(), tmp);
+    channel->paintDevice()->setDirty();
+
+    const int oldTag = keyframeTag(layerIndex, toTime);
+    if (m_keyframeClipboardTag != 0 && oldTag != m_keyframeClipboardTag) {
+        new KeyframeTagCommand(this, layerIndex, toTime, oldTag, m_keyframeClipboardTag, macro);
+    }
+
+    pushUndoCommand(macro);
+    invalidateStrokeOnionCache();
+    markRegionDirty(QRect(0, 0, m_docWidth, m_docHeight));
+    dirtyKeyframeThumb(layerIndex, toTime);
+    return true;
+}
+
+bool ReverieCore::hasKeyframeClipboard() const
+{
+    return m_keyframeClipboard != nullptr;
+}
+
 // ============================================================
 // 自动中割 (Auto In-betweening)
 // ============================================================
@@ -1145,3 +1268,134 @@ bool ReverieCore::generateInbetween(int layerIndex, int timeA, int timeB, int ta
     return true;
 }
 
+
+// ============================================================
+// 跨帧自动上色传播: 线稿闭区域匹配已上色帧的平涂色
+// ============================================================
+
+namespace {
+
+class PropagateColorCommand : public KUndo2Command {
+public:
+    PropagateColorCommand(ReverieCore *core, int layer, int time, const QImage &before, const QImage &after)
+        : KUndo2Command(kundo2_noi18n("Propagate Color")), m_core(core), m_layer(layer), m_time(time),
+          m_before(before), m_after(after) {}
+    void redo() override { m_core->uploadKeyframeImage(m_layer, m_time, m_after); }
+    void undo() override { m_core->uploadKeyframeImage(m_layer, m_time, m_before); }
+private:
+    ReverieCore *m_core;
+    int m_layer, m_time;
+    QImage m_before, m_after;
+};
+
+} // namespace
+
+void ReverieCore::invalidateCurrentFrameThumbs()
+{
+    KisImageSP image = m_document;
+    if (!image || !image->animationInterface()->hasAnimation()) return;
+    const int time = image->animationInterface()->currentTime();
+    for (int i = 0; i < m_layers.size(); ++i) {
+        KisRasterKeyframeChannel *ch = rasterChannelOf(nodeAtIndex(m_layers, i), false);
+        if (!ch || ch->keyframeCount() == 0) continue;
+        // hold 语义: 当前时间无关键帧时, 内容属于前一个关键帧的曝光区间
+        const int owner = ch->keyframeAt(time) ? time : ch->previousKeyframeTime(time);
+        if (owner >= 0) dirtyKeyframeThumb(i, owner);
+    }
+}
+
+bool ReverieCore::uploadKeyframeImage(int layerIndex, int time, const QImage &img)
+{
+    if (layerIndex < 0 || layerIndex >= m_layers.size() || img.isNull()) return false;
+    KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, layerIndex), false);
+    if (!channel) return false;
+    KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(time);
+    if (!key) return false;
+    KisPaintDeviceSP tmp = new KisPaintDevice(channel->paintDevice()->colorSpace());
+    tmp->convertFromQImage(img, nullptr);
+    channel->paintDevice()->framesInterface()->uploadFrame(key->frameID(), tmp);
+    channel->paintDevice()->setDirty();
+    markRegionDirty(QRect(0, 0, m_docWidth, m_docHeight));
+    dirtyKeyframeThumb(layerIndex, time);
+    return true;
+}
+
+int ReverieCore::animationPropagateColor(int layerIndex, int fromTime, int toTime)
+{
+    KisImageSP image = m_document;
+    if (!image || layerIndex < 0 || layerIndex >= m_layers.size()
+        || fromTime < 0 || toTime < 0 || fromTime == toTime) {
+        return 0;
+    }
+    KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, layerIndex), false);
+    if (!channel || !channel->keyframeAt(fromTime) || !channel->keyframeAt(toTime)) return 0;
+    const KoColorSpace *cs = channel->paintDevice()->colorSpace();
+    if (!cs) return 0;
+
+    KisPaintDeviceSP srcDev = new KisPaintDevice(cs);
+    KisPaintDeviceSP dstDev = new KisPaintDevice(cs);
+    channel->writeToDevice(fromTime, srcDev);
+    channel->writeToDevice(toTime, dstDev);
+    QImage src = reverieDeviceToQImage(srcDev, 0, 0, m_docWidth, m_docHeight)
+                     .convertToFormat(QImage::Format_ARGB32);
+    QImage dst = reverieDeviceToQImage(dstDev, 0, 0, m_docWidth, m_docHeight)
+                     .convertToFormat(QImage::Format_ARGB32);
+    if (src.isNull() || dst.isNull() || src.size() != dst.size()) return 0;
+    const int w = dst.width(), h = dst.height();
+    const int n = w * h;
+    const QRgb *sbase = reinterpret_cast<const QRgb *>(src.constBits());
+    QRgb *dbase = reinterpret_cast<QRgb *>(dst.bits());
+
+    QVector<quint8> line(n);
+    for (int i = 0; i < n; ++i) line[i] = qAlpha(dbase[i]) > 16 ? 1 : 0;
+
+    QVector<qint32> label(n, -1);
+    QVector<int> stack;
+    QVector<int> region;
+    const QImage before = dst;
+    int filled = 0;
+
+    for (int start = 0; start < n; ++start) {
+        if (line[start] != 0 || label[start] >= 0) continue;
+        region.clear();
+        bool touchesBorder = false;
+        stack.clear();
+        stack.append(start);
+        label[start] = 1;
+        while (!stack.isEmpty()) {
+            const int i = stack.takeLast();
+            region.append(i);
+            const int x = i % w, y = i / w;
+            if (x == 0 || y == 0 || x == w - 1 || y == h - 1) touchesBorder = true;
+            if (x > 0 && line[i - 1] == 0 && label[i - 1] < 0) { label[i - 1] = 1; stack.append(i - 1); }
+            if (x < w - 1 && line[i + 1] == 0 && label[i + 1] < 0) { label[i + 1] = 1; stack.append(i + 1); }
+            if (y > 0 && line[i - w] == 0 && label[i - w] < 0) { label[i - w] = 1; stack.append(i - w); }
+            if (y < h - 1 && line[i + w] == 0 && label[i + w] < 0) { label[i + w] = 1; stack.append(i + w); }
+        }
+        // 背景 (触边) 与碎区域不传播
+        if (touchesBorder || region.size() < 16) continue;
+
+        int cnt = 0, sr = 0, sg = 0, sb = 0;
+        int minR = 255, minG = 255, minB = 255, maxR = 0, maxG = 0, maxB = 0;
+        for (int i : region) {
+            const QRgb s = sbase[i];
+            if (qAlpha(s) < 200) continue;
+            const int r = qRed(s), g = qGreen(s), b = qBlue(s);
+            ++cnt; sr += r; sg += g; sb += b;
+            minR = qMin(minR, r); maxR = qMax(maxR, r);
+            minG = qMin(minG, g); maxG = qMax(maxG, g);
+            minB = qMin(minB, b); maxB = qMax(maxB, b);
+        }
+        // 源帧该区域须大部分已上色且为平涂 (色程差小)
+        if (cnt < region.size() * 6 / 10) continue;
+        if (maxR - minR > 48 || maxG - minG > 48 || maxB - minB > 48) continue;
+
+        const QRgb fillColor = qRgba(sr / cnt, sg / cnt, sb / cnt, 255);
+        for (int i : region) dbase[i] = fillColor;
+        ++filled;
+    }
+
+    if (filled == 0) return 0;
+    pushUndoCommand(new PropagateColorCommand(this, layerIndex, toTime, before, dst));
+    return filled;
+}

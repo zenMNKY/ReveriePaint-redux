@@ -203,6 +203,12 @@ object ReverieCoreBridge {
 
     external fun anyLayerOnionSkin(): Boolean
 
+    external fun setLayerOnionSkinMode(layerIndex: Int, mode: Int)
+
+    external fun allLayerOnionSkinModes(): IntArray
+
+    external fun animationEmptyKeyframes(): IntArray
+
     /** 读回洋葱皮全局配置: [过去色 ARGB, 未来色 ARGB, 着色强度 0~255] */
     external fun onionSkinConfig(): IntArray
 
@@ -270,6 +276,18 @@ object ReverieCoreBridge {
         fromTime: Int,
         toTime: Int,
     ): Boolean
+
+    external fun copyKeyframeToClipboard(
+        layerIndex: Int,
+        time: Int,
+    ): Boolean
+
+    external fun pasteKeyframeFromClipboard(
+        layerIndex: Int,
+        toTime: Int,
+    ): Boolean
+
+    external fun hasKeyframeClipboard(): Boolean
 
     external fun moveKeyframe(
         layerIndex: Int,
@@ -346,6 +364,15 @@ object ReverieCoreBridge {
         targetTime: Int,
         t: Float,
     ): Boolean
+
+    /** 动画 WebP 编码会话 (vendored libwebp) */
+    external fun webpAnimStart(w: Int, h: Int, lossless: Boolean, quality: Int, loopCount: Int): Boolean
+    external fun webpAnimAddFrame(bitmap: Bitmap, durationMs: Int): Boolean
+    external fun webpAnimFinish(): ByteArray?
+    external fun webpAnimCancel()
+
+    /** 跨帧自动上色: 把 fromTime 帧的平涂色传播到 toTime 帧的线稿闭区域, 返回填充区域数 */
+    external fun animationPropagateColor(layerIndex: Int, fromTime: Int, toTime: Int): Int
 
     /** 查询关键帧色标 (0=无, 1=原画, 2=中割, 3=草稿) */
     external fun animationKeyframeTag(
@@ -525,6 +552,22 @@ object ReverieCoreBridge {
         feather: Int = 0,
         closeGap: Int = 4,
     )
+
+    external fun beginFillPreview(
+        x: Int,
+        y: Int,
+        tolerance: Int,
+        sampleMerged: Boolean = true,
+        expand: Int = 0,
+        feather: Int = 0,
+        closeGap: Int = 4,
+    ): Boolean
+
+    external fun updateFillPreview(tolerance: Int)
+
+    external fun commitFillPreview()
+
+    external fun cancelFillPreview()
 
     external fun encloseAndFill(
         xs: IntArray,
@@ -943,6 +986,23 @@ object ReverieCoreBridge {
         sampleMerged: Boolean = true,
     )
 
+    external fun beginSelectionPreview(
+        isSimilar: Boolean,
+        x: Int,
+        y: Int,
+        tolerance: Int,
+        sampleMerged: Boolean = true,
+        expand: Int = 0,
+        feather: Int = 0,
+        closeGap: Int = 4,
+    ): Boolean
+
+    external fun updateSelectionPreview(tolerance: Int)
+
+    external fun commitSelectionPreview()
+
+    external fun cancelSelectionPreview()
+
     external fun lassoFill(
         xs: IntArray,
         ys: IntArray,
@@ -1143,7 +1203,26 @@ object ReverieCoreBridge {
         copyOnly: Boolean,
     ): Boolean
 
+    external fun startClipboardTransformPreview(bitmap: Bitmap): IntArray?
+
     external fun cancelTransformPreview()
+
+    external fun puppetWarpBuildMesh(density: Int, expansion: Float): FloatArray?
+
+    external fun puppetWarpSolve(
+        pinsFlat: FloatArray,
+        pinCount: Int,
+        outVerts: FloatArray,
+        outTriOrder: IntArray,
+    ): Boolean
+
+    external fun puppetWarpCommitLayers(
+        layers: IntArray,
+        pinsFlat: FloatArray,
+        pinCount: Int,
+    ): Boolean
+
+    external fun puppetWarpClear()
 
     external fun docWidth(): Int
 
@@ -1251,6 +1330,11 @@ object ReverieCoreBridge {
     external fun setFillLayerColor(index: Int, colorArgb: Int): Boolean
     external fun setFillLayerPattern(index: Int, png: ByteArray): Boolean
     external fun floodFillPatternAt(
+        x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
+        closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
+    ): Boolean
+
+    external fun beginPatternFillPreview(
         x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
         closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
     ): Boolean
@@ -1513,6 +1597,8 @@ object ReverieCoreBridge {
     external fun expandSelection(px: Int)
 
     external fun contractSelection(px: Int)
+
+    external fun applySelectionExpandContract(px: Int)
 
     external fun smoothSelection(radius: Int)
 

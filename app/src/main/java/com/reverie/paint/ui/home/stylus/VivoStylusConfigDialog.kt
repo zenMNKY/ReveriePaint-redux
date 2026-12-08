@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateStylusStrokePredictionEnabled
 import com.reverie.paint.core.updateVivoDoubleTapAction
@@ -80,11 +81,14 @@ internal fun VivoStylusConfigDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 460.dp)
                 .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .fillMaxWidth()
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -136,7 +140,7 @@ internal fun VivoStylusConfigDialog(
                                 Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(colors.panel)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {
@@ -244,7 +248,7 @@ internal fun VivoStylusConfigDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(colors.accent.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Top,

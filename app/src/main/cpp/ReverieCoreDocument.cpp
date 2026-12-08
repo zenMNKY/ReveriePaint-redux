@@ -107,6 +107,7 @@ void ReverieCore::setupDocumentConnections(KisImageSP image)
 
 ReverieCore::~ReverieCore()
 {
+    puppetWarpClear();
     collabStopSession();
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
@@ -157,6 +158,9 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     // document's stroke buffer / painter / undo snapshots - that left stale
     // devices bound and made painting fail on the second open.
     reverie::clearLayerProperties();  // 换文档: 附加属性按节点指针索引, 不能跨文档残留
+    m_onionSuppressedPrev.clear();
+    m_onionSkinLayerOverrides.clear();
+    m_onionSkinActive = false;
     m_strokeParamsDragStarts.clear();
     m_backgroundColorDragging = false;
     endStrokeBatch();               // delete m_strokePainter
@@ -265,6 +269,12 @@ void ReverieCore::closeDocument()
     // Liquify owns transactions, tile snapshots and raw layer pointers. Release
     // them while their document is still alive, including an interrupted gesture.
     liquifyCancel();
+    cancelFillPreview();
+    cancelSelectionPreview();
+    m_expandBaselineValid = false;
+    m_expandBaselineSel.clear();
+    m_expandBaselineMask.clear();
+    m_expandBaselineResultSel.clear();
     if (!m_document && !m_undoStore && m_layers.isEmpty()) {
         return; // already closed (idempotent, safe to call repeatedly)
     }
@@ -279,6 +289,8 @@ void ReverieCore::closeDocument()
     m_previewTransactions.clear();
     m_previewDevices.clear();
     m_previewTempDevice = nullptr;
+    m_isClipboardTransform = false;
+    m_clipboardTransformLayer = -1;
 
     // Document + undo history. KisImage owns the node tree: clearing the SP
     // frees all layers and their tiles.
@@ -309,6 +321,8 @@ void ReverieCore::closeDocument()
     m_soloedNode = nullptr;
     m_thumbCache.clear();
     m_onionSuppressedPrev.clear();
+    m_onionSkinLayerOverrides.clear();
+    m_onionSkinActive = false;
 
     // Display pipeline: force full re-init on the next open (same as newDocument)
     m_renderBufW = -1;
@@ -360,6 +374,8 @@ void ReverieCore::closeDocument()
     ++m_keyframeThumbGen;
     m_keyframeThumbCache.clear();
     m_dirtyKeyframeThumbs.clear();
+    m_keyframeClipboard.clear();
+    m_keyframeClipboardTag = 0;
 
     // Cosmetic defaults for the next document (newDocument re-sets these)
     m_backgroundColor = Qt::white;
@@ -795,7 +811,10 @@ void ReverieCore::syncLayersFromImage()
                 entry.node = node.data();
                 entry.visible = m->visible();
                 entry.name = m->name();
-                entry.depth = depth + 1;
+                // 原生蒙版是宿主的子节点, walk 递归已传入 depth+1 (子层深度),
+                // 此处直接用 depth 即宿主深度+1; 再 +1 会变成宿主+2, 导致 UI
+                // 按「宿主+1」收直接子层时漏掉蒙版行 (创建蒙版不显示)。
+                entry.depth = depth;
                 entry.isGroup = false;
                 entry.locked = m->userLocked();
                 entry.alphaLocked = false;

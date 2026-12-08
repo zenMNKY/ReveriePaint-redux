@@ -1,10 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,8 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -29,22 +26,40 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.executeCanvasEditAction
 import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.QuickMenuLayout
 import com.reverie.paint.model.QuickMenuSlotOffset
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
-import com.reverie.paint.core.executeCanvasEditAction
 
 /** Floating capsules around the editor entry with smooth burst-in physics animation. */
 @Composable
-internal fun CanvasEditMenu(vm: PaintViewModel, onDismiss: () -> Unit, onCustomize: () -> Unit) {
+internal fun CanvasEditMenu(
+    vm: PaintViewModel,
+    onDismiss: () -> Unit,
+    onCustomize: () -> Unit,
+    visible: Boolean = true,
+) {
+    val popupState = rememberAnchorPopupState(expanded = visible)
+    if (!popupState.mounted) {
+        return
+    }
+
     val pages = vm.canvasEditMenuActions.chunked(6)
     var requestedPage by rememberSaveable { mutableIntStateOf(0) }
     val page = requestedPage.coerceIn(0, pages.lastIndex)
@@ -54,76 +69,63 @@ internal fun CanvasEditMenu(vm: PaintViewModel, onDismiss: () -> Unit, onCustomi
     val windowHeight = with(density) { windowInfo.containerSize.height.toDp() }
     val customizeLabel = stringResource(R.string.canvas_edit_customize)
 
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-
-    val animScale by animateFloatAsState(
-        targetValue = if (entered) 1.0f else 0.5f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
-        label = "quickMenuScale",
-    )
-    val animAlpha by animateFloatAsState(
-        targetValue = if (entered) 1.0f else 0.0f,
-        animationSpec = tween(150, easing = FastOutSlowInEasing),
-        label = "quickMenuAlpha",
-    )
-
     val anchor = vm.quickMenuAnchor
-    val screenWidthPx = windowInfo.containerSize.width
-    val screenHeightPx = windowInfo.containerSize.height
     val menuWidth = 360.dp
-    val menuWidthPx = with(density) { menuWidth.roundToPx() }
     val hasPager = pages.size > 1
-    val menuHeight = when {
-        hasClipboard && hasPager -> 280.dp
-        hasClipboard -> 240.dp
-        hasPager -> 220.dp
-        else -> 180.dp
-    }
-    val menuHeightPx = with(density) { menuHeight.roundToPx() }
     val marginPx = with(density) { 16.dp.roundToPx() }
+    val radialCenterYPx = with(density) { 82.dp.roundToPx() }
 
-    // Center of the radial capsules (middle of 360dp width and 82dp height)
-    val centerOffsetX = with(density) { (menuWidth / 2).roundToPx() }
-    val centerOffsetY = with(density) { 82.dp.roundToPx() }
-
-    val popupOffset = if (anchor != null) {
-        val targetX = (anchor.x.toInt() - centerOffsetX).coerceIn(
-            marginPx,
-            (screenWidthPx - menuWidthPx - marginPx).coerceAtLeast(marginPx),
-        )
-        val targetY = (anchor.y.toInt() - centerOffsetY).coerceIn(
-            marginPx,
-            (screenHeightPx - menuHeightPx - marginPx).coerceAtLeast(marginPx),
-        )
-        IntOffset(targetX, targetY)
-    } else {
-        IntOffset.Zero
+    val positionProvider = remember(anchor, marginPx, radialCenterYPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val w = popupContentSize.width.coerceAtLeast(1)
+                val h = popupContentSize.height.coerceAtLeast(1)
+                val maxX = (windowSize.width - w - marginPx).coerceAtLeast(marginPx)
+                val maxY = (windowSize.height - h - marginPx).coerceAtLeast(marginPx)
+                val (offset, origin) = if (anchor != null) {
+                    val ax = anchor.x.roundToInt()
+                    val ay = anchor.y.roundToInt()
+                    val x = (ax - w / 2).coerceIn(marginPx, maxX)
+                    val y = (ay - radialCenterYPx.coerceIn(0, h)).coerceIn(marginPx, maxY)
+                    val pivotX = ((ax - x).toFloat() / w.toFloat()).coerceIn(0.08f, 0.92f)
+                    val pivotY = ((ay - y).toFloat() / h.toFloat()).coerceIn(0.08f, 0.92f)
+                    IntOffset(x, y) to TransformOrigin(pivotX, pivotY)
+                } else {
+                    val x = ((windowSize.width - w) / 2).coerceIn(marginPx, maxX)
+                    val y = ((windowSize.height - h) / 2).coerceIn(marginPx, maxY)
+                    IntOffset(x, y) to TransformOrigin.Center
+                }
+                popupState.markPositioned(origin, isOpenBelow = true)
+                return offset
+            }
+        }
     }
+
+    val morphFraction = popupState.progress.value.coerceIn(0f, 1f)
+    val clipHintTargetCorner = Theme.corners.lg
+    val clipHintStartCorner = Theme.corners.sm.coerceAtMost(clipHintTargetCorner)
+    val clipHintShape = RoundedCornerShape(lerp(clipHintStartCorner, clipHintTargetCorner, morphFraction))
 
     Popup(
-        alignment = if (anchor != null) Alignment.TopStart else Alignment.Center,
-        offset = popupOffset,
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
         Column(
             modifier = Modifier
                 .width(menuWidth)
-                .graphicsLayer {
-                    scaleX = animScale
-                    scaleY = animScale
-                    alpha = animAlpha
-                    transformOrigin = if (anchor != null) {
-                        TransformOrigin(
-                            pivotFractionX = (centerOffsetX.toFloat() / menuWidthPx.toFloat()).coerceIn(0f, 1f),
-                            pivotFractionY = (centerOffsetY.toFloat() / menuHeightPx.toFloat()).coerceIn(0f, 1f),
-                        )
-                    } else {
-                        TransformOrigin.Center
-                    }
-                }
                 .heightIn(max = (windowHeight - 32.dp).coerceAtLeast(120.dp))
+                .graphicsLayer {
+                    alpha = popupState.contentAlpha(visible)
+                    scaleX = popupState.currentScaleX()
+                    scaleY = popupState.currentScaleY()
+                    transformOrigin = popupState.resolvedOrigin
+                }
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -153,7 +155,12 @@ internal fun CanvasEditMenu(vm: PaintViewModel, onDismiss: () -> Unit, onCustomi
                 },
             )
             if (hasPager) {
-                Surface(shape = RoundedCornerShape(50), color = Morandi.panel.copy(alpha = 0.96f)) {
+                val pagerShape = RoundedCornerShape(50)
+                Surface(
+                    shape = pagerShape,
+                    color = Morandi.panelHi.copy(alpha = 0.96f),
+                    modifier = Modifier.clip(pagerShape).glassBorder(pagerShape),
+                ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -183,7 +190,11 @@ internal fun CanvasEditMenu(vm: PaintViewModel, onDismiss: () -> Unit, onCustomi
                 }
             }
             if (hasClipboard) {
-                Surface(shape = RoundedCornerShape(16.dp), color = Morandi.panel.copy(alpha = 0.96f)) {
+                Surface(
+                    shape = clipHintShape,
+                    color = Morandi.panelHi.copy(alpha = 0.96f),
+                    modifier = Modifier.clip(clipHintShape).glassBorder(clipHintShape),
+                ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text(
                             stringResource(
@@ -266,7 +277,7 @@ private fun CanvasEditActionButton(
     val clipboard = action as? CanvasEditAction.Clipboard
     val hoverScale by animateFloatAsState(
         targetValue = if (isHovered) 1.08f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.65f, stiffness = 500f),
         label = "capsuleHoverScale",
     )
 
@@ -283,7 +294,7 @@ private fun CanvasEditActionButton(
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = if (isHovered) Morandi.accent else Morandi.panelHi.copy(alpha = 0.96f),
-            contentColor = if (isHovered) Color.White else Morandi.text,
+            contentColor = if (isHovered) Morandi.onAccent else Morandi.text,
             disabledContainerColor = Morandi.panelHi.copy(alpha = 0.9f),
             disabledContentColor = Morandi.subText.copy(alpha = 0.6f),
         ),

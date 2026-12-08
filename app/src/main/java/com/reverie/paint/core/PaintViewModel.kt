@@ -682,6 +682,7 @@ class PaintViewModel : ViewModel() {
     var themeMode by mutableStateOf("DARK") // "DARK", "LIGHT", "SYSTEM"
     var themeContrast by mutableStateOf("STANDARD") // "SOFT", "STANDARD", "HIGH"
     var themeStyle by mutableStateOf(com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
+    var uiCornerScale by mutableFloatStateOf(1.0f) // 全局 UI 圆角缩放 (0.0 - 1.6)
     var paintingUiScale by mutableFloatStateOf(1.0f) // 绘画页面整体 UI 大小缩放 (0.75 - 1.35)
     var layerRowHeightDp by mutableIntStateOf(52) // 44: 紧凑, 52: 标准, 64: 舒适
     var layerHeaderInheritAlpha by mutableStateOf(false) // 图层面板顶部按钮行为: false 为剪切蒙版, true 为继承透明度
@@ -906,6 +907,8 @@ class PaintViewModel : ViewModel() {
     // 笔刷预设加载和侧旋角度更新在渲染线程按顺序读取和写入。
     internal var renderBrushBaseAngle = brushParams.angle
     internal var renderBarrelRoll = 0.0
+    // 最近一次推给 UI 的侧旋角度 (仅用于光标朝向, 带阈值节流)
+    internal var cursorPostedRoll = 0.0
     internal var renderUsesRotationSensor = false
     var xiaomiPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var xiaomiSecondaryButtonAction by mutableStateOf("tool_picker")
@@ -936,16 +939,17 @@ class PaintViewModel : ViewModel() {
 
     // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
     var tabletAdapterEnabled by mutableStateOf(true)
-    var tabletDriverMode by mutableStateOf("AUTO") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
-    var tabletRotationMode by mutableStateOf("AUTO") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
+    var tabletDriverMode by mutableStateOf("SYSTEM_MOTION") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
+    var tabletRotationMode by mutableStateOf("DEG_0") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
     var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"
-    var tabletAspectMode by mutableStateOf("KEEP_RATIO") // "KEEP_RATIO", "STRETCH_FILL"
+    var tabletAspectMode by mutableStateOf("STRETCH_FILL") // "KEEP_RATIO", "STRETCH_FILL"
     var tabletAntiTouchBypassEnabled by mutableStateOf(false)
 
     var tabletBannerDismissedDeviceKey by mutableStateOf<String?>(null)
     var tabletStatusRevision by mutableIntStateOf(0)
     var tabletUsbStreaming by mutableStateOf(false)
     var tabletGlobalCursorVisible by mutableStateOf(false)
+    var tabletSystemPointerHidden by mutableStateOf(false)
     var tabletGlobalCursorX by mutableFloatStateOf(0f)
     var tabletGlobalCursorY by mutableFloatStateOf(0f)
     var tabletGlobalCursorEraser by mutableStateOf(false)
@@ -1045,6 +1049,36 @@ class PaintViewModel : ViewModel() {
     internal var lastFillSubmitTime = 0L
     internal var lastFillDocX = -9999f
     internal var lastFillDocY = -9999f
+
+    // 实时容差调节 HUD 与防堆积状态 (魔棒 / 相似选区 / 油漆桶)
+    var liveToleranceHudVisible by mutableStateOf(false)
+    var liveToleranceValue by mutableIntStateOf(16)
+    var liveToleranceTool by mutableStateOf(Tool.FILL)
+    internal val liveTolPending = java.util.concurrent.atomic.AtomicInteger(16)
+    internal val liveTolUpdating = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile internal var liveTolSessionActive = false
+    @Volatile internal var liveTolApplied = -1
+
+    // 画布居中浮动圆形预览 (笔刷大小 / 不透明度 / 液化大小)
+    enum class CanvasCirclePreviewKind { BRUSH_SIZE, BRUSH_OPACITY, LIQUIFY_SIZE }
+    var canvasCirclePreviewKind by mutableStateOf<CanvasCirclePreviewKind?>(null)
+    var canvasCirclePreviewRevision by mutableLongStateOf(0L)
+    var canvasCirclePreviewPinned by mutableStateOf(false)
+
+    internal fun triggerCanvasCirclePreview(kind: CanvasCirclePreviewKind, pinned: Boolean = false) {
+        canvasCirclePreviewKind = kind
+        canvasCirclePreviewPinned = pinned
+        canvasCirclePreviewRevision++
+    }
+
+    internal fun releaseCanvasCirclePreview() {
+        canvasCirclePreviewPinned = false
+        canvasCirclePreviewKind = null
+        canvasCirclePreviewRevision++
+    }
+
+    // 剪贴板粘贴到当前图层后自动进入变换的边界 [x, y, w, h]
+    var clipboardTransformBounds by mutableStateOf<IntArray?>(null)
 
     var gradientType by mutableIntStateOf(0) // 0: 线性, 1: 径向, 2: 角度
     var gradientRepeat by mutableIntStateOf(0) // 0: 无, 1: 重复, 2: 往返
@@ -2118,6 +2152,10 @@ class PaintViewModel : ViewModel() {
     var transformPreviewBitmap: androidx.compose.ui.graphics.ImageBitmap? by mutableStateOf(null)
     var transformPreviewPending: Boolean by mutableStateOf(false)
     internal var transformPreviewGen: Int = 0
+    @Volatile internal var puppetSolvePending: Boolean = false
+    @Volatile internal var latestPuppetPins: List<com.reverie.paint.model.PuppetPin>? = null
+    @Volatile internal var latestPuppetState: com.reverie.paint.ui.painting.canvas.TransformState? = null
+    internal var puppetPinPackScratch: FloatArray? = null
     var transformCancelHook: (() -> Unit)? = null
     /** 变形会话内逐手势撤销钩子。返回 true 表示已消费本次撤销做会话弹栈。 */
     var transformSessionUndoHook: (() -> Boolean)? = null

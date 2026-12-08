@@ -35,11 +35,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -47,7 +45,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,8 +103,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -117,8 +112,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -129,6 +122,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
@@ -157,8 +151,10 @@ fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = composed {
 // ---------- design tokens ----------
 object Dimens {
     val touch = 44.dp
-    val radius = 12.dp
-    val radiusSm = 9.dp
+    val radius: Dp
+        get() = Theme.corners.md
+    val radiusSm: Dp
+        get() = Theme.corner(9.dp)
     val icon = 20.dp
     val iconLg = 24.dp
     val barHeight = 56.dp
@@ -183,7 +179,8 @@ fun ReIconButton(
     val baseTint = tint ?: if (selected) colors.accent else colors.icon
     val tintColor by animateColorAsState(
         if (enabled) baseTint else baseTint.copy(alpha = 0.32f),
-        spring(dampingRatio = 0.90f, stiffness = 500f)
+        Motion.springSpec(dampingRatio = 0.90f, stiffness = 500f),
+        label = "iconTint",
     )
 
     Box(
@@ -191,7 +188,7 @@ fun ReIconButton(
             .defaultMinSize(minWidth = size, minHeight = size)
             .pressScale(interaction, pressedScale = 0.90f)
             .liquidLean(interaction, maxOffset = 2.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .liquidHighlight(
                 interaction,
                 color = if (selected) colors.accent else Color.Unspecified,
@@ -229,7 +226,8 @@ fun ReIconButton(
     val baseTint = tint ?: if (selected) colors.accent else colors.icon
     val tintColor by animateColorAsState(
         if (enabled) baseTint else baseTint.copy(alpha = 0.32f),
-        spring(dampingRatio = 0.90f, stiffness = 500f),
+        Motion.springSpec(dampingRatio = 0.90f, stiffness = 500f),
+        label = "iconTintCustom",
     )
     val targetScale = if (emphasizeColorIconOnSelect) {
         if (selected) 1.12f else 0.94f
@@ -238,7 +236,7 @@ fun ReIconButton(
     }
     val iconScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 460f),
         label = "icon_select_scale",
     )
     val targetAlpha = when {
@@ -248,10 +246,10 @@ fun ReIconButton(
     }
     val iconAlpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = tween(160),
+        animationSpec = Motion.exitTween(160),
         label = "icon_select_alpha",
     )
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Theme.cornerShape(10.dp)
 
     Box(
         modifier = modifier
@@ -293,7 +291,7 @@ fun ReButton(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val buttonShape = RoundedCornerShape(Dimens.radius)
+    val buttonShape = RoundedCornerShape(Theme.corners.md)
     Box(
         modifier =
             modifier
@@ -371,19 +369,28 @@ fun SliderFineTunePopup(
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter =
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
                 fadeIn(Motion.enterSpring()) +
                     slideInHorizontally(Motion.enterSpring()) { if (isLeftHand) it / 2 else -it / 2 } +
-                    scaleIn(initialScale = 0.92f, animationSpec = Motion.enterSpring()),
-            exit = fadeOut(tween(160, easing = FastOutLinearInEasing)) +
-                   slideOutHorizontally(tween(160, easing = FastOutLinearInEasing)) { if (isLeftHand) it / 2 else -it / 2 } +
-                   scaleOut(targetScale = 0.92f, animationSpec = tween(160, easing = FastOutLinearInEasing))
+                    scaleIn(initialScale = 0.92f, animationSpec = Motion.enterSpring())
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                fadeOut(Motion.popupExitSpec()) +
+                    slideOutHorizontally(Motion.popupExitSpec()) { if (isLeftHand) it / 2 else -it / 2 } +
+                    scaleOut(targetScale = 0.92f, animationSpec = Motion.popupExitSpec())
+            },
         ) {
+            val popupCardShape = RoundedCornerShape(Theme.corners.card)
+            val controlShape = RoundedCornerShape(Theme.corners.sm)
             Box(
                 modifier = Modifier
                     .width(224.dp)
-                    .shadow(20.dp, RoundedCornerShape(18.dp), spotColor = Color.Black.copy(alpha = 0.3f))
-                    .clip(RoundedCornerShape(18.dp))
+                    .shadow(20.dp, popupCardShape, spotColor = Color.Black.copy(alpha = 0.3f))
+                    .clip(popupCardShape)
                     .background(colors.panel.copy(alpha = popupAlpha))
                     .then(
                         if (vm?.blurBackground == true && hazeState != null) {
@@ -395,7 +402,7 @@ fun SliderFineTunePopup(
                             Modifier
                         }
                     )
-                    .glassBorder(RoundedCornerShape(18.dp))
+                    .glassBorder(popupCardShape)
                     .padding(14.dp)
             ) {
                 Column(
@@ -429,7 +436,7 @@ fun SliderFineTunePopup(
                         // Value Pill
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(colors.panelHi)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
@@ -454,7 +461,7 @@ fun SliderFineTunePopup(
                             modifier = Modifier
                                 .size(28.dp)
                                 .pressScale(leftInteraction, pressedScale = 0.90f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(controlShape)
                                 .background(colors.panelHi)
                                 .clickable(
                                     interactionSource = leftInteraction,
@@ -471,7 +478,7 @@ fun SliderFineTunePopup(
                                 tint = colors.text,
                                 modifier = Modifier
                                     .size(14.dp)
-                                    .rotate(90f),
+                                    .rotate(180f),
                             )
                         }
 
@@ -489,7 +496,7 @@ fun SliderFineTunePopup(
                             modifier = Modifier
                                 .size(28.dp)
                                 .pressScale(rightInteraction, pressedScale = 0.90f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(controlShape)
                                 .background(colors.panelHi)
                                 .clickable(
                                     interactionSource = rightInteraction,
@@ -504,9 +511,7 @@ fun SliderFineTunePopup(
                                 painterResource(com.reverie.paint.R.drawable.ic_chevron),
                                 contentDescription = stringResource(R.string.slider_fine_step_up),
                                 tint = colors.text,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .rotate(-90f),
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }
@@ -516,7 +521,7 @@ fun SliderFineTunePopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(0.5.dp)
-                            .background(colors.border.copy(alpha = 0.5f))
+                            .background(colors.hairline)
                     )
 
                     // Presets Header Row (常用预设 + 存入当前)
@@ -535,7 +540,7 @@ fun SliderFineTunePopup(
                         Row(
                             modifier = Modifier
                                 .pressScale(addInteraction, pressedScale = 0.90f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(controlShape)
                                 .background(colors.panelHi)
                                 .clickable(
                                     interactionSource = addInteraction,
@@ -581,7 +586,7 @@ fun SliderFineTunePopup(
                                         modifier = Modifier
                                             .weight(1f)
                                             .aspectRatio(1.2f)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(controlShape)
                                             .background(if (presetVal != null) colors.panelHi else colors.panelHi.copy(alpha = 0.35f))
                                             .pointerInput(idx, presetVal) {
                                                 detectTapGestures(
@@ -662,10 +667,15 @@ fun ReVerticalSlider(
     val fractionAnim = remember { Animatable(fraction.coerceIn(0f, 1f)) }
     LaunchedEffect(fraction) {
         if (!isDragging) {
-            fractionAnim.animateTo(
-                fraction.coerceIn(0f, 1f),
-                spring(dampingRatio = 0.88f, stiffness = 620f),
-            )
+            val target = fraction.coerceIn(0f, 1f)
+            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                fractionAnim.snapTo(target)
+            } else {
+                fractionAnim.animateTo(
+                    target,
+                    Motion.springSpec(dampingRatio = 0.88f, stiffness = 620f),
+                )
+            }
         }
     }
     val displayFraction = fractionAnim.value.coerceIn(0f, 1f)
@@ -790,7 +800,7 @@ fun ReVerticalSlider(
                 val capsuleRadius = (trackWidth / 2).dp
                 val capsuleGrow by animateFloatAsState(
                     targetValue = if (isDragging) 1.06f else 1f,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "capsuleGrow"
                 )
 
@@ -837,24 +847,24 @@ fun ReVerticalSlider(
                 // 动量微拉伸：拖拽时沿滑动轴随真实物理速度 (dp/s) 伸长 0~14dp，横向微压缩保持流体体积感
                 val dynamicStretch by animateFloatAsState(
                     targetValue = if (isDragging) (dragSpeed * 0.9f).coerceIn(0f, 14f) else 0f,
-                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 560f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.70f, stiffness = 560f),
                     label = "ind_stretch"
                 )
 
                 // Dynamic Indicator Line (Spring animations with momentum stretch & squash)
                 val indicatorHeight by animateDpAsState(
                     targetValue = if (isDragging) (10.0f + dynamicStretch).dp else 3.5.dp,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_h"
                 )
                 val indicatorWidth by animateDpAsState(
                     targetValue = if (isDragging) ((trackWidth + 2f) - dynamicStretch * 0.35f).coerceAtLeast(10f).dp else (trackWidth - 2f).dp,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_w"
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (isDragging) 0.94f else 0.78f,
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.80f, stiffness = 460f),
                     label = "ind_alpha"
                 )
 
@@ -879,82 +889,18 @@ fun ReVerticalSlider(
                 )
 
                 // Live floating tooltip (Fixed cleanly at Center-Start/Center-End of the slider, no jumping/jittering)
-                if (isDragging) {
-                    val isLeftHand = vm?.leftHandMode == true
-                    val tooltipOffsetPx = with(density) {
-                        if (isLeftHand) -(trackWidth + 18).dp.roundToPx() else (trackWidth + 18).dp.roundToPx()
-                    }
-                    val popupAlpha = vm?.popupPanelOpacity ?: 0.94f
-                    Popup(
-                        alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart,
-                        offset = androidx.compose.ui.unit.IntOffset(tooltipOffsetPx, 0),
-                        properties = androidx.compose.ui.window.PopupProperties(
-                            focusable = false,
-                            dismissOnBackPress = false,
-                            dismissOnClickOutside = false,
-                        )
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .shadow(8.dp, RoundedCornerShape(8.dp), spotColor = Color.Black.copy(alpha = 0.25f))
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.panel.copy(alpha = popupAlpha))
-                                    .glassBorder(RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    valueText,
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-
-                            if (previewCircleRadiusPx != null && previewCircleRadiusPx > 0f) {
-                                val safeRadius = previewCircleRadiusPx.coerceIn(2.5f, 100f)
-                                val canvasBoxSize = with(density) { ((safeRadius + 4f) * 2f).toDp() }
-                                Box(
-                                    modifier = Modifier
-                                        .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.2f))
-                                        .clip(CircleShape)
-                                        .background(colors.panel.copy(alpha = (popupAlpha * 0.75f).coerceIn(0.2f, 0.95f)))
-                                        .glassBorder(CircleShape)
-                                        .size(canvasBoxSize),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                                        // Faint theme accent tint inside
-                                        drawCircle(colors.accent.copy(alpha = 0.12f), radius = safeRadius, center = c)
-                                        // Outer black stroke for contrast on bright canvas / background
-                                        drawCircle(
-                                            Color.Black.copy(alpha = 0.6f),
-                                            radius = safeRadius + 0.8f,
-                                            center = c,
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f)
-                                        )
-                                        // Inner white stroke for contrast on dark background
-                                        drawCircle(
-                                            Color.White,
-                                            radius = safeRadius,
-                                            center = c,
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f)
-                                        )
-                                        if (safeRadius >= 10f) {
-                                            // Center precision dot
-                                            drawCircle(Color.Black.copy(alpha = 0.6f), radius = 2.2f, center = c)
-                                            drawCircle(Color.White, radius = 1.2f, center = c)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                val isLeftHand = vm?.leftHandMode == true
+                val tooltipOffsetPx = with(density) {
+                    if (isLeftHand) -(trackWidth + 18).dp.roundToPx() else (trackWidth + 18).dp.roundToPx()
                 }
+                SliderDragTooltipPopup(
+                    visible = isDragging,
+                    alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart,
+                    offset = IntOffset(tooltipOffsetPx, 0),
+                    valueText = valueText,
+                    previewCircleRadiusPx = previewCircleRadiusPx,
+                    popupAlpha = vm?.popupPanelOpacity ?: 0.94f,
+                )
             }
         }
     }
@@ -994,10 +940,15 @@ fun ReHorizontalSlider(
     val fractionAnim = remember { Animatable(fraction.coerceIn(0f, 1f)) }
     LaunchedEffect(fraction) {
         if (!isDragging) {
-            fractionAnim.animateTo(
-                fraction.coerceIn(0f, 1f),
-                spring(dampingRatio = 0.88f, stiffness = 620f),
-            )
+            val target = fraction.coerceIn(0f, 1f)
+            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                fractionAnim.snapTo(target)
+            } else {
+                fractionAnim.animateTo(
+                    target,
+                    Motion.springSpec(dampingRatio = 0.88f, stiffness = 620f),
+                )
+            }
         }
     }
     val displayFraction = fractionAnim.value.coerceIn(0f, 1f)
@@ -1113,7 +1064,7 @@ fun ReHorizontalSlider(
                 val capsuleRadius = (trackHeight / 2).dp
                 val capsuleGrow by animateFloatAsState(
                     targetValue = if (isDragging) 1.06f else 1f,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "capsuleGrowH"
                 )
 
@@ -1158,24 +1109,24 @@ fun ReHorizontalSlider(
                 // 动量微拉伸：拖拽时沿水平轴随真实物理速度 (dp/s) 伸长 0~14dp，纵向微压缩保持流体体积感
                 val dynamicStretch by animateFloatAsState(
                     targetValue = if (isDragging) (dragSpeed * 0.9f).coerceIn(0f, 14f) else 0f,
-                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 560f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.70f, stiffness = 560f),
                     label = "ind_stretch_h"
                 )
 
                 // Dynamic Indicator Line (Spring animations with momentum stretch & squash)
                 val indicatorWidth by animateDpAsState(
                     targetValue = if (isDragging) (10.0f + dynamicStretch).dp else 3.5.dp,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_w_h"
                 )
                 val indicatorHeight by animateDpAsState(
                     targetValue = if (isDragging) ((trackHeight + 2f) - dynamicStretch * 0.35f).coerceAtLeast(10f).dp else (trackHeight - 2f).dp,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_h_h"
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (isDragging) 0.94f else 0.78f,
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                    animationSpec = Motion.springSpec(dampingRatio = 0.80f, stiffness = 460f),
                     label = "ind_alpha_h"
                 )
 
@@ -1199,71 +1150,113 @@ fun ReHorizontalSlider(
                         .background(indicatorColor.copy(alpha = indicatorAlpha))
                 )
 
-                if (isDragging) {
-                    val popupAlpha = vm?.popupPanelOpacity ?: 0.94f
-                    val tooltipOffsetYPx = with(density) { -(trackHeight + 28).dp.roundToPx() }
-                    Popup(
-                        alignment = Alignment.TopCenter,
-                        offset = androidx.compose.ui.unit.IntOffset(0, tooltipOffsetYPx),
-                        properties = androidx.compose.ui.window.PopupProperties(
-                            focusable = false,
-                            dismissOnBackPress = false,
-                            dismissOnClickOutside = false,
-                        )
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .shadow(8.dp, RoundedCornerShape(8.dp), spotColor = Color.Black.copy(alpha = 0.25f))
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.panel.copy(alpha = popupAlpha))
-                                    .glassBorder(RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    valueText,
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                val tooltipOffsetYPx = with(density) { -(trackHeight + 28).dp.roundToPx() }
+                SliderDragTooltipPopup(
+                    visible = isDragging,
+                    alignment = Alignment.TopCenter,
+                    offset = IntOffset(0, tooltipOffsetYPx),
+                    valueText = valueText,
+                    previewCircleRadiusPx = previewCircleRadiusPx,
+                    popupAlpha = vm?.popupPanelOpacity ?: 0.94f,
+                )
+            }
+        }
+    }
+}
 
-                            if (previewCircleRadiusPx != null && previewCircleRadiusPx > 0f) {
-                                val safeRadius = previewCircleRadiusPx.coerceIn(2.5f, 100f)
-                                val canvasBoxSize = with(density) { ((safeRadius + 4f) * 2f).toDp() }
-                                Box(
-                                    modifier = Modifier
-                                        .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.2f))
-                                        .clip(CircleShape)
-                                        .background(colors.panel.copy(alpha = (popupAlpha * 0.75f).coerceIn(0.2f, 0.95f)))
-                                        .glassBorder(CircleShape)
-                                        .size(canvasBoxSize),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                                        drawCircle(colors.accent.copy(alpha = 0.12f), radius = safeRadius, center = c)
-                                        drawCircle(
-                                            Color.Black.copy(alpha = 0.6f),
-                                            radius = safeRadius + 0.8f,
-                                            center = c,
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f)
-                                        )
-                                        drawCircle(
-                                            Color.White,
-                                            radius = safeRadius,
-                                            center = c,
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f)
-                                        )
-                                        if (safeRadius >= 10f) {
-                                            drawCircle(Color.Black.copy(alpha = 0.6f), radius = 2.2f, center = c)
-                                            drawCircle(Color.White, radius = 1.2f, center = c)
-                                        }
-                                    }
-                                }
+/** 滑块拖拽时的悬浮数值与笔刷尺寸预览气泡（支持进入/退出动效及动效速度开关）。 */
+@Composable
+private fun SliderDragTooltipPopup(
+    visible: Boolean,
+    alignment: Alignment,
+    offset: IntOffset,
+    valueText: String,
+    previewCircleRadiusPx: Float?,
+    popupAlpha: Float,
+) {
+    val colors = Theme.current
+    val density = LocalDensity.current
+    val visibleState = remember { MutableTransitionState(false) }
+    LaunchedEffect(visible) {
+        visibleState.targetState = visible
+    }
+    if (!visibleState.currentState && !visibleState.targetState) {
+        return
+    }
+
+    Popup(
+        alignment = alignment,
+        offset = offset,
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                fadeIn(Motion.exitTween(110)) + scaleIn(Motion.popupSpring(), initialScale = 0.88f)
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                fadeOut(Motion.popupExitSpec()) + scaleOut(Motion.popupExitSpec(), targetScale = 0.88f)
+            },
+        ) {
+            val tooltipShape = RoundedCornerShape(Theme.corners.sm)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .shadow(8.dp, tooltipShape, spotColor = Color.Black.copy(alpha = 0.25f))
+                        .clip(tooltipShape)
+                        .background(colors.panel.copy(alpha = popupAlpha))
+                        .glassBorder(tooltipShape)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        valueText,
+                        color = colors.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                if (previewCircleRadiusPx != null && previewCircleRadiusPx > 0f) {
+                    val safeRadius = previewCircleRadiusPx.coerceIn(2.5f, 100f)
+                    val canvasBoxSize = with(density) { ((safeRadius + 4f) * 2f).toDp() }
+                    Box(
+                        modifier = Modifier
+                            .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.2f))
+                            .clip(CircleShape)
+                            .background(colors.panel.copy(alpha = (popupAlpha * 0.75f).coerceIn(0.2f, 0.95f)))
+                            .glassBorder(CircleShape)
+                            .size(canvasBoxSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val c = Offset(size.width / 2f, size.height / 2f)
+                            drawCircle(colors.accent.copy(alpha = 0.12f), radius = safeRadius, center = c)
+                            drawCircle(
+                                Color.Black.copy(alpha = 0.6f),
+                                radius = safeRadius + 0.8f,
+                                center = c,
+                                style = Stroke(width = 1.6f),
+                            )
+                            drawCircle(
+                                Color.White,
+                                radius = safeRadius,
+                                center = c,
+                                style = Stroke(width = 1.2f),
+                            )
+                            if (safeRadius >= 10f) {
+                                drawCircle(Color.Black.copy(alpha = 0.6f), radius = 2.2f, center = c)
+                                drawCircle(Color.White, radius = 1.2f, center = c)
                             }
                         }
                     }
@@ -1295,17 +1288,17 @@ fun ReSlider(
     var interacting by remember { mutableStateOf(false) }
     val thumbScale by animateFloatAsState(
         if ((isHolding || interacting) && enabled) 1.22f else 1f,
-        spring(dampingRatio = 0.82f, stiffness = 520f),
+        Motion.springSpec(dampingRatio = 0.82f, stiffness = 520f),
         label = "sliderThumbScale",
     )
     val trackScaleY by animateFloatAsState(
         if (interacting && enabled) 1.08f else 1f,
-        spring(dampingRatio = 0.85f, stiffness = 500f),
+        Motion.springSpec(dampingRatio = 0.85f, stiffness = 500f),
         label = "sliderTrackScaleY",
     )
     val glowAlpha by animateFloatAsState(
         if ((isHolding || interacting) && enabled) 0.24f else 0f,
-        spring(dampingRatio = 0.85f, stiffness = 480f),
+        Motion.springSpec(dampingRatio = 0.85f, stiffness = 480f),
         label = "sliderGlow",
     )
 
@@ -1317,10 +1310,14 @@ fun ReSlider(
     val fractionAnim = remember { Animatable(normalizedVal) }
     LaunchedEffect(normalizedVal) {
         if (!interacting) {
-            fractionAnim.animateTo(
-                normalizedVal,
-                spring(dampingRatio = 0.94f, stiffness = 780f),
-            )
+            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                fractionAnim.snapTo(normalizedVal)
+            } else {
+                fractionAnim.animateTo(
+                    normalizedVal,
+                    Motion.springSpec(dampingRatio = 0.94f, stiffness = 780f),
+                )
+            }
         }
     }
 
@@ -1487,34 +1484,35 @@ fun ReSwitch(
     val thumbProgress by animateFloatAsState(
         targetValue = visualTarget,
         animationSpec = if (dragProgress != null) {
-            spring(dampingRatio = 1f, stiffness = 2400f)
+            Motion.springSpec(dampingRatio = 1f, stiffness = 2400f)
         } else {
-            spring(dampingRatio = 0.68f, stiffness = 520f)
+            Motion.springSpec(dampingRatio = 0.68f, stiffness = 520f)
         },
         label = "switchThumb",
     )
     val holdStretch by animateFloatAsState(
         targetValue = if (isHolding && enabled) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.65f, stiffness = 520f),
         label = "switchHoldStretch",
     )
     val trackScale by animateFloatAsState(
         targetValue = if (isHolding && enabled) 1.04f else 1f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 520f),
         label = "switchTrackScale",
     )
 
     val effectiveOn = (dragProgress?.let { it >= 0.5f } ?: checked)
     val trackColor by animateColorAsState(
         if (effectiveOn) colors.accent else colors.panelHi,
-        spring(dampingRatio = 0.90f, stiffness = 500f),
+        Motion.colorSpec(),
         label = "switchTrackColor",
     )
     val thumbColor by animateColorAsState(
         if (effectiveOn) colors.onAccent else colors.subText,
-        spring(dampingRatio = 0.90f, stiffness = 500f),
+        Motion.colorSpec(),
         label = "switchThumbColor",
     )
+    val switchShape = Theme.cornerShape(14.dp)
 
     Box(
         modifier =
@@ -1525,11 +1523,11 @@ fun ReSwitch(
                     scaleY = trackScale
                 }
                 .size(48.dp, 28.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(switchShape)
                 .background(trackColor)
                 .then(
                     if (!effectiveOn) {
-                        Modifier.border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                        Modifier.border(1.dp, colors.hairline, switchShape)
                     } else {
                         Modifier
                     },
@@ -1610,16 +1608,18 @@ fun ReSwitch(
         val thumbW = with(density) { (baseSizePx + extraWidthPx).toDp() }
         val offsetPx = thumbProgress.coerceIn(0f, 1f) * (travelSpanPx - extraWidthPx)
 
+        val thumbShape = Theme.cornerShape(11.dp)
+
         Box(
             Modifier
                 .offset { IntOffset(offsetPx.roundToInt(), 0) }
                 .size(width = thumbW, height = 22.dp)
                 .shadow(
                     elevation = if (isHolding) 4.dp else 2.dp,
-                    shape = CircleShape,
+                    shape = thumbShape,
                     spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.16f),
                 )
-                .clip(CircleShape)
+                .clip(thumbShape)
                 .background(thumbColor),
         )
     }
@@ -1643,7 +1643,7 @@ fun ReColorDot(
                 .size(size.dp)
                 .scale(selectedScale)
                 .pressScale(dotInteraction, pressedScale = 0.88f)
-                .clip(RoundedCornerShape((size / 4).dp))
+                .clip(Theme.cornerShape((size / 4).dp))
                 .liquidHighlight(dotInteraction, Color.White, radius = (size * 0.7f).dp)
                 .background(if (selected) colors.accentHi else Color.Transparent)
                 .clickable(interactionSource = dotInteraction, indication = null) { onTap() }
@@ -1651,7 +1651,7 @@ fun ReColorDot(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxSize().clip(RoundedCornerShape(((size - 6) / 4).dp)).background(color),
+            Modifier.fillMaxSize().clip(Theme.cornerShape(((size - 6) / 4).dp)).background(color),
         )
     }
 }
@@ -1678,23 +1678,67 @@ fun RePanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     opacity: Float = 0.95f,
+    visible: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = Theme.current
-    // Note: In a real app, you'd manage the visibility state outside to animate out before removing from composition.
-    // For this MVP, we animate in when composed.
+    var dismissRequested by remember { mutableStateOf(false) }
+    val visibleState = remember { MutableTransitionState(false) }
+
+    LaunchedEffect(visible) {
+        if (visible) dismissRequested = false
+        visibleState.targetState = visible
+    }
+
+    LaunchedEffect(visibleState.currentState, visibleState.targetState, dismissRequested) {
+        if (dismissRequested && !visibleState.currentState && !visibleState.targetState) {
+            onClose()
+        }
+    }
+
+    val requestClose = {
+        if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            onClose()
+        } else {
+            dismissRequested = true
+            visibleState.targetState = false
+        }
+    }
+
+    if (!visibleState.currentState && !visibleState.targetState && !visible) {
+        return
+    }
+
     Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .clickable(onClick = onClose),
+        modifier = modifier.fillMaxSize(),
     ) {
         AnimatedVisibility(
-            visible = true,
-            enter = slideInVertically(initialOffsetY = { it }, animationSpec = Motion.enterSpring()),
-            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(200)),
-            modifier = Modifier.align(Alignment.BottomCenter)
+            visibleState = visibleState,
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) EnterTransition.None else fadeIn(Motion.exitTween(180)),
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) ExitTransition.None else fadeOut(Motion.exitTween(180)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.scrim)
+                    .noRippleClickable { requestClose() },
+            )
+        }
+
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                slideInVertically(initialOffsetY = { it }, animationSpec = Motion.enterSpring())
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(targetOffsetY = { it }, animationSpec = Motion.exitTween(200))
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(
                 modifier =
@@ -1702,7 +1746,7 @@ fun RePanel(
                         .fillMaxWidth()
                         .background(
                             color = colors.panel.copy(alpha = opacity),
-                            shape = RoundedCornerShape(topStart = Dimens.radius * 2, topEnd = Dimens.radius * 2),
+                            shape = RoundedCornerShape(topStart = Theme.corners.dialog, topEnd = Theme.corners.dialog),
                         ).padding(bottom = 12.dp)
                         .clickable(enabled = false) {}, // consume clicks inside panel
             ) {
@@ -1713,8 +1757,8 @@ fun RePanel(
                         .align(Alignment.CenterHorizontally)
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(colors.border),
+                        .clip(Theme.cornerShape(2.dp))
+                        .background(colors.hairline),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1730,7 +1774,7 @@ fun RePanel(
                     ReIconButton(
                         icon = com.reverie.paint.R.drawable.ic_x,
                         desc = stringResource(R.string.common_close),
-                        onTap = onClose,
+                        onTap = requestClose,
                     )
                 }
                 content()
@@ -1771,7 +1815,7 @@ fun ReChip(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Dimens.radiusSm)
+    val shape = Theme.cornerShape(9.dp)
     Box(
         modifier =
             modifier
@@ -1818,7 +1862,7 @@ fun ReTextButton(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Theme.corners.card)
     val bg = when {
         containerColor != null -> containerColor
         primary -> colors.accent
@@ -1923,11 +1967,12 @@ fun ReTextInput(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         trailingIcon = trailingIcon,
+        shape = RoundedCornerShape(Theme.corners.md),
         placeholder = { Text(placeholder, color = colors.subText) },
         colors =
             androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.accent,
-                unfocusedBorderColor = colors.border,
+                unfocusedBorderColor = colors.hairline,
                 focusedContainerColor = colors.panel,
                 unfocusedContainerColor = colors.panel,
                 cursorColor = colors.accent,
@@ -1951,13 +1996,27 @@ fun ReMenuItem(
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val cardBg = if (isPressed) colors.panelHi.copy(alpha = 0.95f) else colors.panelHi.copy(alpha = 0.6f)
+    val cardBg by animateColorAsState(
+        targetValue = if (isPressed) colors.panelHi.copy(alpha = 0.95f) else colors.panelHi.copy(alpha = 0.6f),
+        animationSpec = Motion.colorSpec(),
+        label = "reMenuItemBg",
+    )
+    val animatedIconTint by animateColorAsState(
+        targetValue = if (isPressed) colors.accent else iconColor,
+        animationSpec = Motion.colorSpec(),
+        label = "reMenuItemIcon",
+    )
+    val animatedTextColor by animateColorAsState(
+        targetValue = if (isPressed) colors.accent else textColor,
+        animationSpec = Motion.colorSpec(),
+        label = "reMenuItemText",
+    )
 
     Column(
         modifier = modifier
             .pressScale(interaction, pressedScale = 0.93f)
             .liquidLean(interaction, maxOffset = 3.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .liquidHighlight(interaction, Color.Unspecified, radius = 30.dp)
             .background(cardBg)
             .clickable(interactionSource = interaction, indication = null) { onTap() }
@@ -1968,13 +2027,13 @@ fun ReMenuItem(
         Icon(
             painter = painterResource(icon),
             contentDescription = label,
-            tint = if (isPressed) colors.accent else iconColor,
+            tint = animatedIconTint,
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(6.dp))
         Text(
             label,
-            color = if (isPressed) colors.accent else textColor,
+            color = animatedTextColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -1995,7 +2054,7 @@ fun PinButton(
     Box(
         modifier = modifier
             .size(22.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(Theme.cornerShape(5.dp))
             .background(if (isPinned) colors.accent.copy(alpha = 0.22f) else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -2074,108 +2133,6 @@ fun PanelCloseButton(
             fontWeight = FontWeight.Bold,
         )
     }
-}
-
-// ---------- ReDropdownMenu & ReDropdownMenuItem (无框工作室美学通用下拉菜单) ----------
-@Composable
-fun ReDropdownMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = Theme.current
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        shape = shape,
-        containerColor = colors.panelHi,
-        tonalElevation = 0.dp,
-        shadowElevation = 14.dp,
-        border = null,
-        modifier = modifier
-            .widthIn(min = 160.dp)
-            .padding(vertical = 4.dp),
-        content = content,
-    )
-}
-
-@Composable
-fun ReDropdownMenuItem(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: Any? = null,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    isDestructive: Boolean = false,
-    selected: Boolean = false,
-    textColor: Color? = null,
-    iconColor: Color? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 13.5.sp,
-) {
-    val colors = Theme.current
-    val effectiveTextColor = when {
-        textColor != null -> textColor
-        isDestructive -> Color(0xFFFF5252)
-        selected -> colors.accent
-        else -> colors.text
-    }
-    val effectiveIconColor = when {
-        iconColor != null -> iconColor
-        isDestructive -> Color(0xFFFF5252)
-        selected -> colors.accent
-        else -> colors.icon
-    }
-
-    val computedLeadingIcon: (@Composable () -> Unit)? = when {
-        leadingIcon != null -> leadingIcon
-        icon is Int -> {
-            {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = null,
-                    tint = effectiveIconColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        icon is androidx.compose.ui.graphics.vector.ImageVector -> {
-            {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = effectiveIconColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        else -> null
-    }
-
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = text,
-                color = effectiveTextColor,
-                fontSize = fontSize,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            )
-        },
-        onClick = onClick,
-        leadingIcon = computedLeadingIcon,
-        trailingIcon = trailingIcon,
-        colors = MenuDefaults.itemColors(
-            textColor = effectiveTextColor,
-            leadingIconColor = effectiveIconColor,
-        ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-        modifier = modifier
-            .height(40.dp)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(10.dp)),
-    )
 }
 
 /** 50% 避让唯一的过渡规格：进入/离开均 70ms，避免两套动画相位差。 */
@@ -2384,12 +2341,12 @@ fun Modifier.verticalFeatherEdge(
 ): Modifier {
     val topAlpha by animateFloatAsState(
         targetValue = if (showTop) 1f else 0f,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = Motion.exitTween(160),
         label = "VerticalFeatherTop",
     )
     val bottomAlpha by animateFloatAsState(
         targetValue = if (showBottom) 1f else 0f,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = Motion.exitTween(160),
         label = "VerticalFeatherBottom",
     )
     return this

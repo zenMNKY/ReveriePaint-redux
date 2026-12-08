@@ -29,7 +29,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -89,6 +88,7 @@ import com.reverie.paint.ui.painting.panels.hueToPureColor
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.painting.panels.rgbToHsvModel
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
@@ -113,7 +113,7 @@ import kotlin.math.roundToInt
  * 4. 4 大经典模式:
  *    - Tab 0 [色环]: 跟随 vm.colorWheelInnerShape 与 vm.colorModel 的外环色相 + 内置形取色区 (完整 180dp)
  *    - Tab 1 [色方]: 二维色域矩形 (支持全颜色模型双重渐变/像素缓冲池) + 彩虹色相滑块
- *    - Tab 2 [色板]: 当前调色板专属 SquarePaletteSwatchesGrid 矩阵 + 一键插槽增删
+ *    - Tab 2 [色板]: 记忆色 (recentColors) + 当前调色板专属 SquarePaletteSwatchesGrid 矩阵 + 一键插槽增删
  *    - Tab 3 [滑块]: 依据当前颜色模型自适应标签 (H/S/V 或 H/S/L 或 H/S/Y') 与 RGB 滑块
  */
 @Composable
@@ -187,9 +187,10 @@ fun QuickColorWindow(
         vm.updateBrushColor(hex, commitBaseline = false)
     }
 
-    val windowShape = remember(isCollapsed) {
-        // 折叠态为圆角方块 (不是圆), 展开态保持 16dp 圆角面板
-        if (isCollapsed) RoundedCornerShape(13.dp) else RoundedCornerShape(16.dp)
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, corners) {
+        // 折叠态为圆角方块 (不是圆), 展开态与上游一致
+        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
     }
 
     // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
@@ -385,7 +386,7 @@ fun QuickColorWindow(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .clip(Theme.cornerShape(3.dp))
                                         .background(Morandi.panelHi)
                                         .padding(horizontal = 3.dp, vertical = 1.dp)
                                 ) {
@@ -401,7 +402,7 @@ fun QuickColorWindow(
                             // 右侧：前背景双色重叠预览 (点击翻转动效交换) 与关闭按钮
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 val swapSource = remember { MutableInteractionSource() }
                                 var swapRotationTarget by remember { mutableFloatStateOf(0f) }
@@ -456,7 +457,7 @@ fun QuickColorWindow(
                                                     scaleY = 1f + 0.45f * (1f - p)
                                                     alpha = p * 0.7f
                                                 }
-                                                .background(parsedCurrentColor.copy(alpha = 0.45f * p), RoundedCornerShape(6.dp))
+                                                .background(parsedCurrentColor.copy(alpha = 0.45f * p), Theme.cornerShape(6.dp))
                                         )
                                     }
                                     Box(
@@ -470,18 +471,18 @@ fun QuickColorWindow(
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .align(Alignment.BottomEnd)
-                                                .clip(RoundedCornerShape(3.5.dp))
+                                                .clip(Theme.cornerShape(3.5.dp))
                                                 .background(parsedSecondaryColor)
-                                                .border(0.5.dp, Morandi.border, RoundedCornerShape(3.5.dp))
+                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
                                         )
                                         // 前景色块 (左上)
                                         Box(
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .align(Alignment.TopStart)
-                                                .clip(RoundedCornerShape(3.5.dp))
+                                                .clip(Theme.cornerShape(3.5.dp))
                                                 .background(parsedCurrentColor)
-                                                .border(0.5.dp, Morandi.border, RoundedCornerShape(3.5.dp))
+                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
                                         )
                                     }
                                 }
@@ -492,16 +493,16 @@ fun QuickColorWindow(
                                     val settingsColors = com.reverie.paint.ui.theme.Theme.current
                                     Box(
                                         modifier = Modifier
-                                            .size(22.dp)
+                                            .size(36.dp)
                                             .clip(CircleShape)
                                             .clickable { quickColorSettingsOpen = true },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = "⋯",
-                                            color = settingsColors.subText,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_dots_vertical),
+                                            contentDescription = stringResource(R.string.common_settings),
+                                            tint = settingsColors.subText,
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                     ReDropdownMenu(
@@ -640,7 +641,7 @@ fun QuickColorWindow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi),
                         horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically,
@@ -744,7 +745,7 @@ internal fun QuickColorBottomTabButton(
         modifier = Modifier
             .size(44.dp, 26.dp)
             .pressScale(interactionSource)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .background(bgAnim)
             .clickable(
                 interactionSource = interactionSource,
@@ -931,7 +932,7 @@ private fun QuickColorSquareTab(
 }
 
 /**
- * Tab 2: 色板页面 (基于 SquarePaletteSwatchesGrid 统一构建)
+ * Tab 2: 记忆色与色板页面 (基于 SquarePaletteSwatchesGrid 统一构建)
  */
 @Composable
 internal fun QuickColorPalettesTab(
@@ -947,6 +948,44 @@ internal fun QuickColorPalettesTab(
             .height(182.dp)
             .verticalScroll(rememberScrollState()),
     ) {
+        // 1. 记忆色区域 (上游 v1.12 新增): 最近用过的颜色 + 清除
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.color_recent_colors),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Morandi.text,
+                maxLines = 1,
+            )
+            if (vm.recentColors.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.clear),
+                    fontSize = 10.sp,
+                    color = Morandi.subText,
+                    modifier = Modifier
+                        .clip(Theme.cornerShape(4.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.clearRecentColors()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+
+        SquarePaletteSwatchesGrid(
+            colors = vm.recentColors,
+            selectedColor = vm.brushColor,
+            onColorSelect = onColorSelected,
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        // 2. 色板分组 (可折叠 / 排序 / 拖动重排色块)
         if (vm.allPalettes.isEmpty()) {
             Text(
                 text = stringResource(R.string.color_pal_empty_hint),
@@ -964,7 +1003,7 @@ internal fun QuickColorPalettesTab(
                 val addSource = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(Theme.cornerShape(5.dp))
                         .background(Morandi.panelHi)
                         .pressScale(addSource)
                         .clickable(
@@ -1074,7 +1113,7 @@ private fun QuickColorSlidersTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(5.dp))
+                .clip(Theme.cornerShape(5.dp))
                 .background(Morandi.panelHi)
                 .padding(horizontal = 6.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

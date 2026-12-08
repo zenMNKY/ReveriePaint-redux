@@ -558,6 +558,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 firstDocPos = docPos
                 currentStrokeDocPos = docPos
                 shapeEndDocPos = docPos
+                tapToolDownScreenPos = screenPos
+                liveToleranceAdjusting = false
                 dismissPickerOverlay()
 
                 if (checkHitGuideHandle(screenPos)) {
@@ -859,7 +861,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         val idx2 = fingerIndices[2]
         threeFingerSlideStartX = (event.getX(idx0) + event.getX(idx1) + event.getX(idx2)) / 3f
         threeFingerSlideStartY = (event.getY(idx0) + event.getY(idx1) + event.getY(idx2)) / 3f
-        threeFingerSlideInitialSize = v.brushSize
+        threeFingerSlideInitialSize = if (effTool() == Tool.LIQUIFY) v.liquifyBrushSize.toDouble() else v.brushSize
         threeFingerSlideInitialOpacity = v.brushOpacity
         lastHapticOpacityStep = (v.brushOpacity * 10).roundToInt()
         val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
@@ -939,6 +941,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                                 // 水平滑动 -> 仅调节不透明度 (Horizontal slide -> Opacity only)
                                 val targetOpacity = (threeFingerSlideInitialOpacity + dx / (260f * density)).coerceIn(0.01, 1.0)
                                 v.updateBrushOpacity(targetOpacity, commit = false)
+                                v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
                                 val percent = kotlin.math.round(targetOpacity * 100).toInt()
                                 v.showActionToast(R.string.toast_brush_opacity, R.drawable.ic_droplet, percent)
 
@@ -948,23 +951,32 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                                     performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                 }
                             } else if (threeFingerSlideAxis == 1) {
-                                // 垂直滑动 -> 仅调节笔刷大小 (Vertical slide -> Size only, 向上增大/向下减小)
+                                // 垂直滑动 -> 调节笔刷/液化大小 (Vertical slide -> Size only, 向上增大/向下减小)
                                 val factor = Math.pow(2.0, (-dy / (90f * density)).toDouble())
-                                val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
-                                val maxL = v.effectiveBrushMaxSize.coerceAtLeast(minL)
-                                val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(minL, maxL)
-                                v.updateBrushSize(targetSize, commit = false)
-                                val formatted = if (targetSize < 10.0) {
-                                    String.format(java.util.Locale.US, "%.1f", targetSize)
+                                if (effTool() == Tool.LIQUIFY) {
+                                    val maxL = (maxOf(v.docWidth, v.docHeight).toDouble() * 0.5).coerceAtLeast(16.0)
+                                    val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(8.0, maxL)
+                                    v.updateLiquifyBrushSize(targetSize.toFloat())
+                                    v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.LIQUIFY_SIZE, pinned = true)
+                                    v.showActionToast(R.string.toast_brush_size, R.drawable.ic_brush, "${targetSize.roundToInt()}")
                                 } else {
-                                    "${targetSize.toInt()}"
-                                }
-                                v.showActionToast(R.string.toast_brush_size, R.drawable.ic_brush, formatted)
+                                    val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
+                                    val maxL = v.effectiveBrushMaxSize.coerceAtLeast(minL)
+                                    val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(minL, maxL)
+                                    v.updateBrushSize(targetSize, commit = false)
+                                    v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE, pinned = true)
+                                    val formatted = if (targetSize < 10.0) {
+                                        String.format(java.util.Locale.US, "%.1f", targetSize)
+                                    } else {
+                                        "${targetSize.toInt()}"
+                                    }
+                                    v.showActionToast(R.string.toast_brush_size, R.drawable.ic_brush, formatted)
 
-                                val curStep = (Math.log((targetSize / minL).coerceAtLeast(1.0)) / Math.log(1.25)).toInt()
-                                if (curStep != lastHapticSizeStep) {
-                                    lastHapticSizeStep = curStep
-                                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                    val curStep = (Math.log((targetSize / minL).coerceAtLeast(1.0)) / Math.log(1.25)).toInt()
+                                    if (curStep != lastHapticSizeStep) {
+                                        lastHapticSizeStep = curStep
+                                        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                    }
                                 }
                             }
                         }
@@ -982,11 +994,12 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
             editMenuPointersReleased = true
             if (threeFingerSlideActive) {
-                if (threeFingerSlideAxis == 1) {
+                if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
                     v.updateBrushSize(v.brushSize, commit = true)
                 } else if (threeFingerSlideAxis == 2) {
                     v.updateBrushOpacity(v.brushOpacity, commit = true)
                 }
+                v.releaseCanvasCirclePreview()
                 threeFingerSlideActive = false
                 threeFingerSlideAxis = 0
             }
@@ -995,11 +1008,12 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             removeCallbacks(threeFingerLongPressRunnable)
             removeCallbacks(continuousRedoRunnable)
             if (threeFingerSlideActive) {
-                if (threeFingerSlideAxis == 1) {
+                if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
                     v.updateBrushSize(v.brushSize, commit = true)
                 } else if (threeFingerSlideAxis == 2) {
                     v.updateBrushOpacity(v.brushOpacity, commit = true)
                 }
+                v.releaseCanvasCirclePreview()
                 threeFingerSlideActive = false
                 threeFingerSlideAxis = 0
             } else if (event.actionMasked == MotionEvent.ACTION_UP && !isContinuousUndoing) {
@@ -1578,6 +1592,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             firstDocPos = docPos
             currentStrokeDocPos = docPos
             shapeEndDocPos = docPos
+            tapToolDownScreenPos = screenPos
+            liveToleranceAdjusting = false
             updateCursorAngleFromDocMove(docPos.x, docPos.y, true)
             dismissPickerOverlay()
             removeCallbacks(longPressRunnable)

@@ -4,8 +4,11 @@
 
 package com.reverie.paint.ui.home.stylus
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.reverie.paint.ui.components.ReChevronIcon
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,6 +44,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.stylus.StylusAction
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 /** 手写笔配置弹窗分组卡片容器 (底色为 panelHi，彻底杜绝内部多层嵌套圆角) */
@@ -52,7 +58,7 @@ internal fun StylusDialogCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.corners.lg))
             .background(colors.panelHi)
             .padding(vertical = 4.dp),
         content = content,
@@ -92,7 +98,7 @@ internal fun StylusDialogHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(colors.accent.copy(alpha = 0.15f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -205,11 +211,25 @@ internal fun StylusDialogDropdownItem(
         )
         Spacer(Modifier.width(10.dp))
         Box {
+            val triggerInteraction = remember { MutableInteractionSource() }
+            val triggerShape = RoundedCornerShape(Theme.corners.sm)
+            val triggerBg by animateColorAsState(
+                targetValue = if (expanded) colors.accent.copy(alpha = 0.12f) else colors.panel,
+                animationSpec = Motion.exitTween(160),
+                label = "StylusDropdownTriggerBg",
+            )
+            val triggerBorder by animateColorAsState(
+                targetValue = if (expanded) colors.accent.copy(alpha = 0.45f) else colors.hairline,
+                animationSpec = Motion.exitTween(160),
+                label = "StylusDropdownTriggerBorder",
+            )
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.panel)
-                    .clickable { expanded = true }
+                    .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
+                    .clip(triggerShape)
+                    .background(triggerBg)
+                    .border(0.75.dp, triggerBorder, triggerShape)
+                    .clickable(interactionSource = triggerInteraction, indication = null) { expanded = true }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -220,11 +240,10 @@ internal fun StylusDialogDropdownItem(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.width(4.dp))
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
+                ReChevronIcon(
+                    expanded = expanded,
                     tint = colors.accent,
-                    modifier = Modifier.size(12.dp),
+                    size = 12.dp,
                 )
             }
 
@@ -237,16 +256,6 @@ internal fun StylusDialogDropdownItem(
                     ReDropdownMenuItem(
                         text = opt,
                         selected = isSelected,
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else null,
                         onClick = {
                             onSelect(idx)
                             expanded = false
@@ -365,7 +374,7 @@ internal fun StylusDialogDivider() {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(0.6.dp)
-            .background(colors.border.copy(alpha = 0.25f)),
+            .background(colors.hairline),
     )
 }
 
@@ -375,12 +384,14 @@ internal fun StylusDialogDoneButton(
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .pressScale(interaction, pressedScale = Motion.cardPressScale)
+            .clip(RoundedCornerShape(Theme.corners.md))
             .background(colors.accent)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

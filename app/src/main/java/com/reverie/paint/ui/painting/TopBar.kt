@@ -36,6 +36,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.glassBorder
 
@@ -63,11 +64,11 @@ fun TopBar(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val shape = if (isFloating) {
-        androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+        Theme.cornerShape(18.dp)
     } else if (!vm.topBarAtEnd) {
-        androidx.compose.foundation.shape.RoundedCornerShape(bottomEnd = 16.dp)
+        androidx.compose.foundation.shape.RoundedCornerShape(bottomEnd = Theme.corner(16.dp))
     } else {
-        androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 16.dp)
+        androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = Theme.corner(16.dp))
     }
 
     val sizeModifier = if (isFloating) {
@@ -80,7 +81,14 @@ fun TopBar(
         .then(sizeModifier)
         // 顶栏真实屏幕边界 (root 坐标) 回写 ViewModel, 供 CanvasTouchView 做前缓冲的 UI 避让
         .reportUiSlot(vm, UiPanelSlot.TOP_BAR)
-        .pointerHoverIcon(com.reverie.paint.ui.theme.systemDefaultPointerIcon(context), overrideDescendants = true)
+        .pointerHoverIcon(
+            if (vm.tabletSystemPointerHidden) {
+                com.reverie.paint.ui.theme.systemNullPointerIcon(context)
+            } else {
+                com.reverie.paint.ui.theme.systemDefaultPointerIcon(context)
+            },
+            overrideDescendants = true,
+        )
         .clip(shape)
         .then(
             if (vm.blurBackground && hazeState != null) {

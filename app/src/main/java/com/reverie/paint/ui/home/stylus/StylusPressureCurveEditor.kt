@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 
 /**
@@ -81,7 +83,7 @@ internal fun CompactPressureCurveCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(colors.panelHi)
                 .clickable(onClick = onOpenEditDialog)
                 .padding(12.dp),
@@ -89,12 +91,13 @@ internal fun CompactPressureCurveCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // 只读微缩曲线渲染区 (纯 Canvas 绘制，0 触摸拦截)
+            val miniPreviewShape = Theme.cornerShape(10.dp)
             Box(
                 modifier = Modifier
                     .size(width = 110.dp, height = 90.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(miniPreviewShape)
                     .background(colors.panel)
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp)),
+                    .border(1.dp, colors.hairline, miniPreviewShape),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
                     val w = size.width
@@ -139,7 +142,7 @@ internal fun CompactPressureCurveCard(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(Theme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
@@ -167,7 +170,7 @@ internal fun CompactPressureCurveCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(colors.accent.copy(alpha = 0.12f))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center,
@@ -204,7 +207,7 @@ internal fun CompactPressureCurveCard(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(colors.panelHi)
                     .clickable { onSelectPreset(0) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -267,10 +270,13 @@ internal fun PressureCurveDetailDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 680.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .fillMaxWidth()
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -331,7 +337,7 @@ internal fun PressureCurveDetailDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Theme.corners.sm))
                             .background(colors.panelHi)
                             .clickable { onSelectPreset(0) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -437,11 +443,12 @@ internal fun StylusTestStrokeCanvas(
     var currentRawPressure by remember { mutableFloatStateOf(0f) }
     var currentMappedPressure by remember { mutableFloatStateOf(0f) }
 
+    val padShape = Theme.cornerShape(14.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(padShape)
             .background(colors.panelHi)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp)),
+            .border(1.dp, colors.hairline, padShape),
     ) {
         Canvas(
             modifier = Modifier
@@ -523,7 +530,7 @@ internal fun StylusTestStrokeCanvas(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(colors.panel.copy(alpha = 0.85f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
@@ -578,12 +585,13 @@ internal fun PressureCurveEditor(
     var lastTapTime by remember { mutableStateOf(0L) }
     var lastTapIndex by remember { mutableIntStateOf(-1) }
 
+    val editorShape = Theme.cornerShape(14.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(editorShape)
             .background(colors.panelHi)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.hairline, editorShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -680,8 +688,10 @@ internal fun PressureCurveEditor(
                                         p.x < -outThresh || p.x > w + outThresh
                             }
 
-                            val minX = if (activeIdx == 0) 0f else (curList[activeIdx - 1].x + 0.02f).coerceAtMost(1f)
-                            val maxX = if (activeIdx == curList.size - 1) 1f else (curList[activeIdx + 1].x - 0.02f).coerceAtLeast(0f)
+                            val rawMinX = if (activeIdx == 0) 0f else (curList[activeIdx - 1].x + 0.02f).coerceAtMost(1f)
+                            val rawMaxX = if (activeIdx == curList.size - 1) 1f else (curList[activeIdx + 1].x - 0.02f).coerceAtLeast(0f)
+                            val minX = minOf(rawMinX, rawMaxX)
+                            val maxX = maxOf(rawMinX, rawMaxX)
                             val curX = if (activeIdx == 0) 0f else if (activeIdx == curList.size - 1) 1f else (change.position.x / w).coerceIn(minX, maxX)
                             val curY = (1f - change.position.y / h).coerceIn(0f, 1f)
                             curList[activeIdx] = Offset(curX, curY)
@@ -808,13 +818,14 @@ internal fun CurvePresetIcon(
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
+    val chipShape = RoundedCornerShape(Theme.corners.sm)
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(chipShape)
             .background(if (selected) colors.accent.copy(alpha = 0.2f) else colors.panelHi)
             .then(
-                if (selected) Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(8.dp))
+                if (selected) Modifier.border(1.5.dp, colors.accent, chipShape)
                 else Modifier,
             )
             .clickable(onClick = onClick),
@@ -860,36 +871,31 @@ internal fun CurvePresetIcon(
 @Composable
 internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
     val colors = Theme.current
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(340.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.panel)
-                .padding(20.dp),
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
+        containerColor = colors.panel,
+        modifier = Modifier.width(340.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.stylus_curve_help_title),
+            color = colors.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.stylus_curve_help_content),
+            color = colors.subText,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Column {
-                Text(
-                    text = stringResource(R.string.stylus_curve_help_title),
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.stylus_curve_help_content),
-                    color = colors.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ReTextButton(stringResource(R.string.stylus_curve_i_know), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
-                }
-            }
+            ReTextButton(stringResource(R.string.stylus_curve_i_know), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
         }
     }
 }

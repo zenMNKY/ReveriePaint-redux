@@ -58,6 +58,7 @@ import com.reverie.paint.core.updateTabletAntiTouchBypassEnabled
 import com.reverie.paint.core.updateTabletAspectMode
 import com.reverie.paint.core.updateTabletDriverMode
 import com.reverie.paint.core.updateTabletMappingScope
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.core.updateTabletRotationMode
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
@@ -122,9 +123,9 @@ internal fun GraphicsTabletConfigDialog(
     }
 
     val driverOptions = listOf(
+        "SYSTEM_MOTION" to R.string.tablet_driver_system,
         "AUTO" to R.string.tablet_driver_auto,
         "USB_DIRECT" to R.string.tablet_driver_usb,
-        "SYSTEM_MOTION" to R.string.tablet_driver_system,
     )
     val driverLabels = driverOptions.map { stringResource(it.second) }
     val curDriverLabel = driverOptions.indexOfFirst { it.first == vm.tabletDriverMode }
@@ -155,10 +156,13 @@ internal fun GraphicsTabletConfigDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 450.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .fillMaxWidth()
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -225,13 +229,15 @@ internal fun GraphicsTabletConfigDialog(
                             options = driverLabels,
                             onSelect = { idx -> vm.updateTabletDriverMode(driverOptions[idx].first) },
                         )
-                        if (snap.usbDevice != null && !snap.hasUsbPermission && vm.tabletDriverMode != "SYSTEM_MOTION") {
+                        val usbNeeded = vm.tabletDriverMode == "USB_DIRECT" ||
+                            (vm.tabletDriverMode == "AUTO" && !snap.isMotionEventSource)
+                        if (snap.usbDevice != null && !snap.hasUsbPermission && usbNeeded) {
                             StylusDialogDivider()
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(colors.accent.copy(alpha = 0.14f))
                                     .clickable { manager.requestUsbPermission() }
                                     .padding(vertical = 10.dp),
@@ -244,6 +250,26 @@ internal fun GraphicsTabletConfigDialog(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
+                        }
+                        val statusDetail = manager.usbSessionStatusDetail
+                        val errorMessage = when (statusDetail) {
+                            "unsupported_report_format" -> stringResource(R.string.tablet_usb_error_unsupported)
+                            "claim_failed", "no_hid_endpoint" -> stringResource(R.string.tablet_usb_error_claim, statusDetail)
+                            "usb_permission_denied" -> stringResource(R.string.tablet_usb_error_denied)
+                            else -> null
+                        }
+                        if (errorMessage != null && !vm.tabletUsbStreaming && vm.tabletDriverMode != "SYSTEM_MOTION") {
+                            StylusDialogDivider()
+                            Text(
+                                text = errorMessage,
+                                color = colors.error,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.error.copy(alpha = 0.08f))
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
                         }
                     }
                 }
@@ -392,7 +418,7 @@ internal fun GraphicsTabletConfigDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(colors.accent.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Top,

@@ -3832,7 +3832,27 @@ private:
         } else {
             s->previewDev = baseLayerDev->createCompositionSourceDevice();
         }
-        s->previewCompositeOp = isEraser ? QStringLiteral("erase") : QStringLiteral("normal");
+        // 混合模式随预设一起序列化并随笔画传输, 合成 scratch 时必须沿用它:
+        // 否则茶绘里任何非 normal 的笔刷混合模式在撤销/重做/历史重放后都会退化成 normal
+        // (个人绘画走 Krita memento 历史, 因此不受影响) — issue #261
+        QString brushCompositeOp;
+        if (!isEraser && s->preset->settings()) {
+            brushCompositeOp = s->preset->settings()->effectivePaintOpCompositeOp();
+        }
+        // 画笔层不可用的 Porter-Duff 模式 (issue #260): 协议版本号目前只发不校验, 旧版本对手端仍可能
+        // 把 copy / destination-in / destination-atop 随预设送进来, 这里做与 Kotlin
+        // BrushCompositeIds.forStroke 一致的等价降级, 避免重放把"方块清空"重新复现出来
+        static const QHash<QString, QString> kStrokeUnsafeOps = {
+            {QStringLiteral("copy"), QStringLiteral("normal")},
+            {QStringLiteral("destination-atop"), QStringLiteral("behind")},
+            {QStringLiteral("destination-in"), QStringLiteral("normal")},
+        };
+        brushCompositeOp = kStrokeUnsafeOps.value(brushCompositeOp, brushCompositeOp);
+        s->previewCompositeOp = isEraser
+            ? QStringLiteral("erase")
+            : (brushCompositeOp.isEmpty() || brushCompositeOp == QLatin1String("erase")
+                   ? QStringLiteral("normal")
+                   : brushCompositeOp);
 
         const KoColorSpace *cs = m_core->m_document->colorSpace();
         s->painter = new KisPainter(s->previewDev);
@@ -4037,7 +4057,7 @@ private:
                         m_core->bumpLayerThumbGen(pl);
                         pushUiEvent(QJsonObject{
                             {"type", QStringLiteral("thumb_dirty")},
-                            {"layerId", static_cast<qint64>(reinterpret_cast<quintptr>(pl.data()))},
+                            {"layerId", static_cast<qint64>(reinterpret_cast<quintptr>(pl))},
                         });
                         updated = true;
                     }
@@ -4353,10 +4373,9 @@ private:
     {
         qint64 bytes = 64;
         for (const CollabLocalSubOp &sub : step.ops) {
+            // 本地步骤只保存前后像素块 (笔画样本只存在 CollabHistoryOp 里), 不要引用不存在的字段
             bytes += sub.beforeCompressed.size()
                    + sub.afterCompressed.size()
-                   + sub.maskCompressed.size()
-                   + qint64(sub.samples.size()) * qint64(sizeof(CollabSample))
                    + 64;
         }
         return bytes;
@@ -4497,6 +4516,11 @@ private:
         if (!preparePaintSession(&tmp, preset, workingDev, layerNode)) {
             return false;
         }
+        RPC_LOG("RPC collabReplay opId=%u preset=%s composite=%s samples=%d",
+                op.clientOpId,
+                op.presetMd5.toUtf8().constData(),
+                tmp.previewCompositeOp.toUtf8().constData(),
+                int(op.samples.size()));
         paintRemoteSessionSamples(&tmp, op.samples, false);
 
         const QRect ext = tmp.isFullDeviceCopy
@@ -5307,10 +5331,11 @@ void ReverieCore::collabEmitLayerTreeAdded(int rootIndex)
             ++spanEnd;
         }
     }
-    // 包含紧邻挂载在同一深度的复制透明度蒙版
+    // 包含宿主的附属透明度蒙版: 原生蒙版是紧随宿主的 depth+1 子节点,
+    // 旧式 Layer-as-Mask 是同深度 (baseDepth) 的标记兄弟层
     while (spanEnd < m_layers.size() &&
-           m_layers[spanEnd].depth == baseDepth &&
-           m_layers[spanEnd].nodeType == NodeTypeTransparencyMask) {
+           m_layers[spanEnd].nodeType == NodeTypeTransparencyMask &&
+           (m_layers[spanEnd].depth == baseDepth + 1 || m_layers[spanEnd].depth == baseDepth)) {
         ++spanEnd;
     }
 

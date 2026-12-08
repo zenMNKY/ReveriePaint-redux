@@ -43,6 +43,7 @@ class KisBrush;
 typedef QSharedPointer<KisBrush> KisBrushSP;
 class KisImage;
 class KisPaintLayer;
+class PuppetWarpEngine;
 class KisPainter;
 class KisDistanceInformation;
 
@@ -203,7 +204,8 @@ public:
     void compositeLayersRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &r,
                               int excludeIdx = -1);
     // 检查 [startIdx, endIdx) 中是否存在 Krita 原生 projection 无法正确合成的可见自研层
-    // (描边图层 / 透明度蒙版层); endIdx < 0 表示检查至 m_layers.size()
+    // (描边图层 / 旧式 RGBA 标记蒙版层); 原生 KisTransparencyMask 由 Krita 投影自动调制,
+    // 不在此列。endIdx < 0 表示检查至 m_layers.size()
     bool hasSpecialCompositeLayer(int startIdx = 0, int endIdx = -1) const;
     // 返回包含完整可见合成结果的绘制设备: 存在可见自研层时走 compositeLayersRange,
     // 否则按需等待/刷新 Krita 原生 projection 并返回 image->projection()。
@@ -335,6 +337,12 @@ public:
                                     int tintForwardArgb = 0);
     // 是否有任一图层开着洋葱皮 (打开动画项目后 UI 同步开关状态用)
     bool anyLayerOnionSkin() const;
+    // 每轨道独立洋葱皮覆盖模式: 0=自动(跟随当前层), 1=常开(Pinned ON), -1=常关(Pinned OFF)
+    void setLayerOnionSkinMode(int layerIndex, int mode);
+    // 返回非零覆盖条目, 交替 [layerIndex, mode, ...]
+    QVector<int> allLayerOnionSkinModes() const;
+    // 查询所有空白关键帧, 交替 [layerIndex, time, ...]
+    QVector<int> animationEmptyKeyframes() const;
     // 读回当前全局洋葱皮配置 (打开项目后 UI 还原色板/强度用)。
     // 输出参数按 ARGB 传回, 与 configureOnionSkin 的入参同一格式。
     // 播放期间临时压掉洋葱皮: 只动 per-layer node property (渲染门, 经
@@ -386,6 +394,9 @@ public:
     bool removeKeyframe(int layerIndex, int time);
     bool copyKeyframe(int layerIndex, int fromTime, int toTime);   // 独立像素副本
     bool cloneKeyframe(int layerIndex, int fromTime, int toTime);  // 共享同一份像素
+    bool copyKeyframeToClipboard(int layerIndex, int time);        // 拷入引擎级帧剪贴板 (跨轨道/跨剪切)
+    bool pasteKeyframeFromClipboard(int layerIndex, int toTime);   // 从引擎级帧剪贴板粘贴独立副本
+    bool hasKeyframeClipboard() const;
     bool moveKeyframe(int layerIndex, int fromTime, int toTime);
     int previousKeyframeTime(int layerIndex, int time) const;   // 无则 -1
     int nextKeyframeTime(int layerIndex, int time) const;       // 无则 -1
@@ -420,6 +431,8 @@ public:
     bool renderKeyframeThumb(int layerIndex, int time, int w, int h, void *dstPixels, int dstStride);
     // 渲染关键帧完整画布内容到指定像素缓冲区 (供透光台对位 Shift & Trace 使用)
     bool renderKeyframeFull(int layerIndex, int time, void *dstPixels, int dstW, int dstH, int dstStride);
+    int animationPropagateColor(int layerIndex, int fromTime, int toTime);
+    bool uploadKeyframeImage(int layerIndex, int time, const QImage &img);
 
     // 帧缩略图缓存代际自增: 笔画落笔 / 关键帧增删改后调用, 使 UI 侧
     // (layerIndex, time) 缓存整体失效。
@@ -448,6 +461,8 @@ public:
     // writeToDevice + convertToQImage + smooth scale), 是逐帧作画最大的
     // 隐藏开销。UI 侧经 takeDirtyKeyframeThumbs() 取走脏帧并只重渲染它们。
     void dirtyKeyframeThumb(int layerIndex, int time);
+    /** 像素类提交 (落笔收尾/撤销/重做) 后失效当前帧缩略图, 保证时间轴及时刷新 */
+    void invalidateCurrentFrameThumbs();
     // 取走并清空脏帧集合, 交替 [layer0, time0, layer1, time1, ...]。
     // 只能在 reverie-render 线程调用 (与所有写入方同线程串行)。
     QVector<int> takeDirtyKeyframeThumbs();
@@ -487,6 +502,7 @@ public:
     void featherSelection(int radius);
     void expandSelection(int px);
     void contractSelection(int px);
+    void applySelectionExpandContract(int px);
     void smoothSelection(int radius);
     // Internal helpers used by file-scope selection functions
     KisPixelSelectionSP currentSelectionPixelSelection() const;
@@ -581,6 +597,13 @@ public:
 
     // Fill the current layer's region (or whole layer) with the brush color
     void floodFillAt(int x, int y, int tolerance = 16, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 0);
+    // Live tolerance preview session for flood fill (solid color & pattern)
+    bool beginFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap);
+    bool beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap,
+                                 double opacity, const QString &compositeOp, const QByteArray &png);
+    void updateFillPreview(int tolerance);
+    void commitFillPreview();
+    void cancelFillPreview();
     // Enclose and Fill: fills closed regions bounded by points (Krita KisEncloseAndFillPainter)
     void encloseAndFill(const QVector<QPoint> &points,
                         int tolerance = 16,
@@ -615,6 +638,12 @@ public:
     QVector<QPoint> magneticLasso(const QPoint &from, const QPoint &to, int radius);
     void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4);
     void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true);
+    // Live tolerance preview session for magic wand & similar-color selection
+    bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
+                               int expand = 0, int feather = 0, int closeGap = 4);
+    void updateSelectionPreview(int tolerance);
+    void commitSelectionPreview();
+    void cancelSelectionPreview();
     void moveLayerContent(int dx, int dy);
     // Krita transform tool: apply scale/shear/rotation/translate around the
     // content bounding-box centre. With an active selection only the selected
@@ -659,11 +688,21 @@ public:
     
     // Transform preview mechanism (extracts target pixels and hides them in C++)
     bool startTransformPreview(const QVector<int> &layers, QImage* outImage, bool copyOnly = false);
+    bool startClipboardTransformPreview(QImage *outImage, QVector<int> *outBounds);
     void cancelTransformPreview();
     // 变换轴心兜底: 有选区时把跑到选区外的轴心拉回选区中心 (见 ReverieCoreTransform.cpp)
     void clampTransformPivotToSelection(QPointF &center, const char *where);
     /** 是否有跨用户交互的长预览事务 (变换预览) 还开着; 开着时禁止回滚历史。 */
     bool isTransformPreviewOpen() const;
+
+    // Puppet warp (silhouette mesh + ARAP solver + Z-depth commit)
+    void puppetWarpClear();
+    bool puppetWarpBuildMesh(int density, float expansion,
+                             int &outNumVerts, int &outNumTris,
+                             QVector<float> &outVerts, QVector<int> &outTriIndices);
+    bool puppetWarpSolve(const float *pinsFlat, int pinCount,
+                         QVector<float> &outDeformedVerts, QVector<int> &outTriOrder);
+    bool puppetWarpCommitLayers(const QVector<int> &layers, const float *pinsFlat, int pinCount);
 
     // Draw text at (x, y) with the current brush color/size
     void drawText(int x, int y, const QString &text, qreal fontSize);
@@ -1341,11 +1380,16 @@ private:
     // 洋葱皮全局开关的生效值 (configureOnionSkin 写入), applyOnionSkinGate
     // 据此 + 当前层索引算每层的目标状态; 换层/结构重排时重放渲染门。
     bool m_onionSkinActive = false;
+    // 每轨道洋葱皮模式覆盖: 1=常开(Pinned ON), -1=常关(Pinned OFF), 缺省/0=自动跟随当前层
+    QHash<KisPaintLayer *, int> m_onionSkinLayerOverrides;
 
     // 导入资源 (音频/视频等二进制), 保存 .revp 时写入 assets/ 条目
     QMap<QString, QByteArray> m_revAssets;
     // 关键帧色标与标签: (图层, 帧号) -> 标签值
     QHash<quint64, int> m_keyframeTags;
+    // 引擎级动画帧剪贴板: 独立像素设备快照与对应色标 (脱离源帧/源轨道生命周期)
+    KisPaintDeviceSP m_keyframeClipboard;
+    int m_keyframeClipboardTag = 0;
     // 轨道末帧保持时长 (Hold Duration): 图层索引 -> 持续帧数 (默认 1)
     QHash<int, int> m_lastFrameHold;
     int m_currentLayer = 0;
@@ -1363,6 +1407,9 @@ private:
 
     KisTransaction *m_previewTransaction = nullptr;
     KisPaintDeviceSP m_previewTempDevice;
+    bool m_isClipboardTransform = false;
+    int m_clipboardTransformLayer = -1;
+    bool commitClipboardTransformDevice(KisPaintDeviceSP transformed);
     KisPaintDeviceSP m_canvasClipboard;
     // Multi-layer preview: one transaction per targeted device so a
     // cancel/commit reverts every hidden layer (Kotlin passes the multi-
@@ -1370,6 +1417,7 @@ private:
     // the single-layer path.
     QVector<KisTransaction *> m_previewTransactions;
     QVector<KisPaintDeviceSP> m_previewDevices;
+    PuppetWarpEngine *m_puppetEngine = nullptr;
 
     // Brush state
     qreal m_brushSize = 20.0;
@@ -1675,6 +1723,8 @@ private:
     // 复用后只剩 memcpy 级别的 clear + bitBlt。
     KisPaintDeviceSP m_strokeMergeScratch;
     KisPaintDeviceSP m_strokeOutScratch;
+    // 原生 alpha8 蒙版临时笔迹合成 scratch (与蒙版设备同色彩空间, 避免跨空间转换)
+    KisPaintDeviceSP m_maskTempScratch;
 
     // 复用暂存设备池 (组图层递归合成/剪切蒙版栈式复用, 零堆内存分配)
     QVector<KisPaintDeviceSP> m_scratchPool;
@@ -1954,6 +2004,46 @@ private:
     QVector<quint8> m_filterWorkBuffer;
     QVector<quint8> m_filterOrigBuffer;
     void ensureFilterBuffers(int width, int height);
+
+    struct FillPreviewSession {
+        bool active = false;
+        bool isPattern = false;
+        int x = 0;
+        int y = 0;
+        bool sampleMerged = true;
+        int expand = 0;
+        int feather = 0;
+        int closeGap = 0;
+        double opacity = 1.0;
+        QString compositeOp;
+        QImage patternImg;
+        KisTransaction *txn = nullptr;
+        KisPaintDeviceSP srcSnapshot;
+        KisPaintDeviceSP collabBefore;
+    };
+    FillPreviewSession m_fillPreview;
+
+    struct SelectionPreviewSession {
+        bool active = false;
+        bool isSimilar = false;
+        int x = 0;
+        int y = 0;
+        bool sampleMerged = true;
+        int expand = 0;
+        int feather = 0;
+        int closeGap = 4;
+        KisSelectionSP oldSel;
+        QVector<quint8> oldMask;
+        KisPaintDeviceSP sourceDevice;
+        QVector<quint8> similarSourceBytes;
+    };
+    SelectionPreviewSession m_selPreview;
+
+    // Baseline for non-compounding expand/contract slider
+    bool m_expandBaselineValid = false;
+    KisSelectionSP m_expandBaselineSel;
+    QVector<quint8> m_expandBaselineMask;
+    KisSelectionSP m_expandBaselineResultSel;
 
     // Wrap a command push through the image's undo adapter and clear redo
     void pushUndoCommand(KUndo2Command *cmd);

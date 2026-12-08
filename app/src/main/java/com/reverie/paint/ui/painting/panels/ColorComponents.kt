@@ -23,17 +23,17 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import com.reverie.paint.ui.components.ReDialogSurface
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -288,7 +288,7 @@ fun CompactHsvSlider(
             modifier = Modifier
                 .weight(1f)
                 .height(9.dp)
-                .clip(RoundedCornerShape(4.5.dp))
+                .clip(Theme.cornerShape(4.5.dp))
                 .background(Brush.horizontalGradient(colors))
                 .pointerInput(max) {
                     awaitEachGesture {
@@ -339,7 +339,7 @@ fun CompactHsvSlider(
                 softWrap = false,
                 modifier = Modifier
                     .widthIn(min = valueMinWidth)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(Theme.cornerShape(3.dp))
                     .clickable(enabled = allowDirectInput) {
                         showDirectInputDialog = true
                     }
@@ -386,97 +386,102 @@ fun NumericValueInputDialog(
     }
     var text by remember { mutableStateOf(initialText) }
 
-    AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
         containerColor = Morandi.panel,
-        shape = RoundedCornerShape(14.dp),
-        title = {
+        maxWidth = 360.dp,
+    ) {
+        Text(
+            text = stringResource(R.string.color_num_dialog_title, label),
+            color = Morandi.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val rangeHint = if (isIntegerOnly) {
+                stringResource(R.string.color_num_dialog_range, min.roundToInt().toString(), max.roundToInt().toString(), unitSuffix)
+            } else {
+                val minStr = String.format(Locale.US, "%.2f", min).trimEnd('0').trimEnd('.')
+                val maxStr = String.format(Locale.US, "%.2f", max).trimEnd('0').trimEnd('.')
+                stringResource(R.string.color_num_dialog_range, minStr, maxStr, unitSuffix)
+            }
             Text(
-                text = stringResource(R.string.color_num_dialog_title, label),
-                color = Morandi.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                text = rangeHint,
+                color = Morandi.subText,
+                fontSize = 11.sp,
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val rangeHint = if (isIntegerOnly) {
-                    stringResource(R.string.color_num_dialog_range, min.roundToInt().toString(), max.roundToInt().toString(), unitSuffix)
-                } else {
-                    val minStr = String.format(Locale.US, "%.2f", min).trimEnd('0').trimEnd('.')
-                    val maxStr = String.format(Locale.US, "%.2f", max).trimEnd('0').trimEnd('.')
-                    stringResource(R.string.color_num_dialog_range, minStr, maxStr, unitSuffix)
-                }
-                Text(
-                    text = rangeHint,
-                    color = Morandi.subText,
-                    fontSize = 11.sp
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (min < 0f) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Morandi.panelHi)
-                                .noRippleClickable {
-                                    text = if (text.startsWith("-")) {
-                                        text.removePrefix("-")
-                                    } else if (text.isNotEmpty() && text != "0") {
-                                        "-$text"
-                                    } else {
-                                        "-"
-                                    }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (min < 0f) {
+                    Box(
+                        modifier = Modifier
+                            .clip(Theme.cornerShape(8.dp))
+                            .background(Morandi.panelHi)
+                            .noRippleClickable {
+                                text = if (text.startsWith("-")) {
+                                    text.removePrefix("-")
+                                } else if (text.isNotEmpty() && text != "0") {
+                                    "-$text"
+                                } else {
+                                    "-"
                                 }
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("±", color = Morandi.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { input ->
-                            val allowed = if (min < 0f) {
-                                (input.isEmpty() || input == "-" || input == "-." || input.toFloatOrNull() != null)
-                            } else {
-                                input.all { it.isDigit() || it == '.' }
                             }
-                            if (allowed && input.length <= 7) {
-                                text = input
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("±", color = Morandi.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { input ->
+                        val allowed = if (min < 0f) {
+                            (input.isEmpty() || input == "-" || input == "-." || input.toFloatOrNull() != null)
+                        } else {
+                            input.all { it.isDigit() || it == '.' }
+                        }
+                        if (allowed && input.length <= 7) {
+                            text = input
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (min < 0f) KeyboardType.Text else if (isIntegerOnly) KeyboardType.Number else KeyboardType.Decimal,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            val v = text.toFloatOrNull()
+                            if (v != null) {
+                                onValueConfirmed(v.coerceIn(min, max))
+                                onDismiss()
                             }
                         },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = if (min < 0f) KeyboardType.Text else if (isIntegerOnly) KeyboardType.Number else KeyboardType.Decimal,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                val v = text.toFloatOrNull()
-                                if (v != null) {
-                                    onValueConfirmed(v.coerceIn(min, max))
-                                    onDismiss()
-                                }
-                            }
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Morandi.text,
-                            unfocusedTextColor = Morandi.text,
-                            focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Morandi.panelHi,
-                            unfocusedContainerColor = Morandi.panelHi,
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Morandi.text,
+                        unfocusedTextColor = Morandi.text,
+                        focusedBorderColor = Morandi.accent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Morandi.panelHi,
+                        unfocusedContainerColor = Morandi.panelHi,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
             }
-        },
-        confirmButton = {
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReTextButton(text = stringResource(R.string.cancel), onClick = onDismiss, textColor = Morandi.subText)
+            Spacer(Modifier.width(8.dp))
             ReTextButton(
                 text = stringResource(R.string.confirm),
                 onClick = {
@@ -486,13 +491,11 @@ fun NumericValueInputDialog(
                     }
                     onDismiss()
                 },
-                textColor = Morandi.accent
+                primary = true,
+                fontWeight = FontWeight.Bold,
             )
-        },
-        dismissButton = {
-            ReTextButton(text = stringResource(R.string.cancel), onClick = onDismiss, textColor = Morandi.subText)
         }
-    )
+    }
 }
 
 /**
@@ -517,86 +520,91 @@ fun HexInputDialog(
         }.getOrNull()
     }
 
-    AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
         containerColor = Morandi.panel,
-        shape = RoundedCornerShape(14.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.color_hex_dialog_title),
-                color = Morandi.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
+        maxWidth = 360.dp,
+    ) {
+        Text(
+            text = stringResource(R.string.color_hex_dialog_title),
+            color = Morandi.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Color Preview swatch
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(parsedColor ?: Color.Transparent)
-                    )
+                // Color Preview swatch
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(Theme.cornerShape(8.dp))
+                        .background(parsedColor ?: Color.Transparent),
+                )
 
-                    // Hex Text Field
-                    OutlinedTextField(
-                        value = hexText,
-                        onValueChange = { input ->
-                            val filtered = input.filter { it.isLetterOrDigit() }.take(6).uppercase()
-                            hexText = filtered
-                        },
-                        prefix = { Text("# ", color = Morandi.subText, fontSize = 13.sp) },
-                        placeholder = { Text("FFFFFF", color = Morandi.subText, fontSize = 13.sp) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Morandi.text,
-                            unfocusedTextColor = Morandi.text,
-                            focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Morandi.panelHi,
-                            unfocusedContainerColor = Morandi.panelHi,
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Paste from clipboard helper button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    ReTextButton(
-                        text = stringResource(R.string.color_hex_paste),
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
-                            if (!clip.isNullOrBlank()) {
-                                val clean = clip.removePrefix("#").filter { it.isLetterOrDigit() }.take(6).uppercase()
-                                if (clean.length == 6) {
-                                    hexText = clean
-                                    Toast.makeText(context, context.getString(R.string.color_hex_pasted, clean), Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, context.getString(R.string.color_hex_no_valid), Toast.LENGTH_SHORT).show()
-                                }
-                            } else {
-                                Toast.makeText(context, context.getString(R.string.color_hex_empty), Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        textColor = Morandi.accent
-                    )
-                }
+                // Hex Text Field
+                OutlinedTextField(
+                    value = hexText,
+                    onValueChange = { input ->
+                        val filtered = input.filter { it.isLetterOrDigit() }.take(6).uppercase()
+                        hexText = filtered
+                    },
+                    prefix = { Text("# ", color = Morandi.subText, fontSize = 13.sp) },
+                    placeholder = { Text("FFFFFF", color = Morandi.subText, fontSize = 13.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Morandi.text,
+                        unfocusedTextColor = Morandi.text,
+                        focusedBorderColor = Morandi.accent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Morandi.panelHi,
+                        unfocusedContainerColor = Morandi.panelHi,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
             }
-        },
-        confirmButton = {
+
+            // Paste from clipboard helper button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.color_hex_paste),
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
+                        if (!clip.isNullOrBlank()) {
+                            val clean = clip.removePrefix("#").filter { it.isLetterOrDigit() }.take(6).uppercase()
+                            if (clean.length == 6) {
+                                hexText = clean
+                                Toast.makeText(context, context.getString(R.string.color_hex_pasted, clean), Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, context.getString(R.string.color_hex_no_valid), Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            Toast.makeText(context, context.getString(R.string.color_hex_empty), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    textColor = Morandi.accent,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReTextButton(text = stringResource(R.string.cancel), onClick = onDismiss, textColor = Morandi.subText)
+            Spacer(Modifier.width(8.dp))
             ReTextButton(
                 text = stringResource(R.string.confirm),
                 onClick = {
@@ -608,13 +616,12 @@ fun HexInputDialog(
                         Toast.makeText(context, context.getString(R.string.color_hex_invalid_tip), Toast.LENGTH_SHORT).show()
                     }
                 },
-                textColor = if (parsedColor != null) Morandi.accent else Morandi.subText
+                primary = parsedColor != null,
+                textColor = if (parsedColor != null) Morandi.panel else Morandi.subText,
+                fontWeight = if (parsedColor != null) FontWeight.Bold else FontWeight.Normal,
             )
-        },
-        dismissButton = {
-            ReTextButton(text = stringResource(R.string.cancel), onClick = onDismiss, textColor = Morandi.subText)
         }
-    )
+    }
 }
 
 /**
@@ -669,7 +676,7 @@ fun RecentColorsSection(
                 color = Morandi.subText,
                 fontSize = 11.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .clickable(onClick = onClear)
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )
@@ -716,7 +723,7 @@ fun BottomQuickSwatchesSection(
                     fontSize = 11.sp,
                     fontWeight = if (!showPaletteMode) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable { showPaletteMode = false }
                         .padding(horizontal = 2.dp, vertical = 1.dp)
                 )
@@ -731,7 +738,7 @@ fun BottomQuickSwatchesSection(
                     fontSize = 11.sp,
                     fontWeight = if (showPaletteMode) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable { showPaletteMode = true }
                         .padding(horizontal = 2.dp, vertical = 1.dp)
                 )
@@ -743,7 +750,7 @@ fun BottomQuickSwatchesSection(
                     color = Morandi.subText,
                     fontSize = 11.sp,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable { vm.clearRecentColors() }
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 )
@@ -754,7 +761,7 @@ fun BottomQuickSwatchesSection(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable {
                             vm.addColorToPalette(defaultPal.id, currentColorHex)
                         }
@@ -1234,9 +1241,9 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .width(popupW)
                             .noRippleClickable { /* consume click */ }
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(Theme.cornerShape(18.dp))
                             .background(Morandi.panel)
-                            .glassBorder(RoundedCornerShape(18.dp))
+                            .glassBorder(Theme.cornerShape(18.dp))
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -1261,13 +1268,13 @@ fun CompactColorPickerPopup(
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(currentColor)
-                                    .border(1.dp, Morandi.border, RoundedCornerShape(6.dp))
+                                    .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp))
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Morandi.panelHi)
                                     .clickable { showHexInputDialog = true }
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1303,8 +1310,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Morandi.border, RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                             .pointerInput(hue) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1373,8 +1380,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(1.dp, Morandi.border, RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp))
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }

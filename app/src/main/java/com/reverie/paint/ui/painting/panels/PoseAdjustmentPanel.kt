@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -32,6 +31,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.Model3DState
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -70,10 +70,17 @@ fun PoseAdjustmentPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = vm.currentLayer3DState ?: run {
-        onDismiss()
-        return
+    var lastState by remember { mutableStateOf(vm.currentLayer3DState) }
+    val currentState = vm.currentLayer3DState
+    if (currentState != null) {
+        lastState = currentState
     }
+    LaunchedEffect(currentState) {
+        if (currentState == null) {
+            onDismiss()
+        }
+    }
+    val state = currentState ?: lastState ?: return
     var showJointOffset by remember { mutableStateOf(false) }
     if (showJointOffset) {
         JointOffsetPanel(vm = vm, onDismiss = { showJointOffset = false })
@@ -186,14 +193,14 @@ fun PoseAdjustmentPanel(
         activeSliderStartState = null
     }
 
-    val panelShape = RoundedCornerShape(20.dp)
+    val panelShape = Theme.cornerShape(20.dp)
 
     Column(
         modifier = modifier
             .widthIn(max = if (isPhone) 480.dp else 360.dp)
             .clip(panelShape)
             .background(Morandi.panel.copy(alpha = 0.96f))
-            .border(1.dp, Morandi.border.copy(alpha = 0.45f), panelShape)
+            .border(1.dp, Morandi.hairline, panelShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -255,7 +262,7 @@ fun PoseAdjustmentPanel(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .clickable {
                             // 可视化微调: 打开后直接在画布上点关节拖动即可改位置
@@ -279,7 +286,7 @@ fun PoseAdjustmentPanel(
                 // 数值微调 (备用入口: 需要精确到 0.5 时用)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .clickable { showJointOffset = true }
                         .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -295,7 +302,7 @@ fun PoseAdjustmentPanel(
                 // 重置所有关节角度
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .clickable { vm.reset3DJointAngles() }
                         .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -341,13 +348,13 @@ fun PoseAdjustmentPanel(
                 val borderMod = if (isSelected) {
                     Modifier
                 } else {
-                    Modifier.border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    Modifier.border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                 }
 
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(bg)
                         .then(borderMod)
                         .clickable { vm.set3DPosePreset(presetKey) }
@@ -372,9 +379,9 @@ fun PoseAdjustmentPanel(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.accent.copy(alpha = 0.10f))
-                    .border(1.dp, Morandi.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .border(1.dp, Morandi.accent.copy(alpha = 0.35f), Theme.cornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
                 Row(
@@ -401,7 +408,7 @@ fun PoseAdjustmentPanel(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(Theme.cornerShape(7.dp))
                                 .background(Morandi.panelHi)
                                 .clickable {
                                     val s = vm.currentLayer3DState
@@ -478,7 +485,7 @@ fun PoseAdjustmentPanel(
                 val chipBg = if (isSelected) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi.copy(alpha = 0.5f)
                 val chipTextColor = if (isSelected) Morandi.accent else Morandi.subText
                 val chipBorder = if (isSelected) {
-                    Modifier.border(1.dp, Morandi.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    Modifier.border(1.dp, Morandi.accent.copy(alpha = 0.5f), Theme.cornerShape(8.dp))
                 } else {
                     Modifier
                 }
@@ -486,7 +493,7 @@ fun PoseAdjustmentPanel(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(chipBg)
                         .then(chipBorder)
                         .clickable { selectedCategory = cat }
@@ -577,7 +584,7 @@ private fun PoseAngleRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(if (isNonZero) Morandi.accent.copy(alpha = 0.14f) else Morandi.panelHi)
                     .clickable { onReset() }
                     .padding(horizontal = 5.dp, vertical = 2.dp),

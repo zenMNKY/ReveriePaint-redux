@@ -319,6 +319,34 @@ Java_com_reverie_paint_core_ReverieCoreBridge_floodFillAt(
     core()->floodFillAt(x, y, tolerance, sampleMerged, expand, feather, closeGap);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_beginFillPreview(
+    JNIEnv *, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
+    jint expand, jint feather, jint closeGap)
+{
+    return core()->beginFillPreview(x, y, tolerance, sampleMerged, expand, feather, closeGap)
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_updateFillPreview(
+    JNIEnv *, jobject, jint tolerance)
+{
+    core()->updateFillPreview(tolerance);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_commitFillPreview(JNIEnv *, jobject)
+{
+    core()->commitFillPreview();
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_cancelFillPreview(JNIEnv *, jobject)
+{
+    core()->cancelFillPreview();
+}
+
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_encloseAndFill(
     JNIEnv *env, jobject, jintArray xs, jintArray ys, jint count,
@@ -787,6 +815,37 @@ Java_com_reverie_paint_core_ReverieCoreBridge_startTransformPreviewLayersEx(
     return JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_startClipboardTransformPreview(
+    JNIEnv *env, jobject, jobject bitmap)
+{
+    if (!bitmap) return nullptr;
+    QImage outImage;
+    QVector<int> outBounds;
+    if (!core()->startClipboardTransformPreview(&outImage, &outBounds) ||
+        outImage.isNull() || outBounds.size() != 4) {
+        return nullptr;
+    }
+    AndroidBitmapInfo info;
+    void *pixels;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) >= 0 &&
+        info.format == ANDROID_BITMAP_FORMAT_RGBA_8888 &&
+        AndroidBitmap_lockPixels(env, bitmap, &pixels) >= 0) {
+        copyTransformPreviewToBitmap(outImage, pixels, info);
+        AndroidBitmap_unlockPixels(env, bitmap);
+        jintArray arr = env->NewIntArray(4);
+        if (!arr) {
+            core()->cancelTransformPreview();
+            return nullptr;
+        }
+        jint buf[4] = { outBounds[0], outBounds[1], outBounds[2], outBounds[3] };
+        env->SetIntArrayRegion(arr, 0, 4, buf);
+        return arr;
+    }
+    core()->cancelTransformPreview();
+    return nullptr;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_cancelTransformPreview(JNIEnv *env, jobject)
 {
@@ -811,4 +870,109 @@ Java_com_reverie_paint_core_ReverieCoreBridge_floodFillPatternAt(
     env->ReleaseStringUTFChars(operation, chars);
     return core()->floodFillPatternAt(x, y, tolerance, sampleMerged, expand, feather, closeGap,
                                      opacity, op, png) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_beginPatternFillPreview(
+    JNIEnv *env, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
+    jint expand, jint feather, jint closeGap, jdouble opacity, jstring operation, jbyteArray data)
+{
+    if (!data || !operation) return JNI_FALSE;
+    const jsize length = env->GetArrayLength(data);
+    if (length <= 0 || length > 16 * 1024 * 1024) return JNI_FALSE;
+    QByteArray png(length, Qt::Uninitialized);
+    env->GetByteArrayRegion(data, 0, length, reinterpret_cast<jbyte *>(png.data()));
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    const char *chars = env->GetStringUTFChars(operation, nullptr);
+    if (!chars) return JNI_FALSE;
+    const QString op = QString::fromUtf8(chars);
+    env->ReleaseStringUTFChars(operation, chars);
+    return core()->beginPatternFillPreview(x, y, tolerance, sampleMerged, expand, feather, closeGap,
+                                           opacity, op, png) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_puppetWarpBuildMesh(
+    JNIEnv *env, jobject, jint density, jfloat expansion)
+{
+    int numVerts = 0, numTris = 0;
+    QVector<float> verts;
+    QVector<int> tris;
+    if (!core()->puppetWarpBuildMesh(density, expansion, numVerts, numTris, verts, tris) ||
+        numVerts <= 0 || numTris <= 0) {
+        return nullptr;
+    }
+    const int total = 2 + numVerts * 2 + numTris * 3;
+    jfloatArray arr = env->NewFloatArray(total);
+    if (!arr) return nullptr;
+    QVector<float> packed(total);
+    packed[0] = float(numVerts);
+    packed[1] = float(numTris);
+    for (int i = 0; i < numVerts * 2; ++i) {
+        packed[2 + i] = verts[i];
+    }
+    const int triBase = 2 + numVerts * 2;
+    for (int i = 0; i < numTris * 3; ++i) {
+        packed[triBase + i] = float(tris[i]);
+    }
+    env->SetFloatArrayRegion(arr, 0, total, packed.constData());
+    return arr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_puppetWarpSolve(
+    JNIEnv *env, jobject, jfloatArray pinsFlat, jint pinCount,
+    jfloatArray outVerts, jintArray outTriOrder)
+{
+    if (!outVerts || !outTriOrder) return JNI_FALSE;
+    QVector<float> pinsCopy;
+    if (pinsFlat && pinCount > 0) {
+        const jsize len = env->GetArrayLength(pinsFlat);
+        if (len < pinCount * 7) return JNI_FALSE;
+        pinsCopy.resize(pinCount * 7);
+        env->GetFloatArrayRegion(pinsFlat, 0, pinCount * 7, pinsCopy.data());
+    }
+    QVector<float> defVerts;
+    QVector<int> triOrder;
+    if (!core()->puppetWarpSolve(pinsCopy.isEmpty() ? nullptr : pinsCopy.constData(),
+                                 pinCount, defVerts, triOrder)) {
+        return JNI_FALSE;
+    }
+    if (env->GetArrayLength(outVerts) < defVerts.size() ||
+        env->GetArrayLength(outTriOrder) < triOrder.size()) {
+        return JNI_FALSE;
+    }
+    env->SetFloatArrayRegion(outVerts, 0, defVerts.size(), defVerts.constData());
+    env->SetIntArrayRegion(outTriOrder, 0, triOrder.size(), triOrder.constData());
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_puppetWarpCommitLayers(
+    JNIEnv *env, jobject, jintArray layers, jfloatArray pinsFlat, jint pinCount)
+{
+    QVector<int> layerList;
+    if (layers) {
+        const jsize n = env->GetArrayLength(layers);
+        layerList.resize(n);
+        if (n > 0) {
+            env->GetIntArrayRegion(layers, 0, n, layerList.data());
+        }
+    }
+    QVector<float> pinsCopy;
+    if (pinsFlat && pinCount > 0) {
+        const jsize len = env->GetArrayLength(pinsFlat);
+        if (len < pinCount * 7) return JNI_FALSE;
+        pinsCopy.resize(pinCount * 7);
+        env->GetFloatArrayRegion(pinsFlat, 0, pinCount * 7, pinsCopy.data());
+    }
+    return core()->puppetWarpCommitLayers(
+        layerList, pinsCopy.isEmpty() ? nullptr : pinsCopy.constData(), pinCount)
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_puppetWarpClear(JNIEnv *, jobject)
+{
+    core()->puppetWarpClear();
 }

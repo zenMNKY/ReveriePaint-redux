@@ -73,6 +73,7 @@ internal fun PaintViewModel.initializeNewAnimationCel() {
 }
 
 /** A tap creates a bounded cel in this slot; selecting an existing cel keeps its drawing. */
+@Deprecated("Timeline tap now seeks directly without mutating cels")
 internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
     if (anim.isPlaying || layerIndex < 0 || time < 0) return
     val id = layers.getOrNull(layerIndex)?.id ?: return
@@ -133,5 +134,25 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
         if (changed) active3DLayers = active3DLayers - request.layerId
         syncLayersFromNative()
         syncAnimationFromNative()
+    }
+}
+
+/**
+ * 跨帧自动上色: 以 [fromTime] 帧为色源, 把平涂色传播到当前轨道 [toTime] 帧的线稿闭区域。
+ * 返回填充区域数 (0 = 无可传播区域), 单步撤销。
+ */
+internal fun PaintViewModel.animationPropagateColorFrom(fromTime: Int, toTime: Int, layerIndex: Int = -1) {
+    var regions = 0
+    runCore(
+        after = {
+            syncAnimationFromNativeAfter()
+            showActionToast(
+                if (regions > 0) R.string.anim_autocolor_done else R.string.anim_autocolor_none,
+            )
+        },
+    ) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0) return@runCore
+        regions = ReverieCoreBridge.animationPropagateColor(layer, fromTime, toTime)
     }
 }

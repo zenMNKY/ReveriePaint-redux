@@ -15,6 +15,7 @@ import android.view.PointerIcon
 import android.view.View
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -433,6 +434,11 @@ class CanvasTouchView(context: Context) : View(context) {
 
     internal var firstDocPos = Offset.Zero
     internal var shapeEndDocPos = Offset.Zero
+    internal var tapToolDownScreenPos = Offset.Zero
+    internal var liveToleranceAdjusting = false
+    internal var liveToleranceAnchorScreenX = 0f
+    internal var liveToleranceBase = 16
+    internal var liveToleranceCurrent = 16
     internal var previousSinglePos = Offset.Zero
     internal var priorStrokeScreenPos = Offset.Zero
     // 本帧已用于避让评估的屏幕包络（含历史/辅助点），供预测点并入后二次评估。
@@ -502,10 +508,21 @@ class CanvasTouchView(context: Context) : View(context) {
                 val x = liquifySession.renderedX
                 val y = liquifySession.renderedY
                 val strength = liquifyStrength * liquifyPressureFactor() * dt / 1000f
+                val guide = v.drawingGuide
+                val hasSymmetry = guide.mode == GuideMode.SYMMETRY && guide.assistedDrawing
+                val symCount = if (hasSymmetry) {
+                    guide.writeSymmetricPoints(x, y, v.docWidth, v.docHeight, symScratchX, symScratchY)
+                } else {
+                    0
+                }
                 if (liquifyFieldGesture) {
-                    recordLiquifyFieldDab(x, y, x, y, liquifyMode, strength)
-                    v.recordLiquifyDab(x, y, x, y, liquifyMode, strength)
-                    LiquifyGlesPreview.pushDab(x, y, x, y, liquifyMode, strength, liquifyBrushSize)
+                    emitSingleLiquifyDab(v, x, y, x, y, liquifyMode, strength, 0)
+                    for (b in 0 until symCount) {
+                        val sx = symScratchX[b]
+                        val sy = symScratchY[b]
+                        val symMode = LiquifyPath.mirroredMode(liquifyMode, guide.isSymmetricBranchReflected(b))
+                        emitSingleLiquifyDab(v, sx, sy, sx, sy, symMode, strength, 0)
+                    }
                     LiquifyGlesPreview.publishDabs()
                     val rect = liquifyWholeLayerRect ?: LiquifyPath.previewRect(
                         lqAffectedL, lqAffectedT, lqAffectedR, lqAffectedB, v.docWidth, v.docHeight,
@@ -517,7 +534,18 @@ class CanvasTouchView(context: Context) : View(context) {
                         )
                     }
                     postInvalidateOnAnimation()
-                } else v.liquify(x, y, x, y, liquifyMode, strength.toDouble())
+                } else if (symCount == 0) {
+                    v.liquify(x, y, x, y, liquifyMode, strength.toDouble())
+                } else {
+                    var batchCount = emitSingleLiquifyDab(v, x, y, x, y, liquifyMode, strength, 0)
+                    for (b in 0 until symCount) {
+                        val sx = symScratchX[b]
+                        val sy = symScratchY[b]
+                        val symMode = LiquifyPath.mirroredMode(liquifyMode, guide.isSymmetricBranchReflected(b))
+                        batchCount = emitSingleLiquifyDab(v, sx, sy, sx, sy, symMode, strength, batchCount)
+                    }
+                    v.liquifyBatch(liquifyBatchBuf, batchCount)
+                }
             }
             postOnAnimation(this)
         }
@@ -574,6 +602,7 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var textTouchDownDocPos: Offset = Offset.Zero
     internal var textSelectedBeforeDown: Boolean = false
     internal var textDraggedDuringGesture: Boolean = false
+    internal var textPendingNewOnTap: Boolean = false
 
     // 形状交互状态
     internal var lastShapeTapTimeMs: Long = 0L
@@ -1085,6 +1114,22 @@ class CanvasTouchView(context: Context) : View(context) {
     // 512 显示瓦片: 视口命中的瓦片列表 (复用) 与边缘 clamp 的着色器缓存
     internal var tileDrawScratch = IntArray(0)
     internal val clampedTiles = ClampedTileDrawer()
+
+    /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
+    internal val proxyDrawRect = android.graphics.RectF()
+
+    /** 摄影机取景框 overlay scratch (暂停态标出导出画面区域) */
+    internal val cameraBoxPath = android.graphics.Path()
+    internal val cameraBoxPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2f
+        color = com.reverie.paint.ui.theme.Morandi.accent.toArgb()
+    }
+    internal val cameraFrameMatrix = android.graphics.Matrix()
+    internal val cameraBoxPts = FloatArray(8)
+    internal val cameraBoxLabel: String by lazy {
+        context.getString(com.reverie.paint.R.string.anim_camera_box_label)
+    }
     internal var gridLinesBuffer = FloatArray(4096)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)
@@ -1335,6 +1380,9 @@ class CanvasTouchView(context: Context) : View(context) {
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
         val v = vm ?: return super.onResolvePointerIcon(event, pointerIndex)
+        if (v.tabletSystemPointerHidden && systemNullPointer != null) {
+            return systemNullPointer
+        }
         val hideCursor = (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
             v.cursorStyleMode != 4
         val overUi = isHoverOverUi(event.x, event.y)
@@ -1885,6 +1933,13 @@ class CanvasTouchView(context: Context) : View(context) {
                 liquifyBasePolicy.reset()
                 liquifyDrawRect = null
                 v.liquifyCancel()
+                strokeStarted = false
+            }
+            Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
+                if (liveToleranceAdjusting) {
+                    v.cancelLiveTolerancePreview()
+                    liveToleranceAdjusting = false
+                }
                 strokeStarted = false
             }
             else -> {

@@ -26,6 +26,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -56,11 +57,13 @@ fun CrashRecoveryDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 480.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
-                .border(1.dp, colors.panelHi, RoundedCornerShape(24.dp))
+                .fillMaxWidth()
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -110,7 +113,7 @@ fun CrashRecoveryDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Theme.cornerShape(14.dp))
                         .background(colors.panelHi)
                         .padding(14.dp),
                 ) {

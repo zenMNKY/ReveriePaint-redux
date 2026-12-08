@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickShapeAngleSnapEnabled
 import com.reverie.paint.core.updateQuickShapeArcEnabled
@@ -70,8 +70,8 @@ fun QuickShapeTabContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Morandi.border.copy(alpha = 0.18f))
+                .clip(Theme.cornerShape(12.dp))
+                .background(Morandi.panelHi.copy(alpha = 0.60f))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -174,8 +174,8 @@ private fun QuickShapeFoldableSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Morandi.border.copy(alpha = 0.14f))
+            .clip(Theme.cornerShape(12.dp))
+            .background(Morandi.panelHi.copy(alpha = 0.55f))
             .animateContentSize()
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,7 +183,7 @@ private fun QuickShapeFoldableSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .clickable { isExpanded = !isExpanded }
                 .padding(vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -273,8 +273,8 @@ private fun QuickShapeHoldDelaySlider(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(Morandi.border.copy(alpha = 0.12f))
+            .clip(Theme.cornerShape(8.dp))
+            .background(Morandi.panelHi.copy(alpha = 0.50f))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

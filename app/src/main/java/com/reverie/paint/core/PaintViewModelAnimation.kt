@@ -20,8 +20,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.reverie.paint.R
 import com.reverie.paint.model.AnimationAudioClips
+import com.reverie.paint.model.AnimationCelPlan
+import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationLayerOps
+import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.AnimationPlaybackModel
 import com.reverie.paint.model.AudioClip
+import com.reverie.paint.model.TimelineViewMode
 
 /** 新建动画画布的默认帧率。 */
 internal const val DEFAULT_ANIMATION_FPS = 12
@@ -82,8 +88,21 @@ internal class AnimationState {
     /** 是否正在播放 */
     var isPlaying by mutableStateOf(false)
 
-    /** 是否循环播放 (true: 循环播放, false: 单次播放) */
-    var loopPlayback by mutableStateOf(true)
+    /** 播放模式 (循环 / 往返 / 单次) */
+    var playbackMode by mutableStateOf(AnimationPlaybackMode.LOOP)
+
+    /** 兼容属性: true 表示非单次播放 */
+    var loopPlayback: Boolean
+        get() = playbackMode != AnimationPlaybackMode.ONCE
+        set(v) {
+            playbackMode = if (v) AnimationPlaybackMode.LOOP else AnimationPlaybackMode.ONCE
+        }
+
+    /** 往返播放方向 (+1 = 正向, -1 = 反向) */
+    var playbackDirection: Int = 1
+
+    /** 时间轴面板视图模式 (最小条 / 翻页本 / 多轨时间轴) */
+    var timelineViewMode by mutableStateOf(TimelineViewMode.TIMELINE)
 
     /** 是否手动设置了自定义播放范围 (若为 false, 播放起止范围自动取时间轴已有关键帧范围) */
     var hasCustomPlaybackRange by mutableStateOf(false)
@@ -172,8 +191,11 @@ internal class AnimationState {
 
     var deleteTrackRequest by mutableStateOf<TimelineDeleteRequest?>(null)
 
-    /** Derived from rendered thumbnails, never document metadata. */
-    var emptyFrameThumbs by mutableStateOf<Set<Long>>(emptySet())
+    /** 引擎真身汇报的空白关键帧集合: frameThumbKey(layerIndex, time) */
+    var emptyKeyframes by mutableStateOf<Set<Long>>(emptySet())
+
+    /** 每轨道独立洋葱皮覆盖模式: layerIndex -> mode (1=Pinned ON, -1=Pinned OFF, 缺省/0=Auto) */
+    var layerOnionModes by mutableStateOf<Map<Int, Int>>(emptyMap())
 
     /**
      * 缩略图刷新触发器。笔画落笔 / 图层内容变化时自增 (而 revision 只在
@@ -316,9 +338,95 @@ internal class AnimationState {
     /** 播放帧缓存 (RAM Playback Cache: 循环播放 JIT 缓存) */
     val playbackRamCache = HashMap<Int, Bitmap>()
 
-    /** 音轨归一化波形振幅数据 (0f ~ 1f) */
-    var audioWaveform by mutableStateOf<List<Float>>(emptyList())
-    var cachedAudioFile by mutableStateOf<java.io.File?>(null)
+    /** 播放代理帧尺寸 (长边 ≤ PROXY_LONG_EDGE); 播放开始时按文档尺寸计算 */
+    var playbackProxyW = 0
+    var playbackProxyH = 0
+
+    /** 代理缓存对应的内容修订号; 与 [revision] 不一致时整体作废 (渲染线程读写) */
+    var playbackCacheRev = -1
+
+    /** 空闲预取代际令牌: 每次重新调度自增, 旧批次自行失效 */
+    var prefetchGen = 0
+
+    /** 代理渲染脏区回传 scratch (热路径零分配) */
+    val proxyDirty = IntArray(4)
+
+    /** 缩略图竞态重试集合: 引擎报有内容但渲染返回全透明 (笔画像素尚未落盘) 的帧 -> 已重试次数 */
+    val thumbRetry = HashMap<Long, Int>()
+
+    /** 引擎级帧剪贴板是否非空 (用于粘贴按钮可用性) */
+    var hasFrameClipboard by mutableStateOf(false)
+
+    /** 音频主时钟采样: 最近一次采样得到的音频对应帧号 (-1 = 无活跃音频) */
+    var audioClockFrame = -1
+    var audioClockAtMs = 0L
+    /** 音频时钟采样器代际 (= playGen), 防止重复启动 */
+    var audioClockGen = -1
+
+    /** 曝光循环段 (cycle): 播放/导出按展开序列走帧; 持久化在 reverie.anim.cycles */
+    var cycles by mutableStateOf<List<AnimationCycle>>(emptyList())
+    internal var cyclesProbeDone = false
+
+    /** 循环段展开后的播放序列; 空数组 = 无循环段, 走原逐帧步进 */
+    var playbackSequence: IntArray = IntArray(0)
+    var playbackIndex = 0
+
+    /** 循环段对话框请求: [start, end] 基础帧区间; null = 不显示 */
+    var cycleDialogRange by mutableStateOf<IntArray?>(null)
+
+    /** 摄影机关键帧 (播放/导出级 animatics), 持久化在 reverie.anim.camera */
+    var cameraKeys by mutableStateOf<List<CameraKey>>(emptyList())
+    var cameraEnabled by mutableStateOf(false)
+    /** 设置卡当前 tab: 0 播放与显示 / 1 洋葱皮与构图 / 2 图层与媒体 / 3 摄影机 */
+    var settingsTab by mutableIntStateOf(0)
+    internal var cameraProbeDone = false
+    /** onDraw 摄影机插值 scratch (热路径零分配) */
+    val drawCameraScratch = CameraKey(0)
+
+    /** 多轨音频归一化波形振幅数据: assetName -> samples (0f ~ 1f) */
+    var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())
+
+    /** 多轨音频本地缓存文件: assetName -> File */
+    var cachedAudioFiles by mutableStateOf<Map<String, java.io.File>>(emptyMap())
+
+    /** 正在后台抽取波形的音频资源名集合 (避免重复触发解码) */
+    internal val extractingAudioWaveforms: MutableSet<String> =
+        java.util.Collections.synchronizedSet(HashSet())
+
+    /** 正在播放的音频播放器对应的资源名 (MediaPlayer -> assetName), 用于实时调整音量/静音 */
+    internal val activeAudioPlayerNames = HashMap<android.media.MediaPlayer, String>()
+
+    /** 已调度的音频启停延迟任务, 暂停/重同步时统一撤销 */
+    internal val scheduledAudioRunnables = ArrayList<Runnable>()
+
+    /** 音频播放同步代际令牌, 区分同一次播放内的循环重同步与旧回调 */
+    internal var audioSyncGen: Int = 0
+
+    /** 兼容单轨访问器 (如 PaintViewModelStoryboard 清理路径) */
+    var audioWaveform: List<Float>
+        get() = audioAssets.firstOrNull()?.let { audioWaveforms[it] }
+            ?: audioWaveforms.values.firstOrNull().orEmpty()
+        set(v) {
+            if (v.isEmpty()) {
+                audioWaveforms = emptyMap()
+                extractingAudioWaveforms.clear()
+            } else {
+                val first = audioAssets.firstOrNull() ?: return
+                audioWaveforms = audioWaveforms + (first to v)
+            }
+        }
+
+    var cachedAudioFile: java.io.File?
+        get() = audioAssets.firstOrNull()?.let { cachedAudioFiles[it] }
+            ?: cachedAudioFiles.values.firstOrNull()
+        set(v) {
+            if (v == null) {
+                cachedAudioFiles = emptyMap()
+            } else {
+                val first = audioAssets.firstOrNull() ?: return
+                cachedAudioFiles = cachedAudioFiles + (first to v)
+            }
+        }
 
     /** 结构版本号: 关键帧增删改后自增, 驱动 Compose 重组 */
     var revision by mutableIntStateOf(0)
@@ -352,7 +460,9 @@ internal class AnimationState {
         playbackStart = 0
         playbackEnd = 0
         isPlaying = false
-        loopPlayback = true
+        playbackMode = AnimationPlaybackMode.LOOP
+        playbackDirection = 1
+        timelineViewMode = TimelineViewMode.TIMELINE
         hasCustomPlaybackRange = false
         selectedTrack = -1
         selectedFrames = emptySet()
@@ -367,7 +477,8 @@ internal class AnimationState {
         thumbGen = 0L
         pendingAddedFrame = -1
         deleteTrackRequest = null
-        emptyFrameThumbs = emptySet()
+        emptyKeyframes = emptySet()
+        layerOnionModes = emptyMap()
         thumbRevision = 0
         draggingKeyframe = null
         onionSkin = false
@@ -391,8 +502,30 @@ internal class AnimationState {
         isTemporaryOnionSkin = false
         isFlipPeeking = false
         flipOriginalTime = -1
-        audioWaveform = emptyList()
-        cachedAudioFile = null
+        playbackProxyW = 0
+        playbackProxyH = 0
+        playbackCacheRev = -1
+        prefetchGen++
+        thumbRetry.clear()
+        hasFrameClipboard = false
+        audioClockFrame = -1
+        audioClockAtMs = 0L
+        audioClockGen = -1
+        cycles = emptyList()
+        cyclesProbeDone = false
+        playbackSequence = IntArray(0)
+        playbackIndex = 0
+        cycleDialogRange = null
+        cameraKeys = emptyList()
+        cameraEnabled = false
+        settingsTab = 0
+        cameraProbeDone = false
+        audioWaveforms = emptyMap()
+        cachedAudioFiles = emptyMap()
+        extractingAudioWaveforms.clear()
+        activeAudioPlayerNames.clear()
+        scheduledAudioRunnables.clear()
+        audioSyncGen++
         revision++
         playGen++
     }
@@ -442,15 +575,54 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     }
     anim.lastFrameHold = holdsMap
 
+    val emptyArr = ReverieCoreBridge.animationEmptyKeyframes()
+    val emptySet = HashSet<Long>(emptyArr.size / 2)
+    var ei = 0
+    while (ei + 1 < emptyArr.size) {
+        emptySet.add(frameThumbKey(emptyArr[ei], emptyArr[ei + 1]))
+        ei += 2
+    }
+    anim.emptyKeyframes = emptySet
+
+    val onionModesArr = ReverieCoreBridge.allLayerOnionSkinModes()
+    val onionModesMap = HashMap<Int, Int>(onionModesArr.size / 2)
+    var oi = 0
+    while (oi + 1 < onionModesArr.size) {
+        onionModesMap[onionModesArr[oi]] = onionModesArr[oi + 1]
+        oi += 2
+    }
+    anim.layerOnionModes = onionModesMap
+
+    if (!anim.hasCustomPlaybackRange) {
+        val autoRange = AnimationPlaybackModel.computeAutoPlaybackRange(
+            anim.keyframeCache,
+            anim.lastFrameHold,
+            anim.length,
+        )
+        anim.playbackStart = autoRange.first
+        anim.playbackEnd = autoRange.last
+    }
+
     syncAnimationLayerMarkers()
     syncStoryboardFromNative()
+    syncAnimationCycles()
+    syncAnimationCamera()
+    // 加载/同步路径也催缩略图 (不依赖面板展开与 After 回调)
+    mainHandler.post { refreshFrameThumbs() }
 
     anim.revision++
     if (anim.shiftTraceActive) {
         mainHandler.post { animationFetchShiftTraceBitmaps() }
     }
-    // 洋葱皮开关与音频资源: 与引擎/文档保持一致 (打开动画项目后还原保存时的状态)
-    anim.onionSkin = ReverieCoreBridge.anyLayerOnionSkin()
+    schedulePlaybackPrefetch()
+    // 洋葱皮开关与音频资源: 与引擎/文档保持一致 (打开动画项目后还原保存时的状态)。
+    // 播放/透光台抑制期间，或当前层被单独置为 Pinned OFF (-1) 导致所有层暂时无洋葱皮时，
+    // 不能把全局 anim.onionSkin 覆盖为 false，否则 UI 与 C++ m_onionSkinActive 会失步。
+    val anyNativeOnion = ReverieCoreBridge.anyLayerOnionSkin()
+    val curLayerPinnedOff = onionModesMap[ReverieCoreBridge.currentLayerIndex()] == -1
+    if (!anim.isPlaying && !anim.shiftTraceActive && (anyNativeOnion || !curLayerPinnedOff)) {
+        anim.onionSkin = anyNativeOnion
+    }
     // 色板/强度也要还原: 它们存在 KisImageConfig (随工程持久化), 不回读的话
     // UI 会显示默认值而引擎用的是别的值, 用户一拖滑块就"跳色"
     val onionCfg = ReverieCoreBridge.onionSkinConfig()
@@ -471,22 +643,38 @@ internal fun PaintViewModel.syncAnimationFromNative() {
         .filterNot { it in anim.hiddenAssets }
     anim.audioAssets = assets
     anim.audioClips = AnimationAudioClips.reconcile(loadAudioClipsOnRenderThread(), assets, anim.framerate)
-    if (assets.isNotEmpty() && anim.audioWaveform.isEmpty()) {
-        val firstName = assets.first()
+    if (assets.isNotEmpty()) {
+        val assetSet = assets.toSet()
         val dir = java.io.File(appContext.cacheDir, "anim_audio").apply { mkdirs() }
-        val f = java.io.File(dir, firstName.replace('/', '_'))
-        if (!f.exists()) {
-            val bytes = runCatching { ReverieCoreBridge.revAssetBytes(firstName) }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
-                f.writeBytes(bytes)
+        val updatedFiles = HashMap<String, java.io.File>(anim.cachedAudioFiles)
+        updatedFiles.keys.retainAll(assetSet)
+        for (assetName in assets) {
+            val f = java.io.File(dir, assetName.replace('/', '_'))
+            if (!f.exists() || f.length() == 0L) {
+                val bytes = runCatching { ReverieCoreBridge.revAssetBytes(assetName) }.getOrNull()
+                if (bytes != null && bytes.isNotEmpty()) {
+                    runCatching { f.writeBytes(bytes) }
+                }
+            }
+            if (f.exists() && f.length() > 0L) {
+                updatedFiles[assetName] = f
+                if (assetName !in anim.audioWaveforms && anim.extractingAudioWaveforms.add(assetName)) {
+                    AudioWaveformExtractor.extractWaveform(f, targetSamples = 240) { samples ->
+                        anim.extractingAudioWaveforms.remove(assetName)
+                        if (assetName in anim.audioAssets) {
+                            anim.audioWaveforms = anim.audioWaveforms + (assetName to samples)
+                        }
+                    }
+                }
             }
         }
-        if (f.exists()) {
-            anim.cachedAudioFile = f
-            AudioWaveformExtractor.extractWaveform(f, targetSamples = 240) { samples ->
-                anim.audioWaveform = samples
-            }
+        anim.cachedAudioFiles = updatedFiles
+        if (anim.audioWaveforms.keys.any { it !in assetSet }) {
+            anim.audioWaveforms = anim.audioWaveforms.filterKeys { it in assetSet }
         }
+    } else {
+        if (anim.cachedAudioFiles.isNotEmpty()) anim.cachedAudioFiles = emptyMap()
+        if (anim.audioWaveforms.isNotEmpty()) anim.audioWaveforms = emptyMap()
     }
 }
 
@@ -540,10 +728,6 @@ internal fun PaintViewModel.animationSeek(
     recordUndo: Boolean = false,
 ) {
     val t = time.coerceAtLeast(0)
-    if (anim.audioAssets.isNotEmpty()) {
-        val timeMs = (t * 1000L) / anim.framerate.coerceAtLeast(1)
-        AudioWaveformExtractor.scrub(appContext, anim.cachedAudioFile, timeMs)
-    }
     runCore(
         after = {
             anim.currentTime = t
@@ -553,6 +737,7 @@ internal fun PaintViewModel.animationSeek(
             if (anim.shiftTraceActive) {
                 animationFetchShiftTraceBitmaps()
             }
+            schedulePlaybackPrefetch()
         },
     ) {
         ReverieCoreBridge.setAnimationCurrentTime(t, recordUndo)
@@ -567,6 +752,20 @@ internal fun PaintViewModel.animationSeek(
         // 播放拖到掉帧 (曾经踩过)。C++ 侧只 reset 缓存不重算 extent。
         if (!anim.isPlaying) ReverieCoreBridge.flushOnionSkinCaches()
     }
+}
+
+/** 时间轴拖动擦音: 查找覆盖 [frame] 的首个未静音音频片段并触发短促发声预览。 */
+internal fun PaintViewModel.scrubAudioAtFrame(frame: Int) {
+    if (anim.isPlaying || frame < 0) return
+    val fps = anim.framerate.coerceAtLeast(1)
+    val clip = anim.audioClips.firstOrNull { clip ->
+        !clip.muted &&
+            clip.volume > 0f &&
+            frame in clip.startFrame until (clip.startFrame + clip.durationFrames)
+    } ?: return
+    val file = anim.cachedAudioFiles[clip.name] ?: return
+    val offsetMs = ((frame - clip.startFrame + clip.trimOffsetFrames).coerceAtLeast(0)) * 1000L / fps
+    AudioWaveformExtractor.scrub(appContext, file, offsetMs, clip.volume)
 }
 
 /** 上一帧 / 下一帧 (跳过无内容的帧位置, 落在最近的关键帧上) */
@@ -613,6 +812,51 @@ internal fun PaintViewModel.animationSetPlaybackRange(
         },
     ) {
         ReverieCoreBridge.setAnimationPlaybackRange(s, e)
+    }
+}
+
+/** 恢复自动播放范围 (依据各轨道关键帧及末帧保持时长自动计算)。 */
+internal fun PaintViewModel.animationResetAutoPlaybackRange() {
+    anim.hasCustomPlaybackRange = false
+    val autoRange = AnimationPlaybackModel.computeAutoPlaybackRange(
+        anim.keyframeCache,
+        anim.lastFrameHold,
+        anim.length,
+    )
+    val s = autoRange.first
+    val e = autoRange.last
+    anim.playbackStart = s
+    anim.playbackEnd = e
+    runCore(after = {}) {
+        ReverieCoreBridge.setAnimationPlaybackRange(s, e)
+    }
+}
+
+/** 切换单条轨道的独立洋葱皮覆盖模式 (0=Auto, 1=Pinned ON, -1=Pinned OFF)。 */
+internal fun PaintViewModel.animationToggleLayerOnionMode(layerIndex: Int) {
+    if (layerIndex < 0) return
+    val curMode = anim.layerOnionModes[layerIndex] ?: 0
+    val isCurLayer = (layerIndex == currentLayerIndex)
+    val nextMode: Int
+    if (!anim.onionSkin) {
+        anim.onionSkin = true
+        nextMode = if (isCurLayer) 0 else 1
+        animationApplyOnionSkin()
+    } else {
+        nextMode = when (curMode) {
+            1 -> -1
+            -1 -> 0
+            else -> if (isCurLayer) -1 else 1
+        }
+    }
+    anim.layerOnionModes = if (nextMode == 0) {
+        anim.layerOnionModes - layerIndex
+    } else {
+        anim.layerOnionModes + (layerIndex to nextMode)
+    }
+    runCore(after = {}) {
+        ReverieCoreBridge.setLayerOnionSkinMode(layerIndex, nextMode)
+        syncAnimationFromNative()
     }
 }
 
@@ -672,7 +916,10 @@ internal fun PaintViewModel.animationAddKeyframe(
         after = {
             // 落点变化时把播放头跟过去, 让用户立刻看到新帧
             val placed = anim.pendingAddedFrame
-            if (placed >= 0) anim.currentTime = placed
+            if (placed >= 0) {
+                anim.currentTime = placed
+                showActionToast(getString(R.string.anim_toast_frame_created, placed + 1))
+            }
             if (changed) notifyLayerChanged() else syncAnimationFromNativeAfter()
         },
     ) {
@@ -745,53 +992,67 @@ internal fun PaintViewModel.ensureKeyframeForPaintOnRenderThread(): Boolean {
     if (anim.isPlaying) return false
     // The engine's current layer is the paint target; a stale timeline selection must not edit another layer.
     val layer = ReverieCoreBridge.currentLayerIndex()
+    val curTime = ReverieCoreBridge.animationCurrentTime().coerceAtLeast(0)
     if (anim.storyboard.cues.isNotEmpty() && !isStoryboardTrackOnRenderThread(layer)) {
-        val changed = prepareAnimationCel(layer, ReverieCoreBridge.animationCurrentTime(), preserveDrawing = true)
+        val changed = prepareAnimationCel(layer, curTime, preserveDrawing = true)
         if (changed) syncAnimationFromNative()
+        val key = frameThumbKey(layer, curTime)
+        if (key in anim.emptyKeyframes) {
+            anim.emptyKeyframes = anim.emptyKeyframes - key
+        }
         return changed
     }
-    if (anim.manualKeyframes) return false
     if (layer < 0) return false
-    if (isStoryboardTrackOnRenderThread(layer)) return false
     // 轨道没开动画 = 用户没把这一层当动画层用, 不擅自开启
     if (!ReverieCoreBridge.layerAnimated(layer)) return false
-    val time = ReverieCoreBridge.animationCurrentTime().coerceAtLeast(0)
-    if (ReverieCoreBridge.hasKeyframe(layer, time)) return false
-    if (!ReverieCoreBridge.addKeyframe(layer, time)) return false
+    val key = frameThumbKey(layer, curTime)
+    if (key in anim.emptyKeyframes) {
+        anim.emptyKeyframes = anim.emptyKeyframes - key
+    }
+    if (anim.manualKeyframes) return false
+    if (isStoryboardTrackOnRenderThread(layer)) return false
+    if (ReverieCoreBridge.hasKeyframe(layer, curTime)) return false
+    if (!ReverieCoreBridge.addKeyframe(layer, curTime)) return false
 
     // 局部补缓存而不是全量重读:
     //  - keyframeCache 是时间轴绘制用的缓存, 新增一个帧号只需把该轨道这一项
     //    按序插进去 (缓存本身不要求有序, 但保持有序可让绘制少一次排序);
     //  - length / revision 也只需按已知信息推进, 无需问引擎。
     val prev = anim.keyframeCache[layer].orEmpty()
-    if (time !in prev) {
-        anim.keyframeCache = anim.keyframeCache + (layer to (prev + time).sorted())
+    if (curTime !in prev) {
+        anim.keyframeCache = anim.keyframeCache + (layer to (prev + curTime).sorted())
     }
-    if (time + 1 > anim.length) anim.length = time + 1
+    if (curTime + 1 > anim.length) anim.length = curTime + 1
     anim.revision++
     anim.thumbRevision++
     return true
 }
 
 /**
- * 在 [layerIndex] 轨道的 [fromTime] 起第一个空位新建空白帧 (时间轴长按菜单)。
+ * 在 [layerIndex] 轨道的 [fromTime] 起新建空白帧 (时间轴长按菜单 / 尾部快捷添加)。
  *
- * 与 [animationAddKeyframe] 的区别: 时间基准是菜单指定的帧号而非引擎当前时间。
- * 同样在 runCore 内立即把引擎播放头跟到新帧 —— 设备写入目标帧是
- * activeKeyframeAt(currentTime) 动态求值的, 迟到的 seek 若落进笔画事务中途
- * 会触发 KisTransactionData::endTransaction 断言 (详见 animationAddKeyframe 注释)。
+ * @param exactSlot true 时直接落在 [fromTime] (若该处无关键帧); false 时向后查找首个空位。
  */
-internal fun PaintViewModel.animationAddBlankKeyframeAt(layerIndex: Int, fromTime: Int) {
+internal fun PaintViewModel.animationAddBlankKeyframeAt(
+    layerIndex: Int,
+    fromTime: Int,
+    exactSlot: Boolean = false,
+) {
     if (layerIndex < 0) return
     runCore(after = { syncAnimationFromNativeAfter() }) {
+        if (!ReverieCoreBridge.layerAnimatable(layerIndex)) return@runCore
         if (!ReverieCoreBridge.layerAnimated(layerIndex)) {
             ReverieCoreBridge.enableLayerAnimation(layerIndex)
         }
         var time = fromTime.coerceAtLeast(0)
-        var guard = 0
-        while (ReverieCoreBridge.hasKeyframe(layerIndex, time) && guard < 512) {
-            time++
-            guard++
+        if (exactSlot) {
+            if (ReverieCoreBridge.hasKeyframe(layerIndex, time)) return@runCore
+        } else {
+            var guard = 0
+            while (ReverieCoreBridge.hasKeyframe(layerIndex, time) && guard < 512) {
+                time++
+                guard++
+            }
         }
         if (anim.storyboard.cues.isNotEmpty() && !isStoryboardTrackOnRenderThread(layerIndex)) {
             prepareAnimationCel(layerIndex, time)
@@ -804,10 +1065,38 @@ internal fun PaintViewModel.animationAddBlankKeyframeAt(layerIndex: Int, fromTim
 }
 
 /**
- * 清除当前帧格的内容，保留空白关键帧阻断前一格的曝光；不删除图层或字幕时间点。
- *
- * 默认删引擎当前帧 (底部工具栏的删除按钮); 时间轴长按菜单会显式传 [time],
- * 直接删被按住的那一帧 —— 不动播放头, 避免"删个帧画面却跳走了"的惊吓。
+ * 清空指定帧格的内容，保留空白关键帧以阻断前一帧曝光；不删除关键帧本身或图层/字幕时间点。
+ */
+internal fun PaintViewModel.animationClearKeyframe(layerIndex: Int = -1, time: Int = -1) {
+    animationPause()
+    val index = if (layerIndex >= 0) layerIndex else currentLayerIndex
+    val id = layers.getOrNull(index)?.id ?: return
+    val generation = anim.storyboard.generation
+    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
+        discardTransientTransformSelection()
+    }
+    var changed = false
+    runCore(after = {
+        if (generation == anim.storyboard.generation) {
+            notifyLayerChanged(pixelChanged = changed, contentChanged = changed)
+        }
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        val layer = (1 until ReverieCoreBridge.layerCount()).firstOrNull {
+            ReverieCoreBridge.layerId(it) == id
+        } ?: return@runCore
+        // Resolve default time after earlier queued seeks, so tap-then-clear targets the tapped cel.
+        val t = if (time >= 0) time else ReverieCoreBridge.animationCurrentTime()
+        changed = prepareAnimationCel(layer, t, erase = true)
+        syncAnimationFromNative()
+    }
+}
+
+/**
+ * 真正删除关键帧 (非仅清空画面):
+ * - 若为字幕分镜主轨或轨道仅剩 1 帧，安全降级为清空画面的空白关键帧。
+ * - 否则在单步撤销宏内真正移除目标关键帧；若删除的是末帧且末帧保持时长 > 1 则重置为 1，
+ *   并在当前播放头停在已删末帧之后时回退到新的末帧。
  */
 internal fun PaintViewModel.animationRemoveKeyframe(layerIndex: Int = -1, time: Int = -1) {
     animationPause()
@@ -827,22 +1116,129 @@ internal fun PaintViewModel.animationRemoveKeyframe(layerIndex: Int = -1, time: 
         val layer = (1 until ReverieCoreBridge.layerCount()).firstOrNull {
             ReverieCoreBridge.layerId(it) == id
         } ?: return@runCore
-        // Resolve default time after earlier queued seeks, so tap-then-delete targets the tapped cel.
+        if (!ReverieCoreBridge.layerAnimatable(layer) || ReverieCoreBridge.layerLocked(layer)) return@runCore
         val t = if (time >= 0) time else ReverieCoreBridge.animationCurrentTime()
-        changed = prepareAnimationCel(layer, t, erase = true)
+        if (isStoryboardTrackOnRenderThread(layer) || ReverieCoreBridge.keyframeCount(layer) <= 1) {
+            changed = prepareAnimationCel(layer, t, erase = true)
+            syncAnimationFromNative()
+            return@runCore
+        }
+        val times = ReverieCoreBridge.keyframeTimes(layer)
+        val targetT = if (t in times) t else times.lastOrNull { it <= t } ?: return@runCore
+        val wasLast = (targetT == times.last())
+        ReverieCoreBridge.beginUndoMacro(appContext.getString(R.string.timeline_delete_frame))
+        try {
+            if (ReverieCoreBridge.removeKeyframe(layer, targetT)) {
+                changed = true
+                if (wasLast && ReverieCoreBridge.animationLastFrameHold(layer) > 1) {
+                    ReverieCoreBridge.animationSetLastFrameHold(layer, 1, true)
+                }
+            }
+        } finally {
+            ReverieCoreBridge.endUndoMacro()
+        }
+        if (changed && !anim.isPlaying) {
+            ReverieCoreBridge.flushOnionSkinCaches()
+        }
         syncAnimationFromNative()
+        if (changed && wasLast && anim.currentTime >= targetT) {
+            val remainingTimes = anim.keyframeCache[layer].orEmpty()
+            val newSeekTime = remainingTimes.lastOrNull() ?: maxOf(0, anim.length - 1)
+            ReverieCoreBridge.setAnimationCurrentTime(newSeekTime, false)
+            if (!anim.isPlaying) ReverieCoreBridge.flushOnionSkinCaches()
+            anim.currentTime = newSeekTime
+        }
+    }
+}
+
+/**
+ * 推挤删除关键帧 (Ripple Delete):
+ * 删除 [time] 处关键帧并将后续所有关键帧整体左移填补空隙 (单步撤销宏)。
+ * 若为字幕分镜主轨或轨道仅剩 1 帧，安全降级为清空画面。
+ */
+internal fun PaintViewModel.animationRippleDeleteKeyframe(layerIndex: Int, time: Int) {
+    if (layerIndex < 0 || time < 0) return
+    animationPause()
+    val id = layers.getOrNull(layerIndex)?.id ?: return
+    val generation = anim.storyboard.generation
+    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
+        discardTransientTransformSelection()
+    }
+    var changed = false
+    runCore(after = {
+        if (generation == anim.storyboard.generation) {
+            notifyLayerChanged(pixelChanged = changed, contentChanged = changed)
+        }
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        val layer = (1 until ReverieCoreBridge.layerCount()).firstOrNull {
+            ReverieCoreBridge.layerId(it) == id
+        } ?: return@runCore
+        if (!ReverieCoreBridge.layerAnimatable(layer) || ReverieCoreBridge.layerLocked(layer)) return@runCore
+        if (isStoryboardTrackOnRenderThread(layer) || ReverieCoreBridge.keyframeCount(layer) <= 1) {
+            changed = prepareAnimationCel(layer, time, erase = true)
+            syncAnimationFromNative()
+            return@runCore
+        }
+        val times = ReverieCoreBridge.keyframeTimes(layer).toList()
+        val targetT = if (time in times) time else times.lastOrNull { it <= time } ?: return@runCore
+        val wasLast = (targetT == times.last())
+        val lastHold = ReverieCoreBridge.animationLastFrameHold(layer).coerceAtLeast(1)
+        val plan = AnimationCelPlan.computeRippleDeletePlan(times, targetT, lastHold) ?: return@runCore
+        ReverieCoreBridge.beginUndoMacro(appContext.getString(R.string.anim_ripple_delete_frame))
+        try {
+            if (ReverieCoreBridge.removeKeyframe(layer, targetT)) {
+                changed = true
+                val moves = plan.remainingOldTimes.indices.filter {
+                    plan.remainingOldTimes[it] != plan.remainingNewTimes[it]
+                }
+                if (moves.isNotEmpty()) {
+                    val maxT = maxOf((plan.remainingOldTimes + plan.remainingNewTimes).maxOrNull() ?: 0, 1000)
+                    val parkingBase = maxT + 10000
+                    for (idx in moves) {
+                        ReverieCoreBridge.moveKeyframe(layer, plan.remainingOldTimes[idx], parkingBase + idx)
+                    }
+                    for (idx in moves) {
+                        ReverieCoreBridge.moveKeyframe(layer, parkingBase + idx, plan.remainingNewTimes[idx])
+                    }
+                }
+                if (plan.newLastHold != lastHold) {
+                    ReverieCoreBridge.animationSetLastFrameHold(layer, plan.newLastHold, true)
+                }
+            }
+        } finally {
+            ReverieCoreBridge.endUndoMacro()
+        }
+        if (changed && !anim.isPlaying) {
+            ReverieCoreBridge.flushOnionSkinCaches()
+        }
+        syncAnimationFromNative()
+        if (changed) {
+            val remainingTimes = anim.keyframeCache[layer].orEmpty()
+            val maxValid = maxOf(0, anim.length - 1)
+            val clampedTime = when {
+                wasLast && anim.currentTime >= targetT -> remainingTimes.lastOrNull() ?: maxValid
+                anim.currentTime > maxValid -> maxValid
+                else -> anim.currentTime
+            }
+            if (clampedTime != anim.currentTime) {
+                ReverieCoreBridge.setAnimationCurrentTime(clampedTime, false)
+                if (!anim.isPlaying) ReverieCoreBridge.flushOnionSkinCaches()
+                anim.currentTime = clampedTime
+            }
+        }
     }
 }
 
 /**
  * 把 [fromTime] 处的帧复制到 [toTime]; [fromTime] < 0 时用引擎当前帧。
  *
- * @param share true = 共享像素 (clone, 更省内存, 首次落笔才分叉), false = 独立副本
+ * @param share false = 独立深拷贝副本 (默认, 兼顾编辑独立性与底层 COW 瓦片共享), true = 共享像素克隆帧
  */
 internal fun PaintViewModel.animationCopyCurrentFrameTo(
     toTime: Int,
     layerIndex: Int = -1,
-    share: Boolean = true,
+    share: Boolean = false,
     fromTime: Int = -1,
 ) {
     runCore(after = { syncAnimationFromNativeAfter() }) {
@@ -858,6 +1254,63 @@ internal fun PaintViewModel.animationCopyCurrentFrameTo(
         } else {
             ReverieCoreBridge.copyKeyframe(layer, from, toTime)
         }
+    }
+}
+
+/** 拷入引擎级帧剪贴板 (脱离源帧/源轨道生命周期, 支持跨轨道与剪切后粘贴) */
+internal fun PaintViewModel.animationCopyKeyframeToClipboard(
+    layerIndex: Int,
+    time: Int,
+) {
+    var ok = false
+    runCore(after = {
+        if (ok) anim.hasFrameClipboard = true
+    }) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0 || time < 0) return@runCore
+        ok = ReverieCoreBridge.copyKeyframeToClipboard(layer, time)
+    }
+}
+
+/** 剪切帧到引擎剪贴板 (单条串行投递保证先拷贝再删除, 末帧或分镜轨道自动清空内容) */
+internal fun PaintViewModel.animationCutKeyframeToClipboard(
+    layerIndex: Int,
+    time: Int,
+) {
+    var hasClip = false
+    runCore(after = {
+        if (hasClip) anim.hasFrameClipboard = true
+        syncAnimationFromNativeAfter()
+    }) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0 || time < 0) return@runCore
+        hasClip = ReverieCoreBridge.copyKeyframeToClipboard(layer, time)
+        if (!hasClip) return@runCore
+        val removed = if (!isStoryboardTrackOnRenderThread(layer) && ReverieCoreBridge.keyframeCount(layer) > 1) {
+            ReverieCoreBridge.removeKeyframe(layer, time)
+        } else {
+            prepareAnimationCel(layer, time, erase = true)
+        }
+        if (removed && !anim.isPlaying) {
+            ReverieCoreBridge.flushOnionSkinCaches()
+        }
+        syncAnimationFromNative()
+    }
+}
+
+/** 从引擎级帧剪贴板粘贴独立副本到指定轨道的 [toTime] */
+internal fun PaintViewModel.animationPasteKeyframeFromClipboard(
+    layerIndex: Int,
+    toTime: Int,
+) {
+    if (toTime < 0) return
+    runCore(after = { syncAnimationFromNativeAfter() }) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0) return@runCore
+        if (anim.storyboard.cues.isNotEmpty() && !isStoryboardTrackOnRenderThread(layer)) {
+            prepareAnimationCel(layer, toTime)
+        }
+        ReverieCoreBridge.pasteKeyframeFromClipboard(layer, toTime)
     }
 }
 
@@ -1144,22 +1597,74 @@ internal fun PaintViewModel.animationBatchShiftSelected(
     }
 }
 
-/** 批量删除选中的关键帧 */
+/** 批量真正删除选中的关键帧 (单步撤销宏; 若全选则保留最早一帧并清空其内容) */
 internal fun PaintViewModel.animationBatchDeleteSelected(
     layerIndex: Int,
 ) {
     val selected = anim.selectedFrames
     if (layerIndex < 0 || selected.isEmpty()) return
-
+    animationPause()
+    val id = layers.getOrNull(layerIndex)?.id ?: return
+    val generation = anim.storyboard.generation
+    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
+        discardTransientTransformSelection()
+    }
+    var changed = false
     runCore(after = {
-        anim.selectedFrames = emptySet()
-        syncAnimationFromNativeAfter()
-    }) {
-        var changed = false
-        for (t in selected.sortedDescending()) {
-            changed = prepareAnimationCel(layerIndex, t, erase = true) || changed
+        if (generation == anim.storyboard.generation) {
+            anim.selectedFrames = emptySet()
+            notifyLayerChanged(pixelChanged = changed, contentChanged = changed)
         }
-        if (changed) mainHandler.post { notifyLayerChanged(pixelChanged = true) }
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        val layer = (1 until ReverieCoreBridge.layerCount()).firstOrNull {
+            ReverieCoreBridge.layerId(it) == id
+        } ?: return@runCore
+        if (!ReverieCoreBridge.layerAnimatable(layer) || ReverieCoreBridge.layerLocked(layer)) return@runCore
+        ReverieCoreBridge.beginUndoMacro(appContext.getString(R.string.timeline_delete_frame))
+        try {
+            if (isStoryboardTrackOnRenderThread(layer)) {
+                for (t in selected.sortedDescending()) {
+                    changed = prepareAnimationCel(layer, t, erase = true) || changed
+                }
+            } else {
+                val times = ReverieCoreBridge.keyframeTimes(layer).toList()
+                val targets = selected.filter { it in times }.sorted()
+                if (targets.isNotEmpty()) {
+                    val deletesAll = targets.size >= times.size
+                    val toRemove = if (deletesAll) targets.drop(1) else targets
+                    val toClearEarliest = if (deletesAll) targets.first() else -1
+                    val removedLast = times.last() in toRemove
+                    for (t in toRemove.asReversed()) {
+                        if (ReverieCoreBridge.removeKeyframe(layer, t)) {
+                            changed = true
+                        }
+                    }
+                    if (removedLast && ReverieCoreBridge.animationLastFrameHold(layer) > 1) {
+                        ReverieCoreBridge.animationSetLastFrameHold(layer, 1, true)
+                    }
+                    if (toClearEarliest >= 0) {
+                        changed = prepareAnimationCel(layer, toClearEarliest, erase = true) || changed
+                    }
+                }
+            }
+        } finally {
+            ReverieCoreBridge.endUndoMacro()
+        }
+        if (changed && !anim.isPlaying) {
+            ReverieCoreBridge.flushOnionSkinCaches()
+        }
+        syncAnimationFromNative()
+        if (changed) {
+            val maxValid = maxOf(0, anim.length - 1)
+            if (anim.currentTime > maxValid) {
+                val remainingTimes = anim.keyframeCache[layer].orEmpty()
+                val clampedTime = remainingTimes.lastOrNull() ?: maxValid
+                ReverieCoreBridge.setAnimationCurrentTime(clampedTime, false)
+                if (!anim.isPlaying) ReverieCoreBridge.flushOnionSkinCaches()
+                anim.currentTime = clampedTime
+            }
+        }
     }
 }
 
@@ -1180,7 +1685,7 @@ internal fun PaintViewModel.animationBatchDuplicateSelected(
     } else 1
 
     val insertBase = lastSelected + spanAfter
-    val totalSpan = (selected.last() - selected.first() + 1).coerceAtLeast(count)
+    val totalSpan = (insertBase - selected.first()).coerceAtLeast(count)
 
     runCore(after = {
         syncAnimationFromNativeAfter()
@@ -1324,6 +1829,8 @@ internal fun PaintViewModel.animationGenerateInbetween(
  */
 internal fun PaintViewModel.syncAnimationFromNativeAfter() {
     renderHandler?.post { syncAnimationFromNative() }
+    // 缩略图刷新不依赖时间轴面板是否展开: 内容同步后主动催一次
+    mainHandler.post { refreshFrameThumbs() }
 }
 
 // ============================================================
@@ -1602,6 +2109,9 @@ internal const val FRAME_THUMB_H = 120
 /** 帧缩略图缓存上限 (张)。超出时丢弃最旧的, 避免长时间作画后 OOM。 */
 private const val MAX_FRAME_THUMBS = 512
 
+/** 缩略图竞态重试次数上限 (达到上限后接受当前结果, 防止死循环)。 */
+private const val MAX_THUMB_RETRIES = 4
+
 /** (图层, 帧号) -> 缓存键 */
 internal fun frameThumbKey(
     layerIndex: Int,
@@ -1619,12 +2129,32 @@ internal fun frameThumbKey(
  * (笔画落笔 / 关键帧增删改) 时既有的位图全部作废, 需要重取; 代际未变时
  * 屏幕外的旧位图保留, 这样就地平移不会反复重渲染。
  */
+/** 16x16 网格采样判断位图是否全透明 (竞态检测用, 非热路径) */
+private fun isBitmapTransparent(bmp: Bitmap): Boolean {
+    val w = bmp.width
+    val h = bmp.height
+    for (gy in 0 until 16) {
+        for (gx in 0 until 16) {
+            val x = (gx * w) / 16
+            val y = (gy * h) / 16
+            if ((bmp.getPixel(x, y) ushr 24) > 8) return false
+        }
+    }
+    return true
+}
+
 internal fun PaintViewModel.refreshFrameThumbs() {
     if (!anim.enabled || (!anim.showThumbnails && anim.storyboard.cues.isEmpty())) return
     // 调用频率是重点排查对象: 手势期间如果这个函数每秒被调上百次, 说明
     // 视口参数又漏进了某个 effect 的 key (2026-09-15 踩过这个坑)
     PerfTrace.tick("thumbs.refreshCalls", 1000L)
 
+    if (PerfTrace.enabled) {
+        android.util.Log.d(
+            "ReveriePerf",
+            "thumbs.enter enabled=${anim.enabled} show=${anim.showThumbnails} cache=${anim.keyframeCache.size} mode=${anim.timelineViewMode}",
+        )
+    }
     val cache = anim.keyframeCache
     // 关键帧缓存还没建立 (面板刚打开 / 首次同步尚未落地) 时,
     // 先催一次引擎同步再退出。LaunchedEffect 会在 revision 自增后重跑。
@@ -1642,13 +2172,32 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     // 网格视图里帧格是无间隙等距排列 (节距 = frameW, 左缘锚点), 与
     // AnimationTimelinePanel 的绘制公式保持一致, 否则首尾会少取帧。
     val step = fw
-    val margin = viewportPx * 0.5f
-    val firstFrame = ((scroll - margin) / step).toInt().coerceAtLeast(0)
-    val lastFrame = ((scroll + viewportPx + margin) / step).toInt().coerceAtLeast(firstFrame)
+    val firstFrame: Int
+    val lastFrame: Int
+    if (anim.timelineViewMode == TimelineViewMode.TIMELINE && viewportPx > 0f) {
+        val margin = viewportPx * 0.5f
+        firstFrame = ((scroll - margin) / step).toInt().coerceAtLeast(0)
+        lastFrame = ((scroll + viewportPx + margin) / step).toInt().coerceAtLeast(firstFrame)
+    } else {
+        // 翻书/摄影表不写多轨视口参数: 以播放头为中心取窗口, 否则首块缩略图永远不渲染
+        firstFrame = (anim.currentTime - 6).coerceAtLeast(0)
+        lastFrame = anim.currentTime + 14
+    }
 
     // 引擎代际在渲染线程读一次, 决定既有位图能否复用
     val currentGen = anim.thumbGen
     val existing = anim.frameThumbs
+    val emptySnapshot = anim.emptyKeyframes
+    val retrySnapshot = HashMap<Long, Int>()
+    for ((k, tries) in anim.thumbRetry) {
+        val li = (k ushr 32).toInt()
+        val t = (k and 0xFFFFFFFFL).toInt()
+        if (cache[li]?.contains(t) == true) {
+            retrySnapshot[k] = tries
+        }
+    }
+    val retryAdd = HashMap<Long, Int>()
+    val retryDone = HashSet<Long>()
 
     // 收集可见范围内的所有 (图层, 帧); 是否需要真正渲染留到渲染线程按代际判断
     val visible = ArrayList<Pair<Int, Int>>()
@@ -1661,6 +2210,24 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             if (t < firstFrame || t > lastFrame) continue
             visible.add(layerIndex to t)
         }
+    }
+    // 保底: 小项目 (<=64 关键帧) 全量入列, 任何一格都不受视口窗口数学影响;
+    // 大项目仍走窗口 + 每轨首帧/播放头活动帧保底
+    val totalKeys = cache.values.sumOf { it.size }
+    if (totalKeys <= 64) {
+        visible.clear()
+        for ((layerIndex, times) in cache) {
+            for (t in times) visible.add(layerIndex to t)
+        }
+    } else {
+        for ((layerIndex, times) in cache) {
+            times.firstOrNull()?.let { visible.add(layerIndex to it) }
+            val active = times.lastOrNull { it <= anim.currentTime }
+            if (active != null) visible.add(layerIndex to active)
+        }
+    }
+    for (k in retrySnapshot.keys) {
+        visible.add((k ushr 32).toInt() to (k and 0xFFFFFFFFL).toInt())
     }
     if (visible.isEmpty()) return
 
@@ -1678,9 +2245,6 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             di += 2
         }
         val merged = HashMap<Long, Bitmap>(existing)
-        val emptyThumbs = if (sameGen) anim.emptyFrameThumbs.toMutableSet() else mutableSetOf()
-        emptyThumbs.removeAll(dirty)
-        val alphaPixels = IntArray(FRAME_THUMB_W * FRAME_THUMB_H)
         var rendered = 0
         var failed = 0
         // 脏帧内容已变: 先把 UI 侧旧位图剔掉。在可见范围内的脏帧由下面的
@@ -1690,14 +2254,36 @@ internal fun PaintViewModel.refreshFrameThumbs() {
         if (dirty.isNotEmpty()) merged.keys.removeAll(dirty)
         for ((layerIndex, time) in visible) {
             val key = frameThumbKey(layerIndex, time)
+            if (key in retryAdd || key in retryDone) continue
             // 代际一致且不是脏帧时沿用旧位图, 只在内容变了以后重画
-            if (sameGen && key !in dirty && merged[key]?.isRecycled == false) continue
+            if (sameGen && key !in dirty && key !in retrySnapshot && merged[key]?.isRecycled == false) continue
             val bmp = Bitmap.createBitmap(FRAME_THUMB_W, FRAME_THUMB_H, Bitmap.Config.ARGB_8888)
             if (ReverieCoreBridge.renderKeyframeThumb(layerIndex, time, bmp)) {
-                merged[key] = bmp
-                bmp.getPixels(alphaPixels, 0, FRAME_THUMB_W, 0, 0, FRAME_THUMB_W, FRAME_THUMB_H)
-                if (alphaPixels.all { (it ushr 24) == 0 }) emptyThumbs.add(key) else emptyThumbs.remove(key)
-                rendered++
+                if (PerfTrace.enabled) {
+                    val px = IntArray(bmp.width * bmp.height)
+                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                    val nz = px.count { (it ushr 24) > 8 }
+                    android.util.Log.d("ReveriePerf", "thumb layer=$layerIndex time=$time nonzero=$nz")
+                }
+                val hasContent = key !in emptySnapshot
+                if (hasContent && isBitmapTransparent(bmp)) {
+                    val prevTries = retrySnapshot[key] ?: 0
+                    if (prevTries < MAX_THUMB_RETRIES) {
+                        // 竞态: 笔画像素尚未落盘 → 不缓存透明结果, 进重试集合延迟重刷
+                        retryAdd[key] = prevTries + 1
+                        bmp.recycle()
+                        failed++
+                    } else {
+                        // 达到重试上限: 接受当前结果并退出重试, 避免死循环
+                        retryDone.add(key)
+                        merged[key] = bmp
+                        rendered++
+                    }
+                } else {
+                    retryDone.add(key)
+                    merged[key] = bmp
+                    rendered++
+                }
             } else {
                 failed++
                 bmp.recycle()
@@ -1705,7 +2291,7 @@ internal fun PaintViewModel.refreshFrameThumbs() {
         }
         // 代际未变、没有新渲染、也没有脏帧剔留: 无需回写, 避免无谓重组
         // (dirty 非空时 merged 已被修改, 必须回写让 UI 侧丢掉旧位图)
-        if (sameGen && rendered == 0 && dirty.isEmpty()) return@runCore
+        if (sameGen && rendered == 0 && dirty.isEmpty() && retryAdd.isEmpty() && retryDone.isEmpty()) return@runCore
 
         val snapshot =
             if (merged.size <= MAX_FRAME_THUMBS) {
@@ -1749,8 +2335,19 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             bitmapsForImages[k] = bmp
         }
         mainHandler.post {
+            anim.thumbRetry.keys.retainAll(retrySnapshot.keys)
+            anim.thumbRetry.putAll(retryAdd)
+            anim.thumbRetry.keys.removeAll(retryDone)
+            val maxTries = anim.thumbRetry.values.maxOrNull() ?: 0
+            if (maxTries > 0) {
+                val delayMs = when {
+                    maxTries <= 1 -> 120L
+                    maxTries == 2 -> 250L
+                    else -> 500L
+                }
+                mainHandler.postDelayed({ refreshFrameThumbs() }, delayMs)
+            }
             anim.thumbGen = gen
-            anim.emptyFrameThumbs = emptyThumbs.intersect(snapshot.keys)
             anim.frameThumbs = snapshot
             anim.frameThumbImages = images
             anim.frameThumbBitmapsForImages = bitmapsForImages

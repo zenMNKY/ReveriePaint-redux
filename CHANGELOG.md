@@ -2,6 +2,46 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.12.1] - 2026-12-02
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Puppet Warp**: Added silhouette-conforming mesh deformation in the Transform tool with draggable pins, pin rotation controls, Z-depth overlap ordering, adjustable mesh density, and multi-layer support (#224)
+- **Liquify Symmetry Mode**: Liquify strokes now follow Mirror, Radial, and Kaleidoscope drawing guides with proper chiral mirroring (#247)
+- **Paired Transparency Masks & PSD Import**: Upgraded transparency masks to native non-destructive masks with paired layer/mask thumbnails, visibility toggles, and mask preservation when importing PSD layer groups (#238)
+- **Animation Camera, X-sheet, Cycles & Auto Coloring**: Added X-sheet timing view, animated camera panning/zooming/rotation with keyframe preview, exposure cycles, cross-frame color fill propagation, and curvature-preserving inbetweening (#277)
+- **Animated WebP & Export Controls**: Added Animated WebP export (lossy and lossless with alpha), playback-range export, custom solid backgrounds, GIF loop count and dithering, and single-frame PNG export
+- **Nested Preset Bundles**: Importing brush bundles now preserves preset groups organized in nested subdirectories (#282)
+
+### Bug Fixes
+- **Graphics Tablet Stability & Cursor Fix**: Switched default handling to System Native Stylus so standard tablets like XP-Pen Deco Fun keep working reliably after USB prompts, improved HID coordinate decoding, and eliminated duplicate overlapping cursors
+- **Animation Playback Sync & Thumbnail Polish**: Synced long animation playback timing to the audio clock, improved playback smoothness on large canvases, and fixed stale frame thumbnails and drag-reordering visual jumps
+
+### Improvements
+- **Refined Animation Panels & Dialogs**: Restyled animation toolbars, settings cards, and dialogs with responsive portrait and landscape bar layouts
+- **Extended Localization Completion**: Completed Traditional Chinese, Japanese, and Cat language translations for Puppet Warp, animation camera and X-sheet features, transparency masks, WebP export, and graphics tablet diagnostics
+
+## [v1.12.0] - 2026-12-01
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Animation Timeline Overhaul & Dual-View Workflow**: Switch between a streamlined Flipbook strip and a full multi-track timeline with draggable ruler playback range handles, Loop / Ping-Pong / Once playback modes, per-track onion skin toggles, explicit blank frame indicators, and separate Clear / Delete / Ripple Delete actions (#239)
+- **Integrated Audio Tracks & MP4 Audio Mixing**: Moved audio tracks into the timeline with waveform display, mute and volume controls, non-destructive left/right edge trimming, loop resynchronization, and automatic audio mixing in exported MP4 videos
+- **Stylus Tip Position Calibration**: Added tap-to-calibrate and fine-tuning controls to compensate fixed pen nib offsets caused by magnetic cases or magnetized styli
+- **Live Canvas Size Preview & Slide Tolerance**: Added a centered circular brush and liquify size/opacity preview while adjusting sliders, plus horizontal slide gestures on the canvas to adjust fill and quick-selection tolerance in real time
+- **Direct Layer Paste & Auto Transform**: Pasting content now lands directly on the active layer and enters transform mode automatically, while brush blend modes clearly distinguish brush-supported and layer-only modes
+
+### Bug Fixes
+- **Trailing Blank Frame & Playback Sync**: Fixed tapping timeline cells creating unwanted blank frames, eliminated empty context menus, ensured deleting trailing frames immediately shortens animation length and playback loops, and improved animation frame-rate pacing (#239)
+- **Stylus Stability & Cursor Alignment**: Fixed a startup stroke crash on vivo devices and aligned hover cursor orientation with barrel rotation strokes
+- **Collab Replay & Unsaved Exit Guard**: Preserved brush blend modes and Porter-Duff fallbacks during collaborative replay and updated the unsaved-exit confirmation into a centered hold-to-discard card
+
+### Improvements
+- **Timeline Layout Avoidance & Selection Polish**: Bottom tool panels and confirmation bars now automatically yield space to the open animation timeline, with smoother, sharper selection marching ants
+- **Extended Localization Completion**: Completed Traditional Chinese, Japanese, and Cat language translations for the overhauled animation timeline, audio controls, stylus tip calibration, and blend mode badges
+
 ## [v1.11.4] - 2026-11-29
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t

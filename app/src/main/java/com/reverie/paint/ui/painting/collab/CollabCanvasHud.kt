@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -57,6 +56,7 @@ import com.reverie.paint.model.CollabRole
 import com.reverie.paint.ui.components.Dimens
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
@@ -78,7 +78,7 @@ internal fun CollabCanvasHud(
     val collab = vm.collab
     if (!collab.isActive) return
     val colors = Theme.current
-    val pillShape = RoundedCornerShape(Dimens.radius)
+    val pillShape = Theme.cornerShape(Dimens.radius)
 
     Column(
         modifier = modifier
@@ -181,7 +181,7 @@ internal fun CollabCanvasHud(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp)),
+                        .clip(Theme.cornerShape(2.dp)),
                 )
             }
         } else if (
@@ -228,7 +228,13 @@ internal fun CollabCanvasHud(
             }
         }
 
-        if (collab.phase == CollabConnectionPhase.RECONNECTING || collab.phase == CollabConnectionPhase.ERROR) {
+        val showReconnectBanner = collab.phase == CollabConnectionPhase.RECONNECTING ||
+            collab.phase == CollabConnectionPhase.ERROR
+        AnimatedVisibility(
+            visible = showReconnectBanner,
+            enter = Motion.expandEnter(),
+            exit = Motion.collapseExit(),
+        ) {
             val isErr = collab.phase == CollabConnectionPhase.ERROR
             Row(
                 modifier = Modifier
@@ -267,15 +273,15 @@ internal fun CollabCanvasHud(
         val bannerChat = collab.latestChatBanner
         AnimatedVisibility(
             visible = bannerChat != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(Motion.enterSpring()),
+            exit = fadeOut(Motion.exitTween(150)),
         ) {
             if (bannerChat != null) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(Theme.cornerShape(16.dp))
                         .background(colors.panel.copy(alpha = 0.92f))
-                        .glassBorder(RoundedCornerShape(16.dp))
+                        .glassBorder(Theme.cornerShape(16.dp))
                         .clickable { collab.showRoomSheet = true }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -311,7 +317,7 @@ internal fun CollabConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val dialogShape = RoundedCornerShape(Dimens.radius * 1.4f)
+    val dialogShape = Theme.cornerShape(Dimens.radius * 1.4f)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -371,7 +377,7 @@ internal fun CollabLockedRoomPasswordDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val dialogShape = RoundedCornerShape(Dimens.radius * 1.4f)
+    val dialogShape = Theme.cornerShape(Dimens.radius * 1.4f)
     var pw by remember(room.roomCode) { mutableStateOf("") }
     var pwVisible by remember { mutableStateOf(false) }
 
@@ -426,7 +432,7 @@ internal fun CollabLockedRoomPasswordDialog(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .clickable { pwVisible = !pwVisible },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -474,7 +480,7 @@ internal fun CollabSessionRecoveryBanner(
     val session = vm.collab.recoverableSession
     if (!vm.collab.showRecoveryBanner || session == null || vm.collab.isActive) return
     val colors = Theme.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Theme.cornerShape(14.dp)
     val displayTitle = session.roomTitle.ifBlank { session.roomCode }
 
     Row(

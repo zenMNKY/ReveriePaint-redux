@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.ReSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import com.reverie.paint.core.updateEncloseFillSpecificColor
 import com.reverie.paint.core.updateEncloseFillTolerance
 import com.reverie.paint.model.EncloseFillRegionMode
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -164,7 +164,7 @@ fun EncloseFillPanel(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panelHi)
                                     .clickable {
                                         runCatching {
@@ -187,7 +187,7 @@ fun EncloseFillPanel(
                                         .size(16.dp)
                                         .clip(CircleShape)
                                         .background(Color(vm.encloseFillSpecificColor))
-                                        .border(1.dp, Morandi.border, CircleShape)
+                                        .border(1.dp, Morandi.hairline, CircleShape)
                                 )
                             }
                         }

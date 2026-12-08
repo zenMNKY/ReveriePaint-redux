@@ -176,6 +176,12 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         uiOpacity = prefs.getFloat("uiOpacity", 1.0f)
         popupPanelOpacity = prefs.getFloat("popupPanelOpacity", 0.95f)
         paintingUiScale = prefs.getFloat("paintingUiScale", 1.0f).coerceIn(0.70f, 1.40f)
+        val rawCornerScale = prefs.getFloat("uiCornerScale", 1.0f)
+        uiCornerScale = (if (rawCornerScale.isNaN()) 1.0f else rawCornerScale).coerceIn(
+            com.reverie.paint.ui.theme.MIN_CORNER_SCALE,
+            com.reverie.paint.ui.theme.MAX_CORNER_SCALE,
+        )
+        com.reverie.paint.ui.theme.Theme.cornerScale = uiCornerScale
         layerRowHeightDp = prefs.getInt("layerRowHeightDp", 52).coerceIn(40, 80)
         quickSliderHeightDp = prefs.getInt("quickSliderHeightDp", 175).coerceIn(100, 260)
         toolbarSqueezedWarningDismissed = prefs.getBoolean("toolbarSqueezedWarningDismissed", false)
@@ -337,10 +343,10 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
         genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
         tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", true)
-        tabletDriverMode = prefs.getString("tabletDriverMode", "AUTO") ?: "AUTO"
-        tabletRotationMode = prefs.getString("tabletRotationMode", "AUTO") ?: "AUTO"
+        tabletDriverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION") ?: "SYSTEM_MOTION"
+        tabletRotationMode = prefs.getString("tabletRotationMode", "DEG_0") ?: "DEG_0"
         tabletMappingScope = prefs.getString("tabletMappingScope", "FULL_WINDOW") ?: "FULL_WINDOW"
-        tabletAspectMode = prefs.getString("tabletAspectMode", "KEEP_RATIO") ?: "KEEP_RATIO"
+        tabletAspectMode = prefs.getString("tabletAspectMode", "STRETCH_FILL") ?: "STRETCH_FILL"
         tabletAntiTouchBypassEnabled = prefs.getBoolean("tabletAntiTouchBypassEnabled", false)
         tabletManager?.syncSettings()
         gestureTwoFingerUndo = prefs.getBoolean("gestureTwoFingerUndo", true)

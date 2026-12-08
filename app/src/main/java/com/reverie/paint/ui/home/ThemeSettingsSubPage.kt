@@ -5,6 +5,13 @@
 package com.reverie.paint.ui.home
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,12 +57,11 @@ import androidx.compose.material.icons.rounded.Layers
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +87,8 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.ThemeStyle
@@ -116,6 +124,7 @@ import com.reverie.paint.core.updateSelectionMaskOpacity
 import com.reverie.paint.core.updateThemeContrast
 import com.reverie.paint.core.updateThemeMode
 import com.reverie.paint.core.updateThemeStyle
+import com.reverie.paint.core.updateUiCornerScale
 import com.reverie.paint.core.updateUiOpacity
 import com.reverie.paint.core.importHomeBackground
 
@@ -393,13 +402,14 @@ internal fun ThemeSettingsSubPage(
                             items(canvasPresetSwatches) { hex ->
                                 if (hex == "DEFAULT") {
                                     val isDefaultSelected = vm.canvasBgColorHex == "DEFAULT" || vm.canvasBgColorHex.isBlank()
+                                    val defaultSwatchShape = Theme.cornerShape(19.dp)
                                     Box(
                                         modifier = Modifier
                                             .height(38.dp)
-                                            .clip(RoundedCornerShape(19.dp))
+                                            .clip(defaultSwatchShape)
                                             .background(colors.panelHi)
                                             .then(
-                                                if (isDefaultSelected) Modifier.border(2.dp, colors.accent, RoundedCornerShape(19.dp)) else Modifier
+                                                if (isDefaultSelected) Modifier.border(2.dp, colors.accent, defaultSwatchShape) else Modifier
                                             )
                                             .clickable { vm.updateCanvasBgColor("DEFAULT") }
                                             .padding(horizontal = 14.dp),
@@ -490,32 +500,38 @@ internal fun ThemeSettingsSubPage(
                     shape = settingGroupShape(1, canvasBgItems),
                 )
 
-                if (vm.canvasGridEnabled) {
-                    // 网格不透明度滑块
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.Opacity,
-                        title = stringResource(R.string.theme_canvas_grid_opacity),
-                        summary = stringResource(R.string.theme_canvas_grid_opacity_desc),
-                        valueText = "${(vm.canvasGridOpacity * 100).roundToInt()}%",
-                        sliderFraction = (vm.canvasGridOpacity - 0.05f) / 0.55f,
-                        shape = settingGroupShape(2, canvasBgItems),
-                        onValueChange = { fraction ->
-                            vm.updateCanvasGridOpacity(0.05f + fraction * 0.55f)
-                        },
-                    )
+                AnimatedVisibility(
+                    visible = vm.canvasGridEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        // 网格不透明度滑块
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.Opacity,
+                            title = stringResource(R.string.theme_canvas_grid_opacity),
+                            summary = stringResource(R.string.theme_canvas_grid_opacity_desc),
+                            valueText = "${(vm.canvasGridOpacity * 100).roundToInt()}%",
+                            sliderFraction = (vm.canvasGridOpacity - 0.05f) / 0.55f,
+                            shape = settingGroupShape(2, canvasBgItems),
+                            onValueChange = { fraction ->
+                                vm.updateCanvasGridOpacity(0.05f + fraction * 0.55f)
+                            },
+                        )
 
-                    // 网格尺寸滑块
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.AspectRatio,
-                        title = stringResource(R.string.theme_canvas_grid_size),
-                        summary = stringResource(R.string.theme_canvas_grid_size_desc),
-                        valueText = "${vm.canvasGridSizeDp} dp",
-                        sliderFraction = (vm.canvasGridSizeDp - 12f) / (48f - 12f),
-                        shape = settingGroupShape(3, canvasBgItems),
-                        onValueChange = { fraction ->
-                            vm.updateCanvasGridSizeDp((12f + fraction * 36f).roundToInt())
-                        },
-                    )
+                        // 网格尺寸滑块
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.AspectRatio,
+                            title = stringResource(R.string.theme_canvas_grid_size),
+                            summary = stringResource(R.string.theme_canvas_grid_size_desc),
+                            valueText = "${vm.canvasGridSizeDp} dp",
+                            sliderFraction = (vm.canvasGridSizeDp - 12f) / (48f - 12f),
+                            shape = settingGroupShape(3, canvasBgItems),
+                            onValueChange = { fraction ->
+                                vm.updateCanvasGridSizeDp((12f + fraction * 36f).roundToInt())
+                            },
+                        )
+                    }
                 }
             }
 
@@ -561,13 +577,14 @@ internal fun ThemeSettingsSubPage(
                             bgFile?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
                         }
 
+                        val previewShape = RoundedCornerShape(Theme.corners.md)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(130.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(previewShape)
                                 .background(colors.panelHi)
-                                .border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+                                .border(1.dp, colors.hairline, previewShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (bgBitmap != null && vm.homeCustomBgEnabled) {
@@ -611,7 +628,19 @@ internal fun ThemeSettingsSubPage(
                                 primary = true,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (hasCustomBg) {
+                            AnimatedVisibility(
+                                visible = hasCustomBg,
+                                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                    EnterTransition.None
+                                } else {
+                                    fadeIn(Motion.exitTween(180)) + expandHorizontally(Motion.enterSpring())
+                                },
+                                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                    ExitTransition.None
+                                } else {
+                                    fadeOut(Motion.exitTween(140)) + shrinkHorizontally(Motion.exitTween(160))
+                                },
+                            ) {
                                 ReButton(
                                     text = stringResource(R.string.theme_home_bg_clear),
                                     onClick = {
@@ -619,65 +648,70 @@ internal fun ThemeSettingsSubPage(
                                         Toast.makeText(context, R.string.theme_home_bg_cleared, Toast.LENGTH_SHORT).show()
                                     },
                                     primary = false,
-                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
                 }
 
-                if (hasCustomBg) {
-                    // 2. 不透明度滑块
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.Opacity,
-                        title = stringResource(R.string.theme_home_bg_opacity),
-                        summary = stringResource(R.string.theme_home_bg_opacity_desc),
-                        valueText = "${(vm.homeCustomBgOpacity * 100).roundToInt()}%",
-                        sliderFraction = (vm.homeCustomBgOpacity - 0.1f) / 0.9f,
-                        shape = settingGroupShape(1, totalItems),
-                        onValueChange = { fraction ->
-                            vm.updateHomeBgOpacity(0.1f + fraction * 0.9f)
-                        },
-                    )
+                AnimatedVisibility(
+                    visible = hasCustomBg,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        // 2. 不透明度滑块
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.Opacity,
+                            title = stringResource(R.string.theme_home_bg_opacity),
+                            summary = stringResource(R.string.theme_home_bg_opacity_desc),
+                            valueText = "${(vm.homeCustomBgOpacity * 100).roundToInt()}%",
+                            sliderFraction = (vm.homeCustomBgOpacity - 0.1f) / 0.9f,
+                            shape = settingGroupShape(1, totalItems),
+                            onValueChange = { fraction ->
+                                vm.updateHomeBgOpacity(0.1f + fraction * 0.9f)
+                            },
+                        )
 
-                    // 3. 高斯模糊滑块
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.BlurOn,
-                        title = stringResource(R.string.theme_home_bg_blur),
-                        summary = stringResource(R.string.theme_home_bg_blur_desc),
-                        valueText = "${vm.homeCustomBgBlurDp.roundToInt()} dp",
-                        sliderFraction = vm.homeCustomBgBlurDp / 30f,
-                        shape = settingGroupShape(2, totalItems),
-                        onValueChange = { fraction ->
-                            vm.updateHomeBgBlurDp(fraction * 30f)
-                        },
-                    )
+                        // 3. 高斯模糊滑块
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.BlurOn,
+                            title = stringResource(R.string.theme_home_bg_blur),
+                            summary = stringResource(R.string.theme_home_bg_blur_desc),
+                            valueText = "${vm.homeCustomBgBlurDp.roundToInt()} dp",
+                            sliderFraction = vm.homeCustomBgBlurDp / 30f,
+                            shape = settingGroupShape(2, totalItems),
+                            onValueChange = { fraction ->
+                                vm.updateHomeBgBlurDp(fraction * 30f)
+                            },
+                        )
 
-                    // 4. 填充裁剪模式
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.AspectRatio,
-                        title = stringResource(R.string.theme_home_bg_scale_mode),
-                        options = listOf(
-                            "CROP" to stringResource(R.string.theme_home_bg_scale_crop),
-                            "FIT" to stringResource(R.string.theme_home_bg_scale_fit),
-                        ),
-                        selected = vm.homeCustomBgScaleMode,
-                        shape = settingGroupShape(3, totalItems),
-                        onSelect = { vm.updateHomeBgScaleMode(it) },
-                    )
+                        // 4. 填充裁剪模式
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.AspectRatio,
+                            title = stringResource(R.string.theme_home_bg_scale_mode),
+                            options = listOf(
+                                "CROP" to stringResource(R.string.theme_home_bg_scale_crop),
+                                "FIT" to stringResource(R.string.theme_home_bg_scale_fit),
+                            ),
+                            selected = vm.homeCustomBgScaleMode,
+                            shape = settingGroupShape(3, totalItems),
+                            onSelect = { vm.updateHomeBgScaleMode(it) },
+                        )
 
-                    // 5. 蒙版遮罩
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.Brightness4,
-                        title = stringResource(R.string.theme_home_bg_mask),
-                        summary = stringResource(R.string.theme_home_bg_mask_desc),
-                        valueText = "${(vm.homeCustomBgMaskAlpha * 100).roundToInt()}%",
-                        sliderFraction = vm.homeCustomBgMaskAlpha / 0.8f,
-                        shape = settingGroupShape(4, totalItems),
-                        onValueChange = { fraction ->
-                            vm.updateHomeBgMaskAlpha(fraction * 0.8f)
-                        },
-                    )
+                        // 5. 蒙版遮罩
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.Brightness4,
+                            title = stringResource(R.string.theme_home_bg_mask),
+                            summary = stringResource(R.string.theme_home_bg_mask_desc),
+                            valueText = "${(vm.homeCustomBgMaskAlpha * 100).roundToInt()}%",
+                            sliderFraction = vm.homeCustomBgMaskAlpha / 0.8f,
+                            shape = settingGroupShape(4, totalItems),
+                            onValueChange = { fraction ->
+                                vm.updateHomeBgMaskAlpha(fraction * 0.8f)
+                            },
+                        )
+                    }
                 }
             }
 
@@ -729,7 +763,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_opacity_main_panel_desc),
                     valueText = "${(vm.uiOpacity * 100).toInt()}%",
                     sliderFraction = ((vm.uiOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(0, 4),
+                    shape = settingGroupShape(0, 5),
                     onValueChange = { vm.updateUiOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
                 )
 
@@ -739,7 +773,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_opacity_floating_panel_desc),
                     valueText = "${(vm.popupPanelOpacity * 100).toInt()}%",
                     sliderFraction = ((vm.popupPanelOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(1, 4),
+                    shape = settingGroupShape(1, 5),
                     onValueChange = { vm.updatePopupPanelOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
                 )
 
@@ -749,7 +783,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_ui_scale_desc),
                     valueText = "${(vm.paintingUiScale * 100).toInt()}%",
                     sliderFraction = ((vm.paintingUiScale - 0.75f) / (1.35f - 0.75f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(2, 4),
+                    shape = settingGroupShape(2, 5),
                     onValueChange = { fraction ->
                         val newScale = 0.75f + fraction * (1.35f - 0.75f)
                         vm.updatePaintingUiScale(newScale)
@@ -762,10 +796,23 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_quick_slider_height_desc),
                     valueText = "${vm.quickSliderHeightDp} dp",
                     sliderFraction = ((vm.quickSliderHeightDp - 100f) / (260f - 100f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(3, 4),
+                    shape = settingGroupShape(3, 5),
                     onValueChange = { fraction ->
                         val newHeight = (100f + fraction * 160f).roundToInt()
                         vm.updateQuickSliderHeight(newHeight)
+                    },
+                )
+
+                SettingSliderGroupItem(
+                    icon = Icons.Rounded.RoundedCorner,
+                    title = stringResource(R.string.theme_corner_scale_title),
+                    summary = stringResource(R.string.theme_corner_scale_desc),
+                    valueText = "${(vm.uiCornerScale * 100).roundToInt()}%",
+                    sliderFraction = (vm.uiCornerScale / 1.5f).coerceIn(0f, 1f),
+                    shape = settingGroupShape(4, 5),
+                    onValueChange = { fraction ->
+                        val stepped = ((fraction * 30f).roundToInt() / 20f).coerceIn(0f, 1.5f)
+                        vm.updateUiCornerScale(stepped)
                     },
                 )
             }
@@ -804,37 +851,43 @@ internal fun ThemeSettingsSubPage(
                     },
                 )
 
-                if (vm.floatingUiConfig.enabled) {
-                    // 专属可视化排布调整入口
-                    SettingNavGroupItem(
-                        icon = Icons.AutoMirrored.Rounded.ViewSidebar,
-                        title = stringResource(R.string.panel_dock_dialog_title),
-                        summary = stringResource(R.string.panel_dock_dialog_tip),
-                        shape = settingGroupShape(2, layoutCount),
-                        onClick = { showFloatingLayoutDialog = true },
-                    )
+                AnimatedVisibility(
+                    visible = vm.floatingUiConfig.enabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        // 专属可视化排布调整入口
+                        SettingNavGroupItem(
+                            icon = Icons.AutoMirrored.Rounded.ViewSidebar,
+                            title = stringResource(R.string.panel_dock_dialog_title),
+                            summary = stringResource(R.string.panel_dock_dialog_tip),
+                            shape = settingGroupShape(2, layoutCount),
+                            onClick = { showFloatingLayoutDialog = true },
+                        )
 
-                    // 独立大小调整
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.AspectRatio,
-                        title = stringResource(R.string.panel_dock_scale_title),
-                        summary = stringResource(R.string.panel_dock_scale_desc),
-                        valueText = "${(vm.floatingUiConfig.scale * 100).roundToInt()}%",
-                        sliderFraction = ((vm.floatingUiConfig.scale - 0.70f) / (1.40f - 0.70f)).coerceIn(0f, 1f),
-                        shape = settingGroupShape(3, layoutCount),
-                        onValueChange = { fraction ->
-                            val newScale = 0.70f + fraction * 0.70f
-                            vm.updateFloatingUiScale(newScale)
-                        },
-                    )
+                        // 独立大小调整
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.AspectRatio,
+                            title = stringResource(R.string.panel_dock_scale_title),
+                            summary = stringResource(R.string.panel_dock_scale_desc),
+                            valueText = "${(vm.floatingUiConfig.scale * 100).roundToInt()}%",
+                            sliderFraction = ((vm.floatingUiConfig.scale - 0.70f) / (1.40f - 0.70f)).coerceIn(0f, 1f),
+                            shape = settingGroupShape(3, layoutCount),
+                            onValueChange = { fraction ->
+                                val newScale = 0.70f + fraction * 0.70f
+                                vm.updateFloatingUiScale(newScale)
+                            },
+                        )
 
-                    // 一键恢复默认停靠
-                    SettingNavGroupItem(
-                        icon = R.drawable.ic_undo,
-                        title = stringResource(R.string.panel_dock_reset),
-                        shape = settingGroupShape(4, layoutCount),
-                        onClick = { vm.resetFloatingUiEdges() },
-                    )
+                        // 一键恢复默认停靠
+                        SettingNavGroupItem(
+                            icon = R.drawable.ic_undo,
+                            title = stringResource(R.string.panel_dock_reset),
+                            shape = settingGroupShape(4, layoutCount),
+                            onClick = { vm.resetFloatingUiEdges() },
+                        )
+                    }
                 }
             }
 
@@ -930,26 +983,16 @@ internal fun ThemeSettingsSubPage(
     }
 
     if (showSmallScreenWarningDialog) {
-        AlertDialog(
-            onDismissRequest = { showSmallScreenWarningDialog = false },
-            containerColor = colors.bg,
-            titleContentColor = colors.text,
-            textContentColor = colors.subText,
-            title = { Text(stringResource(R.string.theme_floating_small_screen_title)) },
-            text = { Text(stringResource(R.string.theme_floating_small_screen_msg)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showSmallScreenWarningDialog = false
-                    vm.updateFloatingUiEnabled(true)
-                }) {
-                    Text(stringResource(R.string.common_confirm_enable), color = colors.accent)
-                }
+        ReConfirmDialog(
+            title = stringResource(R.string.theme_floating_small_screen_title),
+            message = stringResource(R.string.theme_floating_small_screen_msg),
+            confirmText = stringResource(R.string.common_confirm_enable),
+            cancelText = stringResource(R.string.common_cancel),
+            onConfirm = {
+                showSmallScreenWarningDialog = false
+                vm.updateFloatingUiEnabled(true)
             },
-            dismissButton = {
-                TextButton(onClick = { showSmallScreenWarningDialog = false }) {
-                    Text(stringResource(R.string.common_cancel), color = colors.text)
-                }
-            },
+            onDismiss = { showSmallScreenWarningDialog = false },
         )
     }
 }

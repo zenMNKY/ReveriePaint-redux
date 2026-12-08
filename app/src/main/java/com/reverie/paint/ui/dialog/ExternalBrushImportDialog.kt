@@ -7,7 +7,6 @@ package com.reverie.paint.ui.dialog
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,8 +53,11 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.importBrushesFromUris
 import com.reverie.paint.core.queryFileName
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -98,7 +99,15 @@ fun ExternalBrushImportDialog(
         }
     }
 
-    val existingGroups = remember(vm.brushPresets, vm.customBrushGroups, recommendedGroup, defaultImportGroup) {
+    val tabAll = stringResource(R.string.brush_tab_all)
+    val tabFav = stringResource(R.string.brush_tab_fav)
+    val tabRecent = stringResource(R.string.brush_tab_recent)
+    val excludedGroups = remember(tabAll, tabFav, tabRecent) {
+        // 兼容核心层内建虚拟分组键名及当前语言展示标签
+        setOf("\u5168\u90E8", "\u5E38\u7528", "\u6700\u8FD1", tabAll, tabFav, tabRecent)
+    }
+
+    val existingGroups = remember(vm.brushPresets, vm.customBrushGroups, recommendedGroup, defaultImportGroup, excludedGroups) {
         val list = mutableListOf<String>()
         if (recommendedGroup.isNotBlank()) list.add(recommendedGroup)
         if (defaultImportGroup !in list) list.add(defaultImportGroup)
@@ -106,7 +115,7 @@ fun ExternalBrushImportDialog(
         val userGroups = vm.customBrushGroups + vm.brushPresets.map { it.group }
         for (g in userGroups) {
             val trimmed = g.trim()
-            if (trimmed.isNotEmpty() && trimmed !in listOf("全部", "常用", "最近") && trimmed !in list) {
+            if (trimmed.isNotEmpty() && trimmed !in excludedGroups && trimmed !in list) {
                 list.add(trimmed)
             }
         }
@@ -117,24 +126,16 @@ fun ExternalBrushImportDialog(
     var isCustomGroupMode by remember { mutableStateOf(false) }
     var customGroupName by remember { mutableStateOf("") }
 
-    Dialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-        ),
+        shape = RoundedCornerShape(Theme.corners.dialog),
+        containerColor = Morandi.panel,
+        modifier = Modifier.width(360.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Morandi.panel,
-            border = BorderStroke(1.dp, Morandi.border),
-            shadowElevation = 16.dp,
-            modifier = Modifier.width(360.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
                 // Header
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -183,12 +184,13 @@ fun ExternalBrushImportDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // File list preview
+                val previewListShape = RoundedCornerShape(Theme.corners.md)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(previewListShape)
                         .background(Morandi.panelHi.copy(alpha = 0.5f))
-                        .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .border(1.dp, Morandi.hairline, previewListShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .heightIn(max = 120.dp)
                         .verticalScroll(rememberScrollState()),
@@ -237,19 +239,20 @@ fun ExternalBrushImportDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val groupChipShape = Theme.cornerShape(14.dp)
                     existingGroups.take(6).forEach { group ->
                         val isSelected = !isCustomGroupMode && selectedGroup == group
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(groupChipShape)
                                 .background(
                                     if (isSelected) Morandi.accent
                                     else Morandi.panelHi.copy(alpha = 0.8f)
                                 )
                                 .border(
                                     1.dp,
-                                    if (isSelected) Morandi.accent else Morandi.border,
-                                    RoundedCornerShape(14.dp)
+                                    if (isSelected) Morandi.accent else Morandi.hairline,
+                                    groupChipShape
                                 )
                                 .clickable {
                                     isCustomGroupMode = false
@@ -260,7 +263,7 @@ fun ExternalBrushImportDialog(
                         ) {
                             Text(
                                 text = group,
-                                color = if (isSelected) Color.White else Morandi.text,
+                                color = if (isSelected) Morandi.onAccent else Morandi.text,
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             )
@@ -271,15 +274,15 @@ fun ExternalBrushImportDialog(
                     val isNewSelected = isCustomGroupMode
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(groupChipShape)
                             .background(
                                 if (isNewSelected) Morandi.accent
                                 else Morandi.panelHi.copy(alpha = 0.8f)
                             )
                             .border(
                                 1.dp,
-                                if (isNewSelected) Morandi.accent else Morandi.border,
-                                RoundedCornerShape(14.dp)
+                                if (isNewSelected) Morandi.accent else Morandi.hairline,
+                                groupChipShape
                             )
                             .clickable {
                                 isCustomGroupMode = true
@@ -289,7 +292,7 @@ fun ExternalBrushImportDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.brush_import_dialog_new_group),
-                            color = if (isNewSelected) Color.White else Morandi.text,
+                            color = if (isNewSelected) Morandi.onAccent else Morandi.text,
                             fontSize = 12.sp,
                             fontWeight = if (isNewSelected) FontWeight.Bold else FontWeight.Normal,
                         )
@@ -297,15 +300,20 @@ fun ExternalBrushImportDialog(
                 }
 
                 // Custom Group Input Field
-                AnimatedVisibility(visible = isCustomGroupMode) {
+                AnimatedVisibility(
+                    visible = isCustomGroupMode,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(10.dp))
+                        val inputShape = Theme.cornerShape(10.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(inputShape)
                                 .background(Morandi.panelHi.copy(alpha = 0.6f))
-                                .border(1.dp, Morandi.border, RoundedCornerShape(10.dp))
+                                .border(1.dp, Morandi.hairline, inputShape)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             if (customGroupName.isEmpty()) {
@@ -356,7 +364,7 @@ fun ExternalBrushImportDialog(
                     modifier = Modifier.fillMaxWidth(),
                     icon = R.drawable.ic_import,
                     containerColor = Morandi.accent,
-                    contentColor = Color.White,
+                    contentColor = Morandi.onAccent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -371,7 +379,6 @@ fun ExternalBrushImportDialog(
                     contentColor = Morandi.subText,
                     fontSize = 13.sp,
                 )
-            }
         }
     }
 }

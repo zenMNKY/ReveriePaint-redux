@@ -50,6 +50,7 @@ import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -77,8 +78,10 @@ internal fun LocalBackupExportDialog(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(24.dp),
         ) {
             Column(
@@ -194,8 +197,10 @@ internal fun LocalBackupRestoreDialog(
             modifier = Modifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(24.dp),
         ) {
             Column(
@@ -223,7 +228,7 @@ internal fun LocalBackupRestoreDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Theme.cornerShape(14.dp))
                         .background(colors.panelHi.copy(alpha = 0.5f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -248,13 +253,17 @@ internal fun LocalBackupRestoreDialog(
                 for (cat in availableCategories) {
                     val isChecked = state.selectedRestoreCategories.contains(cat)
                     val detail = when (cat) {
-                        BackupCategory.PROJECTS -> "${inspection.manifest.projects.size} 个画作工程"
-                        BackupCategory.AUTOSAVE -> "${inspection.manifest.autosaves.size} 个自动保存草稿"
-                        BackupCategory.BRUSHES -> "${inspection.manifest.brushPresets.size} 个预设, ${inspection.manifest.brushTips.size + inspection.manifest.brushPatterns.size} 个笔尖纹理"
-                        BackupCategory.PALETTES -> "${inspection.manifest.palettesCount} 个色板"
-                        BackupCategory.SETTINGS_LAYOUT -> "通用偏好与界面布局"
-                        BackupCategory.SHORTCUTS_STYLUS -> "${inspection.manifest.shortcutsCount} 组快捷键与按键映射"
-                        BackupCategory.REFERENCES_FONTS -> "参考图与用户字体"
+                        BackupCategory.PROJECTS -> stringResource(R.string.backup_detail_projects, inspection.manifest.projects.size)
+                        BackupCategory.AUTOSAVE -> stringResource(R.string.backup_detail_autosaves, inspection.manifest.autosaves.size)
+                        BackupCategory.BRUSHES -> stringResource(
+                            R.string.backup_detail_brushes,
+                            inspection.manifest.brushPresets.size,
+                            inspection.manifest.brushTips.size + inspection.manifest.brushPatterns.size,
+                        )
+                        BackupCategory.PALETTES -> stringResource(R.string.backup_detail_palettes, inspection.manifest.palettesCount)
+                        BackupCategory.SETTINGS_LAYOUT -> stringResource(R.string.backup_detail_settings)
+                        BackupCategory.SHORTCUTS_STYLUS -> stringResource(R.string.backup_detail_shortcuts, inspection.manifest.shortcutsCount)
+                        BackupCategory.REFERENCES_FONTS -> stringResource(R.string.backup_detail_references)
                     }
                     BackupCategoryItemRow(
                         category = cat,
@@ -279,7 +288,7 @@ internal fun LocalBackupRestoreDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(Theme.cornerShape(14.dp))
                             .background(colors.panelHi.copy(alpha = 0.4f))
                             .padding(14.dp),
                     ) {
@@ -312,7 +321,7 @@ internal fun LocalBackupRestoreDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(Theme.cornerShape(14.dp))
                             .background(colors.panelHi.copy(alpha = 0.4f))
                             .padding(14.dp),
                     ) {
@@ -378,8 +387,7 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
         Box(
             modifier = Modifier
                 .width(320.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -446,15 +454,16 @@ private fun BackupCategoryItemRow(
         BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references_desc
     }
 
+    val rowShape = Theme.cornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(rowShape)
             .background(if (isChecked) colors.accent.copy(alpha = 0.08f) else colors.panelHi.copy(alpha = 0.35f))
             .border(
                 width = 1.dp,
                 color = if (isChecked) colors.accent.copy(alpha = 0.4f) else Color.Transparent,
-                shape = RoundedCornerShape(14.dp),
+                shape = rowShape,
             )
             .pressScale(interaction, pressedScale = 0.98f)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -529,7 +538,7 @@ private fun ConflictRadioRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 4.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import com.reverie.paint.core.animationTogglePlay
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +46,7 @@ import com.reverie.paint.core.animationSelectAllFrames
 import com.reverie.paint.core.animationSetSelectedDuration
 import com.reverie.paint.core.selectedTrackIndex
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 时间轴多选模式下的底部批量操作栏。
@@ -66,11 +67,10 @@ internal fun TimelineBatchBar(
 
     Row(
         modifier = modifier
-            .padding(horizontal = if (isFloating) 12.dp else 8.dp)
-            .horizontalScroll(scrollState),
+            .padding(horizontal = if (isFloating) 12.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 退出多选
+        // 固定左: 退出多选 + 播放 (多选态下播放不消失)
         GlyphTextButton(
             text = stringResource(R.string.anim_batch_exit),
             onClick = {
@@ -79,14 +79,31 @@ internal fun TimelineBatchBar(
             },
             draw = { drawGlyphClose() },
         )
+        Spacer(modifier = Modifier.width(4.dp))
+        GlyphButton(onClick = { vm.animationTogglePlay() }) {
+            if (vm.anim.isPlaying) drawGlyphPause() else drawGlyphPlay()
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(18.dp)
+                .background(Morandi.border.copy(alpha = 0.5f)),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(scrollState),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
 
         // 选中帧数徽标
         Box(
             modifier = Modifier
                 .height(26.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(Morandi.accent.copy(alpha = 0.20f))
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
@@ -191,6 +208,20 @@ internal fun TimelineBatchBar(
             draw = { drawGlyphTrash() },
         )
 
+        Spacer(modifier = Modifier.width(4.dp))
+
+        // 曝光循环段: 选中帧区间重复曝光 N 次 (TVPaint cycle 语义)
+        GlyphTextButton(
+            text = stringResource(R.string.anim_cycle_menu),
+            onClick = {
+                val sel = vm.anim.selectedFrames
+                if (sel.isNotEmpty()) {
+                    vm.anim.cycleDialogRange = intArrayOf(sel.min(), sel.max())
+                }
+            },
+            draw = { drawGlyphCycle() },
+        )
+
         Spacer(modifier = Modifier.width(12.dp))
 
         // 全选 / 反选 / 清空
@@ -208,5 +239,6 @@ internal fun TimelineBatchBar(
             text = stringResource(R.string.anim_batch_clear_selection),
             onClick = { vm.animationClearSelectedFrames() },
         )
+        }
     }
 }

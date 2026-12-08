@@ -16,7 +16,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.fadeIn
@@ -97,6 +96,7 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import dev.chrisbanes.haze.HazeState
 
@@ -139,7 +139,7 @@ internal fun artboardHairlineBrush(colors: AppColors): Brush =
 @Composable
 internal fun Modifier.studioDialogSurface(
     colors: AppColors,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(Theme.corners.dialog),
 ): Modifier {
     val isDark = colors.isDarkTheme()
     val enter = remember {
@@ -227,14 +227,26 @@ internal fun GalleryHeaderIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = colors.icon,
+    expanded: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val highlightColor = if (colors.isDarkTheme()) Color.White else colors.accent
+    val bgColor by animateColorAsState(
+        targetValue = if (expanded) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = Motion.exitTween(160),
+        label = "GalleryHeaderIconBg",
+    )
+    val effectiveTint by animateColorAsState(
+        targetValue = if (expanded) colors.accent else tint,
+        animationSpec = Motion.exitTween(160),
+        label = "GalleryHeaderIconTint",
+    )
     Box(
         modifier = modifier
             .size(34.dp)
             .pressScale(interaction, pressedScale = 0.86f)
             .clip(CircleShape)
+            .background(bgColor)
             .liquidHighlight(interaction, highlightColor, radius = 20.dp)
             .clickable(
                 interactionSource = interaction,
@@ -246,7 +258,7 @@ internal fun GalleryHeaderIconButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = tint,
+            tint = effectiveTint,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -296,7 +308,7 @@ internal fun GalleryFloatingHeader(
             isScrolled -> 0.52f
             else -> 0f
         },
-        animationSpec = tween(220),
+        animationSpec = Motion.exitTween(220),
         label = "GalleryTopScrimTop",
     )
     val scrimMidAlpha by animateFloatAsState(
@@ -306,7 +318,7 @@ internal fun GalleryFloatingHeader(
             isScrolled -> 0.18f
             else -> 0f
         },
-        animationSpec = tween(220),
+        animationSpec = Motion.exitTween(220),
         label = "GalleryTopScrimMid",
     )
     val scrimColor = if (hasCustomBg) Color.Black else colors.bg
@@ -333,16 +345,11 @@ internal fun GalleryFloatingHeader(
             AnimatedContent(
                 targetState = isSearchActive && !isSelectMode,
                 transitionSpec = {
-                    when (Motion.currentSpeed) {
-                        UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                        UiAnimationSpeed.FAST -> {
-                            (fadeIn(tween(90)) + scaleIn(tween(90), initialScale = 0.95f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                                .togetherWith(fadeOut(tween(70)) + scaleOut(tween(70), targetScale = 0.95f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                        }
-                        UiAnimationSpeed.NORMAL -> {
-                            (fadeIn(tween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.92f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                                .togetherWith(fadeOut(Motion.exitTween(110)) + scaleOut(Motion.exitTween(130), targetScale = 0.94f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                        }
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(Motion.exitTween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.92f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
+                            .togetherWith(fadeOut(Motion.exitTween(110)) + scaleOut(Motion.exitTween(130), targetScale = 0.94f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
                     }
                 },
                 label = "GalleryHeaderSearchSwitch",
@@ -380,36 +387,22 @@ internal fun GalleryFloatingHeader(
                                     else -> "GALLERY"
                                 },
                                 transitionSpec = {
-                                    when (Motion.currentSpeed) {
-                                        UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                                        UiAnimationSpeed.FAST -> {
-                                            if (targetState == "FOLDER") {
-                                                (slideInHorizontally(tween(90)) { it / 4 } + fadeIn(tween(90)))
-                                                    .togetherWith(slideOutHorizontally(tween(70)) { -it / 4 } + fadeOut(tween(70)))
-                                            } else if (initialState == "FOLDER") {
-                                                (slideInHorizontally(tween(90)) { -it / 4 } + fadeIn(tween(90)))
-                                                    .togetherWith(slideOutHorizontally(tween(70)) { it / 4 } + fadeOut(tween(70)))
-                                            } else {
-                                                fadeIn(tween(90)).togetherWith(fadeOut(tween(70)))
-                                            }
-                                        }
-                                        UiAnimationSpeed.NORMAL -> {
-                                            if (targetState == "FOLDER") {
-                                                (slideInHorizontally(Motion.enterSpring()) { it / 3 } + fadeIn(tween(200)))
-                                                    .togetherWith(
-                                                        slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { -it / 3 } +
-                                                            fadeOut(tween(150)),
-                                                    )
-                                            } else if (initialState == "FOLDER") {
-                                                (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(tween(200)))
-                                                    .togetherWith(
-                                                        slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { it / 3 } +
-                                                            fadeOut(tween(150)),
-                                                    )
-                                            } else {
-                                                fadeIn(tween(180)).togetherWith(fadeOut(tween(140)))
-                                            }
-                                        }
+                                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else if (targetState == "FOLDER") {
+                                        (slideInHorizontally(Motion.enterSpring()) { it / 3 } + fadeIn(Motion.exitTween(200)))
+                                            .togetherWith(
+                                                slideOutHorizontally(Motion.exitTween(170)) { -it / 3 } +
+                                                    fadeOut(Motion.exitTween(150)),
+                                            )
+                                    } else if (initialState == "FOLDER") {
+                                        (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.exitTween(200)))
+                                            .togetherWith(
+                                                slideOutHorizontally(Motion.exitTween(170)) { it / 3 } +
+                                                    fadeOut(Motion.exitTween(150)),
+                                            )
+                                    } else {
+                                        fadeIn(Motion.exitTween(180)).togetherWith(fadeOut(Motion.exitTween(140)))
                                     }
                                 },
                                 label = "GalleryHeaderTitleState",
@@ -453,12 +446,14 @@ internal fun GalleryFloatingHeader(
                                         AnimatedContent(
                                             targetState = selectedCount,
                                             transitionSpec = {
-                                                if (targetState > initialState) {
-                                                    (slideInVertically(tween(170)) { -it / 2 } + fadeIn(tween(170)))
-                                                        .togetherWith(slideOutVertically(tween(130)) { it / 2 } + fadeOut(tween(130)))
+                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                } else if (targetState > initialState) {
+                                                    (slideInVertically(Motion.exitTween(170)) { -it / 2 } + fadeIn(Motion.exitTween(170)))
+                                                        .togetherWith(slideOutVertically(Motion.exitTween(130)) { it / 2 } + fadeOut(Motion.exitTween(130)))
                                                 } else {
-                                                    (slideInVertically(tween(170)) { it / 2 } + fadeIn(tween(170)))
-                                                        .togetherWith(slideOutVertically(tween(130)) { -it / 2 } + fadeOut(tween(130)))
+                                                    (slideInVertically(Motion.exitTween(170)) { it / 2 } + fadeIn(Motion.exitTween(170)))
+                                                        .togetherWith(slideOutVertically(Motion.exitTween(130)) { -it / 2 } + fadeOut(Motion.exitTween(130)))
                                                 }
                                             },
                                             label = "GallerySelectedCountAnim",
@@ -504,8 +499,12 @@ internal fun GalleryFloatingHeader(
                                         AnimatedContent(
                                             targetState = itemCount,
                                             transitionSpec = {
-                                                fadeIn(tween(200, easing = FastOutSlowInEasing))
-                                                    .togetherWith(fadeOut(tween(130)))
+                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                } else {
+                                                    fadeIn(Motion.exitTween(200))
+                                                        .togetherWith(fadeOut(Motion.exitTween(130)))
+                                                }
                                             },
                                             label = "GalleryItemCountAnim",
                                         ) { count ->
@@ -535,16 +534,11 @@ internal fun GalleryFloatingHeader(
                         AnimatedContent(
                             targetState = isSelectMode,
                             transitionSpec = {
-                                when (Motion.currentSpeed) {
-                                    UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                                    UiAnimationSpeed.FAST -> {
-                                        (fadeIn(tween(90)) + scaleIn(tween(90), initialScale = 0.94f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                            .togetherWith(fadeOut(tween(70)) + scaleOut(tween(70), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                    }
-                                    UiAnimationSpeed.NORMAL -> {
-                                        (fadeIn(tween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.90f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                            .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(140), targetScale = 0.92f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                    }
+                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(Motion.exitTween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.90f, transformOrigin = TransformOrigin(1f, 0.5f)))
+                                        .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(140), targetScale = 0.92f, transformOrigin = TransformOrigin(1f, 0.5f)))
                                 }
                             },
                             label = "GalleryHeaderRightActionSwitch",
@@ -631,6 +625,7 @@ internal fun GalleryFloatingHeader(
                                                 iconRes = R.drawable.ic_dots_vertical,
                                                 contentDescription = stringResource(R.string.common_more),
                                                 colors = colors,
+                                                expanded = showMoreMenu,
                                                 onClick = { onToggleMoreMenu(true) },
                                             )
 
@@ -683,16 +678,6 @@ internal fun GalleryFloatingHeader(
                                                     text = stringResource(R.string.gallery_show_card_meta),
                                                     icon = R.drawable.ic_info_circle,
                                                     selected = vm.galleryShowCardMeta,
-                                                    trailingIcon = if (vm.galleryShowCardMeta) {
-                                                        {
-                                                            Icon(
-                                                                painter = painterResource(R.drawable.ic_check),
-                                                                contentDescription = null,
-                                                                tint = colors.accent,
-                                                                modifier = Modifier.size(15.dp),
-                                                            )
-                                                        }
-                                                    } else null,
                                                     onClick = { onToggleShowCardMeta(!vm.galleryShowCardMeta) },
                                                 )
 
@@ -709,7 +694,6 @@ internal fun GalleryFloatingHeader(
                                                 SortMenuOption(
                                                     label = stringResource(R.string.gallery_sort_modified),
                                                     selected = vm.gallerySortMode == "MODIFIED",
-                                                    colors = colors,
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onSelectSortMode("MODIFIED")
@@ -718,7 +702,6 @@ internal fun GalleryFloatingHeader(
                                                 SortMenuOption(
                                                     label = stringResource(R.string.gallery_sort_name),
                                                     selected = vm.gallerySortMode == "NAME",
-                                                    colors = colors,
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onSelectSortMode("NAME")
@@ -727,7 +710,6 @@ internal fun GalleryFloatingHeader(
                                                 SortMenuOption(
                                                     label = stringResource(R.string.gallery_sort_strokes),
                                                     selected = vm.gallerySortMode == "STROKES",
-                                                    colors = colors,
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onSelectSortMode("STROKES")
@@ -769,22 +751,11 @@ internal fun GalleryFloatingHeader(
 private fun SortMenuOption(
     label: String,
     selected: Boolean,
-    colors: AppColors,
     onClick: () -> Unit,
 ) {
     ReDropdownMenuItem(
         text = label,
         selected = selected,
-        trailingIcon = if (selected) {
-            {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        } else null,
         onClick = onClick,
     )
 }
@@ -814,8 +785,8 @@ private fun GalleryCardSizeSelector(
             .height(34.dp),
         trackColor = colors.panel.copy(alpha = 0.72f),
         pillColor = colors.accent,
-        trackCornerRadius = 10.dp,
-        pillCornerRadius = 7.dp,
+        trackCornerRadius = Theme.corner(10.dp),
+        pillCornerRadius = Theme.corner(7.dp),
         trackPadding = 3.dp,
     ) { index, isActive ->
         Text(
@@ -880,7 +851,7 @@ private fun FolderBackPill(
 
     val fgColor by animateColorAsState(
         targetValue = if (isExitDrop) colors.onAccent else colors.text,
-        animationSpec = tween(150),
+        animationSpec = Motion.exitTween(150),
         label = "FolderPillFg",
     )
 
@@ -1185,6 +1156,8 @@ internal fun GalleryEmptyState(
                 )
 
                 val backCardColor = if (isDark) blendColors(colors.panelHi, colors.bg, 0.35f) else blendColors(colors.panel, Color.Black, 0.04f)
+                val backCardShape = Theme.cornerShape(14.dp)
+                val frontCardShape = RoundedCornerShape(Theme.corners.card)
                 Box(
                     modifier = Modifier
                         .size(56.dp)
@@ -1193,9 +1166,9 @@ internal fun GalleryEmptyState(
                             translationX = (-14).dp.toPx()
                             translationY = 4.dp.toPx()
                         }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(backCardShape)
                         .background(backCardColor)
-                        .border(0.75.dp, artboardHairlineBrush(colors), RoundedCornerShape(14.dp)),
+                        .border(0.75.dp, artboardHairlineBrush(colors), backCardShape),
                 )
 
                 Box(
@@ -1206,9 +1179,9 @@ internal fun GalleryEmptyState(
                             translationX = 14.dp.toPx()
                             translationY = (-3).dp.toPx()
                         }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(backCardShape)
                         .background(colors.panelHi)
-                        .border(0.75.dp, artboardHairlineBrush(colors), RoundedCornerShape(14.dp)),
+                        .border(0.75.dp, artboardHairlineBrush(colors), backCardShape),
                 )
 
                 Box(
@@ -1216,13 +1189,13 @@ internal fun GalleryEmptyState(
                         .size(62.dp)
                         .shadow(
                             elevation = if (isDark) 14.dp else 10.dp,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = frontCardShape,
                             spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
                             clip = false,
                         )
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(frontCardShape)
                         .background(colors.panel)
-                        .border(0.75.dp, studioHairlineBrush(colors), RoundedCornerShape(18.dp)),
+                        .border(0.75.dp, studioHairlineBrush(colors), frontCardShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

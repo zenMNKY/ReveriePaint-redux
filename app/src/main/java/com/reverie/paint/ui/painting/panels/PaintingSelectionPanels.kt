@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.border
@@ -306,12 +305,7 @@ internal fun SelectionFloatPanel(
                         value = expandContractR,
                         onValue = { expandContractR = it },
                         onRelease = {
-                            val r = expandContractR.toInt()
-                            if (r > 0) {
-                                vm.expandSelection(r)
-                            } else if (r < 0) {
-                                vm.contractSelection(-r)
-                            }
+                            vm.applySelectionExpandContract(expandContractR.toInt())
                         },
                         labelWidth = 56.dp,
                     )

@@ -47,6 +47,7 @@ import com.reverie.paint.core.updateGenericSecondaryButtonAction
 import com.reverie.paint.core.updateGenericSideButtonErase
 import com.reverie.paint.core.updateGenericStylusEnabled
 import com.reverie.paint.core.updateGenericTertiaryButtonAction
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 
 @Composable
@@ -125,10 +126,13 @@ internal fun GenericStylusConfigDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 440.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .fillMaxWidth()
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -270,7 +274,7 @@ internal fun GenericStylusConfigDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(colors.accent.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Top,

@@ -4,15 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,12 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,8 +37,8 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,12 +49,16 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
+import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.abs
 
@@ -156,7 +150,7 @@ data class ToolDropdownItemData<T>(
 internal class BubblePopupPositionProvider(
     private val verticalGapPx: Int = 8,
     private val marginPx: Int = 16,
-    private val onCalculated: (Float, ArrowDirection) -> Unit = { _, _ -> },
+    private val onCalculated: (Float, ArrowDirection, IntSize, IntSize) -> Unit = { _, _, _, _ -> },
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -180,7 +174,7 @@ internal class BubblePopupPositionProvider(
             belowY to ArrowDirection.UP
         }
 
-        onCalculated(arrowX, direction)
+        onCalculated(arrowX, direction, anchorBounds.size, popupContentSize)
         return IntOffset(x, y)
     }
 }
@@ -200,7 +194,7 @@ fun ToolDropdownTriggerButton(
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
         label = "btn_scale",
     )
 
@@ -209,7 +203,7 @@ fun ToolDropdownTriggerButton(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(
                 if (expanded || active) Morandi.accent.copy(alpha = 0.15f)
                 else Morandi.panelHi
@@ -279,7 +273,7 @@ fun ToolActionButton(
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
         label = "btn_scale",
     )
 
@@ -288,11 +282,11 @@ fun ToolActionButton(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(
                 when {
                     primary -> Morandi.accent
-                    danger -> Color(0xFFFF4D4F).copy(alpha = 0.12f)
+                    danger -> Morandi.error.copy(alpha = 0.12f)
                     active -> Morandi.accent.copy(alpha = 0.15f)
                     else -> Morandi.panelHi
                 }
@@ -318,7 +312,7 @@ fun ToolActionButton(
                 contentDescription = label,
                 tint = when {
                     primary -> Morandi.onAccent
-                    danger -> Color(0xFFFF4D4F)
+                    danger -> Morandi.error
                     active -> Morandi.accent
                     else -> Morandi.icon
                 },
@@ -331,7 +325,7 @@ fun ToolActionButton(
             fontWeight = if (active || primary) FontWeight.Bold else FontWeight.Normal,
             color = when {
                 primary -> Morandi.onAccent
-                danger -> Color(0xFFFF4D4F)
+                danger -> Morandi.error
                 active -> Morandi.accent
                 else -> Morandi.subText
             },
@@ -352,10 +346,8 @@ fun <T> ToolBubbleMenu(
     modifier: Modifier = Modifier,
     showCheckmark: Boolean = (selected != null),
 ) {
-    val transitionState = remember { MutableTransitionState(false) }
-    transitionState.targetState = expanded
-
-    if (!transitionState.currentState && !transitionState.targetState) {
+    val popupState = rememberAnchorPopupState(expanded = expanded)
+    if (!popupState.mounted) {
         return
     }
 
@@ -370,13 +362,19 @@ fun <T> ToolBubbleMenu(
         BubblePopupPositionProvider(
             verticalGapPx = verticalGapPx,
             marginPx = marginPx,
-        ) { offset, dir ->
+        ) { offset, dir, anchorSize, popupSize ->
             if (arrowOffsetPx == null || abs((arrowOffsetPx ?: 0f) - offset) > 1f) {
                 arrowOffsetPx = offset
             }
             if (arrowDirection != dir) {
                 arrowDirection = dir
             }
+            val pivotX = (offset / popupSize.width.coerceAtLeast(1).toFloat()).coerceIn(0.08f, 0.92f)
+            val openBelow = dir == ArrowDirection.UP
+            val pivotY = if (openBelow) 0f else 1f
+            val sx = (anchorSize.width.toFloat() / popupSize.width.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 0.88f)
+            val sy = (anchorSize.height.toFloat() / popupSize.height.coerceAtLeast(1).toFloat()).coerceIn(0.18f, 0.52f)
+            popupState.markPositioned(TransformOrigin(pivotX, pivotY), openBelow, sx, sy)
         }
     }
 
@@ -389,9 +387,12 @@ fun <T> ToolBubbleMenu(
             dismissOnClickOutside = true,
         ),
     ) {
-        val bubbleShape = remember(arrowOffsetPx, arrowDirection) {
+        val targetCorner = Theme.corners.md
+        val startCorner = Theme.corner(6.dp).coerceAtMost(targetCorner)
+        val morphedCorner = lerp(startCorner, targetCorner, popupState.progress.value.coerceIn(0f, 1f))
+        val bubbleShape = remember(arrowOffsetPx, arrowDirection, morphedCorner) {
             BubbleShape(
-                cornerRadius = 12.dp,
+                cornerRadius = morphedCorner,
                 arrowWidth = 12.dp,
                 arrowHeight = 6.dp,
                 arrowOffsetXPx = arrowOffsetPx,
@@ -399,57 +400,43 @@ fun <T> ToolBubbleMenu(
             )
         }
 
-        var popupWidthPx by remember { mutableFloatStateOf(0f) }
-        val originX = if (popupWidthPx > 0f && arrowOffsetPx != null) {
-            (arrowOffsetPx!! / popupWidthPx).coerceIn(0.1f, 0.9f)
-        } else {
-            0.5f
-        }
-        val originY = if (arrowDirection == ArrowDirection.DOWN) 1f else 0f
-        val transformOrigin = remember(originX, originY) {
-            TransformOrigin(originX, originY)
-        }
-
-        AnimatedVisibility(
-            visibleState = transitionState,
-            enter = fadeIn(tween(140)) + scaleIn(
-                initialScale = 0.82f,
-                transformOrigin = transformOrigin,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 550f),
-            ),
-            exit = fadeOut(tween(110)) + scaleOut(
-                targetScale = 0.82f,
-                transformOrigin = transformOrigin,
-                animationSpec = tween(110),
-            ),
+        Box(
+            modifier = modifier
+                .graphicsLayer {
+                    alpha = popupState.surfaceAlpha(expanded)
+                    scaleX = popupState.currentScaleX()
+                    scaleY = popupState.currentScaleY()
+                    transformOrigin = popupState.resolvedOrigin
+                }
+                .clip(bubbleShape)
+                .background(Morandi.panel.copy(alpha = 0.96f))
+                .glassBorder(bubbleShape)
+                .padding(
+                    top = if (arrowDirection == ArrowDirection.UP) 6.dp + 6.dp else 6.dp,
+                    bottom = if (arrowDirection == ArrowDirection.DOWN) 6.dp + 6.dp else 6.dp,
+                    start = 6.dp,
+                    end = 6.dp,
+                )
+                .widthIn(min = 128.dp, max = 180.dp),
         ) {
-            Box(
-                modifier = modifier
-                    .onSizeChanged { popupWidthPx = it.width.toFloat() }
-                    .clip(bubbleShape)
-                    .background(Morandi.panel.copy(alpha = 0.96f))
-                    .glassBorder(bubbleShape)
-                    .padding(
-                        top = if (arrowDirection == ArrowDirection.UP) 6.dp + 6.dp else 6.dp,
-                        bottom = if (arrowDirection == ArrowDirection.DOWN) 6.dp + 6.dp else 6.dp,
-                        start = 6.dp,
-                        end = 6.dp,
-                    )
-                    .widthIn(min = 128.dp, max = 180.dp),
+            Column(
+                modifier = Modifier.graphicsLayer {
+                    alpha = popupState.contentAlpha(expanded)
+                    translationY = popupState.contentSlideYPx(density)
+                },
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items.forEach { item ->
-                        val isSel = showCheckmark && item.value == selected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onSelect(item.value)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                val itemShape = Theme.cornerShape(8.dp)
+                items.forEach { item ->
+                    val isSel = showCheckmark && item.value == selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(itemShape)
+                            .clickable {
+                                onSelect(item.value)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -483,7 +470,6 @@ fun <T> ToolBubbleMenu(
                                 }
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
-                            }
                         }
                     }
                 }

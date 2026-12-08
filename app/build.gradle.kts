@@ -109,8 +109,8 @@ android {
         // (旧值 33 在 Android 16+ 设备上触发)。35 在 Android 17 (API 37) 上仍不触发; 之后每升一个 Android 大版本需同步上调。
         // 本应用已启用 edge-to-edge 且未使用旧式返回键回调 / 前台服务 / 固定方向, 因此升到 35 不改变现有行为。
         targetSdk = 35
-        versionCode = 75
-        versionName = "1.11.4"
+        versionCode = 77
+        versionName = "1.12.1"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")

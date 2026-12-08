@@ -724,21 +724,43 @@ import kotlinx.coroutines.withContext
         colorCompareBaseline = brushColor
     }
 
+    /** 当前层是否为透明度蒙版 (蒙版编辑态判定, 供灰度约束与 UI 提示共用)。 */
+    internal fun PaintViewModel.currentLayerIsTransparencyMask(): Boolean {
+        val l = layers.getOrNull(currentLayerIndex) ?: return false
+        return l.nodeType == com.reverie.paint.model.LayerNodeType.TRANSPARENCY_MASK
+    }
+
+    /** 把 #RRGGBB 去饱和为灰度 (亮度权重与引擎 PixelAlpha::applyMaskModulation 一致)。 */
+    private fun desaturateHexForMask(hex: String): String {
+        return try {
+            val c = android.graphics.Color.parseColor(hex)
+            val gray = (android.graphics.Color.red(c) * 30 +
+                android.graphics.Color.green(c) * 59 +
+                android.graphics.Color.blue(c) * 11 + 50) / 100
+            String.format(java.util.Locale.US, "#%02X%02X%02X", gray, gray, gray)
+        } catch (_: Exception) {
+            hex
+        }
+    }
+
     internal fun PaintViewModel.updateBrushColor(c: String, commitBaseline: Boolean = true) {
-        brushColor = c
+        // 蒙版编辑态: 笔刷色约束为灰度 (Procreate 行为)。引擎对 alpha8 蒙版按
+        // gray*alpha 写色, 这里同步把 UI 色值去饱和, 让色板/画笔预览与实际落笔一致。
+        val effective = if (currentLayerIsTransparencyMask()) desaturateHexForMask(c) else c
+        brushColor = effective
         if (commitBaseline) {
-            colorCompareBaseline = c
+            colorCompareBaseline = effective
         }
         if (colorPanelTab != 2) {
-            colorSphereBaseHex = c
+            colorSphereBaseHex = effective
         }
         if (isTypographyEditing) {
-            typographyConfig = typographyConfig.copy(textColor = c)
+            typographyConfig = typographyConfig.copy(textColor = effective)
         }
-        runCore(render = false) { ReverieCoreBridge.setBrushColor(c) }
+        runCore(render = false) { ReverieCoreBridge.setBrushColor(effective) }
         if (isAppContextReady()) {
             prefs
-                .edit().putString("brushColor", c).apply()
+                .edit().putString("brushColor", effective).apply()
         }
     }
 
@@ -1000,7 +1022,7 @@ import kotlinx.coroutines.withContext
         reloadBrushPresets()
     }
 
-    /** 创建全新自定义笔刷 (默认基于 Basic-1) */
+    /** 创建全新自定义笔刷 (默认基于 b)_Basic-5_Size_default) */
     internal fun PaintViewModel.createNewBrushPreset(
         name: String,
         group: String = "自定义",
@@ -1021,8 +1043,9 @@ import kotlinx.coroutines.withContext
             com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(dir),
         )
 
-        // 默认基准预设选择 b)_Basic-1
+        // 默认基准预设选择 b)_Basic-5_Size_default，回退 Basic-1
         val base = brushPresets.firstOrNull { it.index == basePresetIndex }
+            ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" || it.name.contains("Basic-5_Size_default") }
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-1" || it.name.contains("Basic-1") }
             ?: brushPresets.firstOrNull()
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) {

@@ -12,6 +12,7 @@
 #include <QVector>
 
 #include "ReverieCore.h"
+#include "ReverieCoreWebpAnim.h"
 
 #include "reverie_jni_common.h"
 
@@ -119,6 +120,39 @@ JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_anyLayerOnionSkin(JNIEnv *, jobject)
 {
     return core()->anyLayerOnionSkin() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setLayerOnionSkinMode(
+    JNIEnv *, jobject, jint layerIndex, jint mode)
+{
+    core()->setLayerOnionSkinMode(layerIndex, mode);
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_allLayerOnionSkinModes(JNIEnv *env, jobject)
+{
+    const QVector<int> modes = core()->allLayerOnionSkinModes();
+    jintArray out = env->NewIntArray(jsize(modes.size()));
+    if (!out) return nullptr;
+    if (!modes.isEmpty()) {
+        env->SetIntArrayRegion(out, 0, jsize(modes.size()),
+                               reinterpret_cast<const jint *>(modes.constData()));
+    }
+    return out;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_animationEmptyKeyframes(JNIEnv *env, jobject)
+{
+    const QVector<int> emptyFrames = core()->animationEmptyKeyframes();
+    jintArray out = env->NewIntArray(jsize(emptyFrames.size()));
+    if (!out) return nullptr;
+    if (!emptyFrames.isEmpty()) {
+        env->SetIntArrayRegion(out, 0, jsize(emptyFrames.size()),
+                               reinterpret_cast<const jint *>(emptyFrames.constData()));
+    }
+    return out;
 }
 
 // 读回洋葱皮全局配置: [backwardArgb, forwardArgb, tintFactor]
@@ -264,6 +298,24 @@ JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_cloneKeyframe(JNIEnv *, jobject, jint layerIndex, jint fromTime, jint toTime)
 {
     return core()->cloneKeyframe(layerIndex, fromTime, toTime) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_copyKeyframeToClipboard(JNIEnv *, jobject, jint layerIndex, jint time)
+{
+    return core()->copyKeyframeToClipboard(layerIndex, time) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pasteKeyframeFromClipboard(JNIEnv *, jobject, jint layerIndex, jint toTime)
+{
+    return core()->pasteKeyframeFromClipboard(layerIndex, toTime) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_hasKeyframeClipboard(JNIEnv *, jobject)
+{
+    return core()->hasKeyframeClipboard() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
@@ -421,6 +473,14 @@ Java_com_reverie_paint_core_ReverieCoreBridge_animationGenerateInbetween(
     return core()->generateInbetween(layerIndex, timeA, timeB, targetTime, t) ? JNI_TRUE : JNI_FALSE;
 }
 
+// 跨帧自动上色传播
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_animationPropagateColor(
+    JNIEnv *, jobject, jint layerIndex, jint fromTime, jint toTime)
+{
+    return core()->animationPropagateColor(layerIndex, fromTime, toTime);
+}
+
 // 关键帧色标与标签
 JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_animationKeyframeTag(
@@ -490,3 +550,45 @@ Java_com_reverie_paint_core_ReverieCoreBridge_animationAllLastFrameHolds(JNIEnv 
 
 } // extern "C"
 
+
+// 动画 WebP 编码会话 (vendored libwebp)
+extern "C" {
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_webpAnimStart(
+    JNIEnv *, jobject, jint w, jint h, jboolean lossless, jint quality, jint loopCount)
+{
+    return ReverieWebpAnim::start(w, h, lossless == JNI_TRUE, quality, loopCount) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_webpAnimAddFrame(
+    JNIEnv *env, jobject, jobject bitmap, jint durationMs)
+{
+    AndroidBitmapInfo info;
+    void *pixels = nullptr;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return JNI_FALSE;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    const bool ok = ReverieWebpAnim::addFrame(
+        static_cast<const quint8 *>(pixels), int(info.width), int(info.height), int(info.stride), durationMs);
+    AndroidBitmap_unlockPixels(env, bitmap);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_webpAnimFinish(JNIEnv *env, jobject)
+{
+    const QByteArray data = ReverieWebpAnim::finish();
+    if (data.isEmpty()) return nullptr;
+    jbyteArray arr = env->NewByteArray(data.size());
+    if (!arr) return nullptr;
+    env->SetByteArrayRegion(arr, 0, data.size(), reinterpret_cast<const jbyte *>(data.constData()));
+    return arr;
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_webpAnimCancel(JNIEnv *, jobject)
+{
+    ReverieWebpAnim::cancel();
+}
+} // extern "C" (webp)

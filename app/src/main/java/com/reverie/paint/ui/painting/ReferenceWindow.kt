@@ -8,14 +8,12 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -23,7 +21,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -31,17 +29,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,10 +54,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
@@ -71,18 +73,16 @@ import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.fitWindowInsideParent
 import com.reverie.paint.model.isFloatingWindowUnpositioned
-import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Glass
-import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.max
@@ -139,7 +139,7 @@ fun ReferenceWindow(
             }
         }
     }
-    val windowShape = RoundedCornerShape(16.dp)
+    val windowShape = Theme.cornerShape(16.dp)
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val haptic = LocalHapticFeedback.current
@@ -502,7 +502,7 @@ fun ReferenceWindow(
                     // Empty Placeholder with "添加图片" button
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi)
                             .clickable { showAlbumPicker = true }
                             .padding(horizontal = 24.dp, vertical = 10.dp),
@@ -602,7 +602,7 @@ fun ReferenceWindow(
         AnimatedVisibility(
             visible = !vm.referenceBarsCollapsed,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { -it },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it },
+            exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { -it },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             DisposableEffect(Unit) {
@@ -657,7 +657,7 @@ fun ReferenceWindow(
         AnimatedVisibility(
             visible = !vm.referenceBarsCollapsed,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it },
+            exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { it },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             ReferenceBottomBar(
@@ -722,24 +722,27 @@ fun ReferenceWindow(
         }
 
         // 6. Settings Popup Dropdown (matching Image 2)
-        if (showSettingsPopup) {
-            ReferenceSettingsPopup(
-                vm = vm,
-                onDismiss = { showSettingsPopup = false },
-                onAddImage = {
-                    showSettingsPopup = false
-                    vm.referenceActiveTab = 0
-                    showAlbumPicker = true
-                },
-                onClearImage = {
-                    showSettingsPopup = false
-                    vm.clearReferenceImage()
-                }
-            )
-        }
+        ReferenceSettingsPopup(
+            expanded = showSettingsPopup,
+            vm = vm,
+            onDismiss = { showSettingsPopup = false },
+            onAddImage = {
+                showSettingsPopup = false
+                vm.referenceActiveTab = 0
+                showAlbumPicker = true
+            },
+            onClearImage = {
+                showSettingsPopup = false
+                vm.clearReferenceImage()
+            }
+        )
 
         // 7. In-App Album Picker (Directly select & deselect reference photos)
-        if (showAlbumPicker) {
+        AnimatedVisibility(
+            visible = showAlbumPicker,
+            enter = fadeIn(Motion.enterSpring()),
+            exit = fadeOut(Motion.exitTween(150)),
+        ) {
             ReferenceAlbumPickerSheet(
                 vm = vm,
                 onDismiss = { showAlbumPicker = false },
@@ -932,7 +935,7 @@ private fun ReferenceBottomBar(
             // Tab: 图片
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable { onTabSelect(0) }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -955,7 +958,7 @@ private fun ReferenceBottomBar(
             // Tab: 画布
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable { onTabSelect(1) }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1335,155 +1338,140 @@ private fun ReferenceSingleBitmapView(
 
 @Composable
 private fun ReferenceSettingsPopup(
+    expanded: Boolean,
     vm: PaintViewModel,
     onDismiss: () -> Unit,
     onAddImage: () -> Unit,
     onClearImage: () -> Unit
 ) {
+    val popupState = rememberAnchorPopupState(expanded = expanded)
+    if (!popupState.mounted) {
+        return
+    }
+
+    val density = LocalDensity.current
+    val marginPx = with(density) { 8.dp.roundToPx() }
+    val marginRightPx = with(density) { 8.dp.roundToPx() }
+    val topBarPx = with(density) { DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP.dp.roundToPx() }
+    val gapPx = with(density) { 4.dp.roundToPx() }
+    val gearOffsetFromRightPx = with(density) { 56.dp.roundToPx() }
+    val shadowPadHPx = with(density) { PaintingPopupShadowPadH.roundToPx() }
+    val shadowPadVPx = with(density) { PaintingPopupShadowPadV.roundToPx() }
+
+    val positionProvider = remember(
+        marginPx,
+        marginRightPx,
+        topBarPx,
+        gapPx,
+        gearOffsetFromRightPx,
+        shadowPadHPx,
+        shadowPadVPx,
+    ) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val cardW = (popupContentSize.width - shadowPadHPx * 2).coerceAtLeast(1)
+                val cardH = (popupContentSize.height - shadowPadVPx * 2).coerceAtLeast(1)
+                val maxCardX = (windowSize.width - cardW - marginPx).coerceAtLeast(marginPx)
+                val maxCardY = (windowSize.height - cardH - marginPx).coerceAtLeast(marginPx)
+
+                val cardX = (anchorBounds.right - marginRightPx - cardW).coerceIn(marginPx, maxCardX)
+                val belowY = anchorBounds.top + topBarPx + gapPx
+                val spaceBelow = windowSize.height - (anchorBounds.top + topBarPx) - marginPx
+                val spaceAbove = anchorBounds.top - marginPx
+                val openBelow = spaceBelow >= cardH + gapPx || spaceBelow >= spaceAbove
+                val rawCardY = if (openBelow) belowY else (anchorBounds.top - cardH - gapPx)
+                val cardY = rawCardY.coerceIn(marginPx, maxCardY)
+
+                val gearCenterX = anchorBounds.right - gearOffsetFromRightPx
+                val pivotX = ((gearCenterX - cardX).toFloat() / cardW.toFloat()).coerceIn(0.08f, 0.92f)
+                val pivotY = when {
+                    cardY != rawCardY -> ((belowY - cardY).toFloat() / cardH.toFloat()).coerceIn(0.08f, 0.92f)
+                    openBelow -> 0f
+                    else -> 1f
+                }
+
+                popupState.markPositioned(TransformOrigin(pivotX, pivotY), openBelow)
+                return IntOffset(
+                    (cardX - shadowPadHPx).coerceAtLeast(0),
+                    (cardY - shadowPadVPx).coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
     Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(0, 36),
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true)
     ) {
-        Box(
-            modifier = Modifier
-                .width(180.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Morandi.panelHi)
-                .glassBorder(RoundedCornerShape(14.dp))
-                .padding(vertical = 8.dp, horizontal = 12.dp)
+        FlClashPopupCard(
+            state = popupState,
+            expanded = expanded,
+            targetCornerBase = 16.dp,
+            startCornerBase = 8.dp,
+            backgroundColor = Morandi.panelHi,
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = 190.dp, max = 240.dp)
+                    .padding(vertical = 4.dp)
             ) {
-                // 1. 去色 (Grayscale Switch)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.reference_grayscale),
-                        color = Morandi.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    ReSwitch(
-                        checked = vm.referenceIsGrayscale,
-                        onChecked = {
-                            vm.referenceIsGrayscale = it
-                            vm.persistReferenceState()
-                        },
-                        modifier = Modifier.scale(0.75f),
-                    )
-                }
-
-                // 2. 允许旋转 (Allow Rotation Switch, auto-calibrates rotation when turned off)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.reference_allow_rotate),
-                        color = Morandi.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    ReSwitch(
-                        checked = vm.referenceAllowRotation,
-                        onChecked = { vm.updateReferenceAllowRotation(it) },
-                        modifier = Modifier.scale(0.75f),
-                    )
-                }
-
-                // 3. 水平翻转 (Horizontal Flip)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            vm.referenceIsFlipped = !vm.referenceIsFlipped
-                            vm.persistReferenceState()
-                        }
-                        .padding(horizontal = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.reference_flip_h),
-                        color = Morandi.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_flip_horizontal),
-                        contentDescription = stringResource(R.string.reference_flip_h),
-                        tint = if (vm.referenceIsFlipped) Morandi.accent else Morandi.text,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Morandi.border.copy(alpha = 0.5f))
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_grayscale),
+                    icon = R.drawable.ic_contrast,
+                    selected = vm.referenceIsGrayscale,
+                    onClick = {
+                        vm.referenceIsGrayscale = !vm.referenceIsGrayscale
+                        vm.persistReferenceState()
+                    },
                 )
-
-                // 4. 添加图片 (Add Image)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onAddImage)
-                        .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.reference_add_image),
-                        color = Morandi.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_allow_rotate),
+                    icon = R.drawable.ic_rotate_cw,
+                    selected = vm.referenceAllowRotation,
+                    onClick = { vm.updateReferenceAllowRotation(!vm.referenceAllowRotation) },
+                )
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_flip_h),
+                    icon = R.drawable.ic_flip_horizontal,
+                    selected = vm.referenceIsFlipped,
+                    onClick = {
+                        vm.referenceIsFlipped = !vm.referenceIsFlipped
+                        vm.persistReferenceState()
+                    },
+                )
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = Morandi.hairline,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_add_image),
+                    icon = R.drawable.ic_image,
+                    onClick = onAddImage,
+                )
                 if (vm.hasLegacyReferenceImages) {
-                    Text(
+                    ReDropdownMenuItem(
                         text = stringResource(R.string.reference_import_legacy),
-                        color = Morandi.text,
-                        fontSize = 13.sp,
-                        modifier = Modifier.fillMaxWidth().clickable {
+                        icon = R.drawable.ic_import,
+                        onClick = {
                             vm.importLegacyProjectReferences()
                             onDismiss()
-                        }.padding(vertical = 12.dp)
+                        },
                     )
                 }
-
-                // 5. 清除图片 (Clear Image)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onClearImage)
-                        .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.reference_clear_image),
-                        color = Color(0xFFE55858),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_clear_image),
+                    icon = R.drawable.ic_trash,
+                    isDestructive = true,
+                    onClick = onClearImage,
+                )
             }
         }
     }

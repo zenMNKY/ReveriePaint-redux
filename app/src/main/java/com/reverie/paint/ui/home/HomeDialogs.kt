@@ -46,12 +46,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.TimelapseStorage
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
 import java.io.File
 import java.text.SimpleDateFormat
@@ -85,7 +88,10 @@ internal fun NewFolderDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column {
@@ -100,7 +106,7 @@ internal fun NewFolderDialog(
                     value = folderName,
                     onValueChange = onFolderNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     placeholder = { Text(stringResource(R.string.home_dialog_folder_name_hint), color = colors.subText) },
@@ -165,7 +171,10 @@ internal fun RenameProjectDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column {
@@ -180,7 +189,7 @@ internal fun RenameProjectDialog(
                     value = name,
                     onValueChange = onNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     isError = errorText != null,
@@ -257,7 +266,10 @@ internal fun MoveProjectDialog(
         Box(
             modifier = Modifier
                 .width(328.dp)
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column {
@@ -285,7 +297,7 @@ internal fun MoveProjectDialog(
                     ) {
                         var rowIdx = 0
                         if (hasRootOption) {
-                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = 14.dp, smallRadius = 4.dp)
+                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = Theme.corner(14.dp), smallRadius = Theme.corners.xs)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -319,7 +331,7 @@ internal fun MoveProjectDialog(
                         }
 
                         folderChoices.forEach { (folderName, count) ->
-                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = 14.dp, smallRadius = 4.dp)
+                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = Theme.corner(14.dp), smallRadius = Theme.corners.xs)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -390,93 +402,23 @@ internal fun DeleteProjectDialog(
     onDismiss: () -> Unit,
 ) {
     val isFolder = target.isFolder
-    val errorColor = colors.error
-    val onErrorColor = errorColor.optimalTextColor()
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(328.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .studioDialogSurface(colors, RoundedCornerShape(24.dp))
-                    .padding(22.dp),
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(errorColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_alert_triangle),
-                                contentDescription = null,
-                                tint = errorColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = if (isFolder) stringResource(R.string.home_dialog_delete_folder_title) else stringResource(R.string.home_dialog_delete_project_title),
-                            color = colors.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = if (isFolder) {
-                            stringResource(R.string.home_dialog_delete_folder_confirm, target.name)
-                        } else {
-                            stringResource(R.string.home_dialog_delete_project_confirm, target.name)
-                        },
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText, fontSize = 14.sp)
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.home_dialog_confirm_delete),
-                            onClick = {
-                                onDismiss()
-                                onDelete()
-                            },
-                            primary = true,
-                            containerColor = errorColor,
-                            contentColor = onErrorColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ReConfirmDialog(
+        title = if (isFolder) stringResource(R.string.home_dialog_delete_folder_title) else stringResource(R.string.home_dialog_delete_project_title),
+        message = if (isFolder) {
+            stringResource(R.string.home_dialog_delete_folder_confirm, target.name)
+        } else {
+            stringResource(R.string.home_dialog_delete_project_confirm, target.name)
+        },
+        confirmText = stringResource(R.string.home_dialog_confirm_delete),
+        cancelText = stringResource(R.string.common_cancel),
+        isDestructive = true,
+        onConfirm = {
+            onDismiss()
+            onDelete()
+        },
+        onDismiss = onDismiss,
+        modifier = Modifier.width(328.dp),
+    )
 }
 
 @Composable
@@ -486,89 +428,19 @@ internal fun BatchDeleteConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val errorColor = colors.error
-    val onErrorColor = errorColor.optimalTextColor()
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(328.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .studioDialogSurface(colors, RoundedCornerShape(24.dp))
-                    .padding(22.dp),
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(errorColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_alert_triangle),
-                                contentDescription = null,
-                                tint = errorColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.home_dialog_batch_delete_title),
-                            color = colors.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(R.string.home_dialog_batch_delete_confirm, count),
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText, fontSize = 14.sp)
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.home_dialog_confirm_delete),
-                            onClick = {
-                                onDismiss()
-                                onConfirm()
-                            },
-                            primary = true,
-                            containerColor = errorColor,
-                            contentColor = onErrorColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ReConfirmDialog(
+        title = stringResource(R.string.home_dialog_batch_delete_title),
+        message = stringResource(R.string.home_dialog_batch_delete_confirm, count),
+        confirmText = stringResource(R.string.home_dialog_confirm_delete),
+        cancelText = stringResource(R.string.common_cancel),
+        isDestructive = true,
+        onConfirm = {
+            onDismiss()
+            onConfirm()
+        },
+        onDismiss = onDismiss,
+        modifier = Modifier.width(328.dp),
+    )
 }
 
 @Composable
@@ -604,7 +476,10 @@ internal fun ChooseFolderCoverDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                    .reDialogSurface(
+                        shape = RoundedCornerShape(Theme.corners.dialog),
+                        containerColor = colors.panel,
+                    )
                     .padding(22.dp),
             ) {
                 Column {
@@ -669,24 +544,25 @@ internal fun ChooseFolderCoverDialog(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(Theme.corners.md))
                                         .clickable {
                                             onSelectCover(item)
                                             onDismiss()
                                         }
                                         .padding(4.dp),
                                 ) {
+                                    val coverShape = Theme.cornerShape(10.dp)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(coverShape)
                                             .background(colors.panelHi)
                                             .then(
                                                 if (isCover) {
-                                                    Modifier.border(2.5.dp, colors.accent, RoundedCornerShape(10.dp))
+                                                    Modifier.border(2.5.dp, colors.accent, coverShape)
                                                 } else {
-                                                    Modifier.border(0.75.dp, hairlineBrush, RoundedCornerShape(10.dp))
+                                                    Modifier.border(0.75.dp, hairlineBrush, coverShape)
                                                 },
                                             ),
                                     ) {
@@ -836,7 +712,10 @@ internal fun ProjectDetailsDialog(
                 .widthIn(max = 440.dp)
                 .heightIn(max = 600.dp)
                 .fillMaxWidth()
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -849,13 +728,14 @@ internal fun ProjectDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val thumbShape = RoundedCornerShape(Theme.corners.md)
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .shadow(6.dp, RoundedCornerShape(12.dp), clip = false)
-                            .clip(RoundedCornerShape(12.dp))
+                            .shadow(6.dp, thumbShape, clip = false)
+                            .clip(thumbShape)
                             .background(colors.panelHi)
-                            .border(0.75.dp, hairlineBrush, RoundedCornerShape(12.dp)),
+                            .border(0.75.dp, hairlineBrush, thumbShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (thumb != null) {
@@ -963,12 +843,13 @@ internal fun ProjectDetailsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // Detail Items Card
+                val detailCardShape = RoundedCornerShape(Theme.corners.lg)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(detailCardShape)
                         .background(colors.panelHi.copy(alpha = 0.55f))
-                        .border(0.75.dp, hairlineBrush, RoundedCornerShape(16.dp))
+                        .border(0.75.dp, hairlineBrush, detailCardShape)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     if (project.isFolder) {
@@ -1020,7 +901,7 @@ internal fun ProjectDetailsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .clickable {
                                     val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                                     cm?.setPrimaryClip(android.content.ClipData.newPlainText("path", displayPath))
@@ -1083,7 +964,7 @@ private fun QuickMetricTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Theme.cornerShape(14.dp))
             .background(colors.panelHi.copy(alpha = 0.72f))
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.Start,

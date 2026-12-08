@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -61,6 +60,7 @@ import com.reverie.paint.core.FontItem
 import com.reverie.paint.core.FontManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.showActionToast
 
 /**
@@ -104,9 +104,9 @@ fun FontPickerDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier
             .fillMaxWidth(0.92f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Theme.cornerShape(16.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.border, RoundedCornerShape(16.dp)),
+            .border(1.dp, Morandi.hairline, Theme.cornerShape(16.dp)),
     ) {
         Column(
             modifier = Modifier
@@ -138,7 +138,7 @@ fun FontPickerDialog(
 
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(Morandi.panel)
                         .clickable(onClick = onDismiss),
@@ -268,7 +268,7 @@ fun FontPickerDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panel.copy(alpha = 0.5f))
                                 .padding(vertical = 16.dp),
                             contentAlignment = Alignment.Center,
@@ -312,9 +312,9 @@ fun FontPickerDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.accent.copy(alpha = 0.12f))
-                    .border(1.dp, Morandi.accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                    .border(1.dp, Morandi.accent.copy(alpha = 0.4f), Theme.cornerShape(10.dp))
                     .clickable { importLauncher.launch(arrayOf("*/*")) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -568,12 +568,12 @@ private fun FontItemCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(if (selected) Morandi.accent.copy(alpha = 0.14f) else Morandi.panel)
             .border(
                 1.dp,
-                if (selected) Morandi.accent else Morandi.border.copy(alpha = 0.5f),
-                RoundedCornerShape(8.dp),
+                if (selected) Morandi.accent else Morandi.hairline,
+                Theme.cornerShape(8.dp),
             )
             .clickable(onClick = onSelect)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -591,7 +591,7 @@ private fun FontItemCard(
                     .size(16.dp)
                     .clip(CircleShape)
                     .background(if (selected) Morandi.accent else Color.Transparent)
-                    .border(1.5.dp, if (selected) Morandi.accent else Morandi.border, CircleShape),
+                    .border(1.5.dp, if (selected) Morandi.accent else Morandi.hairline, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
@@ -599,7 +599,7 @@ private fun FontItemCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(Color.White),
+                            .background(Morandi.onAccent),
                     )
                 }
             }
@@ -645,10 +645,9 @@ private fun FontItemCard(
         if (onDelete != null) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDelete)
-                    .padding(4.dp),
+                    .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

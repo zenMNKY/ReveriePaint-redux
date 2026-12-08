@@ -225,6 +225,17 @@ internal fun CanvasTouchView.invalidateCursor(newX: Float, newY: Float, cursorRa
     }
 }
 
+/**
+ * 侧旋角变化时的局部重绘: 光标位置没变, 只有朝向变了 —— 只重绘光标脏区,
+ * 不能 invalidate() 整屏 (issue #262 §2.4: 高频角度更新会导致掉帧/撕裂)。
+ */
+internal fun CanvasTouchView.invalidateCursorForTipRotation() {
+    val cx = localCursorX
+    val cy = localCursorY
+    if (!cx.isFinite() || !cy.isFinite()) return
+    invalidateCursor(cx, cy, if (lqRingR > 0f) lqRingR else 8f * density)
+}
+
 internal fun CanvasTouchView.invalidateCursor(newPos: Offset?, cursorRadiusPx: Float = 0f) {
     if (newPos != null) {
         invalidateCursor(newPos.x, newPos.y, cursorRadiusPx)
@@ -242,4 +253,19 @@ internal fun CanvasTouchView.isHoverOverUi(x: Float, y: Float): Boolean {
     if (overlayPanelsOpen) return true
 
     return v.panelOcclusion.hitTest(x, y)
+}
+
+internal fun CanvasTouchView.showsOwnBrushCursorAtWindowPos(winX: Float, winY: Float): Boolean {
+    if (!isAttachedToWindow || width <= 0 || height <= 0) return false
+    val v = vm ?: return false
+    if (v.cursorStyleMode == 4) return false
+    val t = effTool()
+    val hasBrushCursor = t == Tool.BRUSH || t == Tool.ERASER || t == Tool.SMUDGE || t == Tool.LIQUIFY
+    if (!hasBrushCursor) return false
+    val loc = IntArray(2)
+    getLocationInWindow(loc)
+    val lx = winX - loc[0]
+    val ly = winY - loc[1]
+    if (lx < 0f || ly < 0f || lx >= width.toFloat() || ly >= height.toFloat()) return false
+    return !isHoverOverUi(lx, ly)
 }

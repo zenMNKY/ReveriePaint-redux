@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +58,7 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 internal fun brushBlendModeIconRes(id: String): Int {
     return when (BrushCompositeIds.canonical(id)) {
@@ -123,7 +123,7 @@ internal fun BrushBlendModeSelectorRow(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {
@@ -146,7 +146,7 @@ internal fun BrushBlendModeSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
@@ -156,16 +156,14 @@ internal fun BrushBlendModeSelectorRow(
                     tint = if (eraserModeActive) textSub else Morandi.accent,
                     modifier = Modifier.size(14.dp),
                 )
-                if (entry?.isBrushSpecial == true) {
-                    Text(
+                when {
+                    entry?.isBrushUnsupported == true -> BlendBadge(
+                        text = stringResource(R.string.blend_badge_brush_unsupported),
+                        tint = textSub,
+                    )
+                    entry?.isBrushSpecial == true -> BlendBadge(
                         text = stringResource(R.string.blend_badge_brush_special),
-                        color = Morandi.accent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Morandi.accent.copy(alpha = 0.16f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                        tint = Morandi.accent,
                     )
                 }
                 Text(
@@ -214,7 +212,16 @@ internal fun BrushBlendModePickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
 
-    val categoryLabels = BRUSH_BLEND_CATEGORIES.associate { cat ->
+    // issue #260: copy / destination-in / destination-atop 在画笔层按 dab 矩形合成会清空方块像素,
+    // 下发引擎时已等价降级 (BrushCompositeIds.forStroke), 这里同步从选择器隐藏, 避免"选了没效果"。
+    val visibleCategories = remember {
+        BRUSH_BLEND_CATEGORIES.map { cat ->
+            cat.copy(entries = cat.entries.filterNot { it.id in BrushCompositeIds.STROKE_UNSUPPORTED })
+        }.filter { it.entries.isNotEmpty() }
+    }
+    val visibleEntries = remember { visibleCategories.flatMap { it.entries } }
+
+    val categoryLabels = visibleCategories.associate { cat ->
         cat.id to stringResource(cat.labelRes)
     }
     val localizedLabels = BRUSH_BLEND_ALL.associate { entry ->
@@ -225,7 +232,7 @@ internal fun BrushBlendModePickerDialog(
     val rows: List<BlendPickerRow> = remember(trimmedQuery, selectedCategoryId, categoryLabels, localizedLabels) {
         if (trimmedQuery.isNotEmpty()) {
             val q = trimmedQuery.lowercase()
-            BRUSH_BLEND_ALL.mapNotNull { entry ->
+            visibleEntries.mapNotNull { entry ->
                 val label = localizedLabels[entry.id] ?: entry.englishName
                 val matched = label.lowercase().contains(q) ||
                     entry.englishName.lowercase().contains(q) ||
@@ -234,9 +241,9 @@ internal fun BrushBlendModePickerDialog(
             }
         } else {
             val cats = if (selectedCategoryId == null) {
-                BRUSH_BLEND_CATEGORIES
+                visibleCategories
             } else {
-                BRUSH_BLEND_CATEGORIES.filter { it.id == selectedCategoryId }
+                visibleCategories.filter { it.id == selectedCategoryId }
             }
             buildList {
                 for (cat in cats) {
@@ -278,11 +285,12 @@ internal fun BrushBlendModePickerDialog(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
+                    .padding(horizontal = 20.dp)
                     .widthIn(max = 480.dp)
-                    .fillMaxHeight(0.82f)
+                    .fillMaxWidth()
                     .heightIn(max = 680.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .fillMaxHeight(0.82f)
+                    .clip(Theme.cornerShape(20.dp))
                     .background(Morandi.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
@@ -317,7 +325,7 @@ internal fun BrushBlendModePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(Theme.cornerShape(12.dp))
                             .background(Morandi.panelHi)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -387,7 +395,7 @@ internal fun BrushBlendModePickerDialog(
                                 Box(
                                     modifier = Modifier
                                         .pressScale(chipInteraction, pressedScale = 0.94f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(Theme.cornerShape(10.dp))
                                         .background(if (isSelected) Morandi.accent else Morandi.panelHi)
                                         .clickable(interactionSource = chipInteraction, indication = null) {
                                             onSelect(quickId)
@@ -420,7 +428,7 @@ internal fun BrushBlendModePickerDialog(
                                     onClick = { selectedCategoryId = null },
                                 )
                             }
-                            items(BRUSH_BLEND_CATEGORIES, key = { it.id }) { cat ->
+                            items(visibleCategories, key = { it.id }) { cat ->
                                 val active = selectedCategoryId == cat.id
                                 BlendCategoryChip(
                                     label = categoryLabels[cat.id].orEmpty(),
@@ -491,7 +499,7 @@ internal fun BrushBlendModePickerDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .pressScale(rowInteraction, pressedScale = 0.98f)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(Theme.cornerShape(10.dp))
                                                 .background(
                                                     if (isSelected) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent,
                                                 )
@@ -520,16 +528,14 @@ internal fun BrushBlendModePickerDialog(
                                                         fontSize = 13.sp,
                                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                                     )
-                                                    if (entry.isBrushSpecial) {
-                                                        Text(
+                                                    when {
+                                                        entry.isBrushUnsupported -> BlendBadge(
+                                                            text = stringResource(R.string.blend_badge_brush_unsupported),
+                                                            tint = Morandi.subText,
+                                                        )
+                                                        entry.isBrushSpecial -> BlendBadge(
                                                             text = stringResource(R.string.blend_badge_brush_special),
-                                                            color = Morandi.accent,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(4.dp))
-                                                                .background(Morandi.accent.copy(alpha = 0.15f))
-                                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                                            tint = Morandi.accent,
                                                         )
                                                     }
                                                 }
@@ -577,7 +583,7 @@ private fun BlendCategoryChip(
     Box(
         modifier = Modifier
             .pressScale(interaction, pressedScale = 0.94f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(if (selected) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -589,4 +595,19 @@ private fun BlendCategoryChip(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
+}
+
+/** 混合模式小徽标: 笔刷专用 / 画笔不适用 */
+@Composable
+private fun BlendBadge(text: String, tint: Color) {
+    Text(
+        text = text,
+        color = tint,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(Theme.cornerShape(4.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
 }
