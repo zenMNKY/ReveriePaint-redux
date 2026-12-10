@@ -189,26 +189,6 @@ fun QuickLayerWindow(
     }
     val foldedMaskIndices = attachedMaskByHost.values.toSet()
 
-    // Procreate 式配对: 附属透明度蒙版折叠进宿主行, 在宿主缩略图右侧显示 [链环][灰度蒙版缩略图]
-    val attachedMaskByHost = remember(vm.layers, vm.panels) {
-        val map = HashMap<Int, Int>()
-        for (i in vm.layers.indices) {
-            val l = vm.layers[i]
-            if (l.nodeType != LayerNodeType.TRANSPARENCY_MASK) continue
-            if (vm.panelCropStateFor(i) != null) continue
-            var h = i - 1
-            while (h >= 0) {
-                val c = vm.layers[h]
-                if (c.depth < l.depth - 1) { h = -1; break }
-                if (c.depth == l.depth - 1 && !LayerNodeType.isMask(c.nodeType)) break
-                h--
-            }
-            if (h >= 0) map[h] = i
-        }
-        map
-    }
-    val foldedMaskIndices = attachedMaskByHost.values.toSet()
-
     // 层次排序逻辑 (倒序排列保持树形完整，顶层在最上方)
     val displayLayers = remember(vm.layers, vm.collapsedGroupKeys, foldedMaskIndices) {
         val n = vm.layers.size
@@ -339,12 +319,12 @@ fun QuickLayerWindow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val thumb = currentLayer?.let { vm.thumbFor(it.index, it.name) }
-                    val collapsedColor = if ((currentLayer?.colorLabel ?: 0) > 0) layerLabelColor(currentLayer!!.colorLabel) else Morandi.accent
+                    val thumb = selectedLayer?.let { vm.thumbFor(it.index, it.name) }
+                    val collapsedColor = if ((selectedLayer?.colorLabel ?: 0) > 0) layerLabelColor(selectedLayer?.colorLabel ?: 0) else Morandi.accent
                     if (thumb != null && !thumb.isRecycled) {
                         Image(
                             bitmap = thumb.asImageBitmap(),
-                            contentDescription = currentLayer?.name,
+                            contentDescription = selectedLayer?.name,
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(Theme.cornerShape(6.dp))

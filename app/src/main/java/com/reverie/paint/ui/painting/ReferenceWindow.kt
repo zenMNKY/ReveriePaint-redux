@@ -20,8 +20,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -75,6 +78,7 @@ import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
+import com.reverie.paint.model.fitWindowInsideParent
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
 import com.reverie.paint.ui.components.ReDropdownMenuItem

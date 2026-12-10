@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -861,28 +862,22 @@ fun SquarePaletteSwatchesGrid(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(6.dp))
-            .background(Morandi.panelHi)
-            .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        for (r in 0 until rows) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                for (c in 0 until cols) {
-                    val idx = r * cols + c
-                    val hex = colors.getOrNull(idx)
-                    val bg = if (hex != null) {
-                        try {
-                            Color(AColor.parseColor(hex))
-                        } catch (e: Exception) {
-                            Color.Transparent
-                        }
-                    } else {
-                        Morandi.panel.copy(alpha = 0.6f)
-                    }
+            .onSizeChanged { gridWidthPx = it.width.toFloat() }
+            .then(
+                if (onColorMove != null) {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val list = currentColors
+                            // 只能拿起已有色块; 落在空位 / 「+」/ 空隙时什么都不拦截, 列表照常滚动
+                            val startIdx = cellIndexAtExact(down.position, list.size)
+                            if (startIdx < 0) return@awaitEachGesture
+                            // 超过触摸阈值才算拖动, 之前的短按仍是点击选色, 长按仍是删除 (由色块自己处理)。
+                            // 与 Clip Studio 一致: 只有「横向为主」的拖动才把色块拿起 (脱离原位);
+                            // 纵向为主时不消费事件, 交还给外层列表滚动, 滑动手感与以前相同。
+                            val slopChange = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                                if (kotlin.math.abs(overSlop.x) > kotlin.math.abs(overSlop.y)) change.consume()
+                            } ?: return@awaitEachGesture
 
                             dragStartIndex = startIdx
                             dragIndex = startIdx
@@ -890,27 +885,17 @@ fun SquarePaletteSwatchesGrid(
                             previewColors = list
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(16.dp)
-                            .clip(Theme.cornerShape(3.dp))
-                            .background(bg)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 0.dp,
-                                color = if (isSelected) Morandi.accent else Color.Transparent,
-                                shape = Theme.cornerShape(3.dp)
-                            )
-                            .then(
-                                if (hex != null) {
-                                    Modifier.combinedClickable(
-                                        onClick = { onColorSelect(hex) },
-                                        onLongClick = { onColorLongPress?.invoke(idx) }
-                                    )
-                                } else if (onEmptySlotClick != null) {
-                                    Modifier.clickable(onClick = onEmptySlotClick)
-                                } else {
-                                    Modifier
+                            val completed = drag(slopChange.id) { change ->
+                                change.consume()
+                                dragPos = change.position
+                                val preview = previewColors ?: return@drag
+                                val target = indexAtClamped(dragPos, preview.size)
+                                if (target != dragIndex) {
+                                    val moved = preview.toMutableList()
+                                    moved.add(target, moved.removeAt(dragIndex))
+                                    previewColors = moved
+                                    dragIndex = target
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
                             val from = dragStartIndex
@@ -1026,7 +1011,6 @@ fun SquarePaletteSwatchesGrid(
         }
     }
 }
-
 /**
  * Maps unit square (s, v) in [0, 1]^2 to unit disk (nx, ny) via FG-Squircular mapping.
  * Pure color (1, 1) -> (1/sqrt(2), -1/sqrt(2)) [top-right arc]

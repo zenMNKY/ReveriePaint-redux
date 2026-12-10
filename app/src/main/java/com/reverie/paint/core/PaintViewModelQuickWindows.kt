@@ -1216,3 +1216,78 @@ internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.Q
         }
     }
 }
+/**
+ * 把一个快捷小窗整窗夹进绘画页 (折叠球在屏幕角落被点开、笔尖位置开窗之后)。
+ *
+ * 拖拽期的夹取 ([clampQuickWindowsToSafeArea]) 只保住拖把手, 展开后的整窗仍可能越过右/下边缘。
+ * 宿主尚未测量时回退到 [fallbackParentW] / [fallbackParentH]。
+ *
+ * @return 夹取后的新原点; 窗口未定位、尺寸未知或坐标无需改动时返回 null
+ */
+private fun PaintViewModel.fittedQuickWindowOrigin(
+    x: Float, y: Float, w: Float, h: Float,
+    fallbackParentW: Float, fallbackParentH: Float,
+): WindowOrigin? {
+    if (isFloatingWindowUnpositioned(x, y)) return null
+    if (w <= 0f || h <= 0f) return null
+    val parentW = if (floatingHostWidthPx > 0f) floatingHostWidthPx else fallbackParentW
+    val parentH = if (floatingHostHeightPx > 0f) floatingHostHeightPx else fallbackParentH
+    fitWindowInsideParent(x, y, w, h, parentW, parentH, clampScratch)
+    if (clampScratch.x == x && clampScratch.y == y) return null
+    return clampScratch
+}
+
+/** OKLCH 小窗整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickOklchInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickOklchWindowX, quickOklchWindowY, quickOklchWindowWidth, quickOklchWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickOklchWindowX = o.x
+    quickOklchWindowY = o.y
+    return true
+}
+
+/** 颜色小窗整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickColorInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickColorWindowX, quickColorWindowY, quickColorWindowWidth, quickColorWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickColorWindowX = o.x
+    quickColorWindowY = o.y
+    return true
+}
+
+/** 快捷操作栏整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickActionInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickActionWindowX, quickActionWindowY, quickActionWindowWidth, quickActionWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickActionWindowX = o.x
+    quickActionWindowY = o.y
+    return true
+}
+
+/** 快捷画笔小窗整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickBrushInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickBrushWindowX, quickBrushWindowY, quickBrushWindowWidth, quickBrushWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickBrushWindowX = o.x
+    quickBrushWindowY = o.y
+    return true
+}
+
+/** 图层小窗整窗入屏, 返回坐标是否被改动 */
+internal fun PaintViewModel.fitQuickLayerInsideHost(fallbackParentW: Float, fallbackParentH: Float): Boolean {
+    val o = fittedQuickWindowOrigin(
+        quickLayerWindowX, quickLayerWindowY, quickLayerWindowWidth, quickLayerWindowHeight,
+        fallbackParentW, fallbackParentH,
+    ) ?: return false
+    quickLayerWindowX = o.x
+    quickLayerWindowY = o.y
+    return true
+}

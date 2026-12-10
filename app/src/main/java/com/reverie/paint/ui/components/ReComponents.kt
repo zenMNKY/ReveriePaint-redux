@@ -2093,13 +2093,6 @@ fun DragPillHandle(
     Box(
         modifier = modifier
             .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
-            .then(
-                if (onClick != null) {
-                    Modifier.pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) }
-                } else {
-                    Modifier
-                },
-            )
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { onDragStart() },

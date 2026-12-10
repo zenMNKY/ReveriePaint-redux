@@ -555,20 +555,6 @@ object LocalBackupEngine {
                 onProgress(processed, totalItems, f.name)
             }
 
-            // 用户导入的字体文件 + 字体清单 / 分组 (清单只记文件名, 恢复时按本机路径重新登记)
-            for (f in customFontFiles) {
-                writeFileToZip(zip, CUSTOM_FONTS_PREFIX + f.name, f)
-                processed++
-                onProgress(processed, totalItems, f.name)
-            }
-            if (fontStateJson != null) {
-                zip.putNextEntry(ZipEntry(FONT_STATE_ENTRY))
-                zip.write(fontStateJson.toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
-                processed++
-                onProgress(processed, totalItems, "字体清单与分组")
-            }
-
             zip.flush()
         }
     }
@@ -1049,8 +1035,6 @@ object LocalBackupEngine {
         }
 
         prefApplier?.invoke(pendingPrefsJson, pendingPalettesJson, pendingShortcutsJson)
-        // 字体文件都落盘之后再登记清单与分组
-        pendingFontStateJson?.let { json -> runCatching { fontsApplier?.invoke(json) } }
 
         // 合并创作统计
         pendingCreationStatsJson?.let { incStats ->

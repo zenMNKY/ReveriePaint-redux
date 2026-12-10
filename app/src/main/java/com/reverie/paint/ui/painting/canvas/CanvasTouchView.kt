@@ -202,6 +202,7 @@ class CanvasTouchView(context: Context) : View(context) {
 
     // 侧键按住=临时橡皮 (Samsung Notes 语义): 仅在笔接触的事件流中更新, 抬笔后由下一次落笔重判
     internal var tempEraseActive = false
+    internal var tempNavTool: Tool? = null
 
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER, 施德楼/Surface/Wacom EMR 笔尾): 倒转笔身时直接生效为橡皮
     internal var physicalEraserActive = false
