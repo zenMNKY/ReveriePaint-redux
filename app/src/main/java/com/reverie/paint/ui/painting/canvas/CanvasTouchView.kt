@@ -1298,9 +1298,6 @@ class CanvasTouchView(context: Context) : View(context) {
                 android.util.Log.w("ReveriePerf", "Failed to init XiaomiMotionPredictor: ${t.message}")
             }
         }
-        if (androidxMotionPredictor == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            androidxMotionPredictor = com.reverie.paint.core.stylus.AndroidXMotionPredictor(this)
-        }
         post { updateSystemGestureExclusion() }
     }
 
@@ -1375,7 +1372,6 @@ class CanvasTouchView(context: Context) : View(context) {
         huaweiPredictor = null
         xiaomiPredictor?.destroy()
         xiaomiPredictor = null
-        androidxMotionPredictor = null
         clearPredictionState(triggerInvalidate = false)
         safeEndSymmetryUndoMacro()
         resetMirrorBranches()

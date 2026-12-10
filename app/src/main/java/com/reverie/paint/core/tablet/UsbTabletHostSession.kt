@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.reverie.paint.model.MutableTabletHidFrame
 import com.reverie.paint.model.ParsedDigitizerLayout
 import com.reverie.paint.model.TabletVendorFamily
@@ -161,7 +162,8 @@ internal class UsbTabletHostSession(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 appContext.registerReceiver(usbReceiver, filter, Context.RECEIVER_EXPORTED)
             } else {
-                appContext.registerReceiver(usbReceiver, filter)
+                // 旧系统走 ContextCompat 并显式声明 EXPORTED (targetSdk>=34 时 lint 要求必须带导出标志, 低版本会忽略该标志)
+                ContextCompat.registerReceiver(appContext, usbReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
             }
             receiverRegistered = true
         } catch (t: Throwable) {

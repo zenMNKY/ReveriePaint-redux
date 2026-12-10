@@ -992,8 +992,8 @@ class PaintViewModel : ViewModel() {
     var genericSideButtonErase by mutableStateOf(true)
     var genericHapticsEnabled by mutableStateOf(true)
 
-    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态 (默认关闭, 避免部分品牌数位板出现兼容问题, 连上后按需手动开启)
-    var tabletAdapterEnabled by mutableStateOf(false)
+    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
+    var tabletAdapterEnabled by mutableStateOf(true)
     var tabletDriverMode by mutableStateOf("SYSTEM_MOTION") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
     var tabletRotationMode by mutableStateOf("DEG_0") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
     var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"
@@ -2234,38 +2234,6 @@ class PaintViewModel : ViewModel() {
      */
     internal val prefs: android.content.SharedPreferences
         get() = appContext.getSharedPreferences("paint_prefs", android.content.Context.MODE_PRIVATE)
-
-    /**
-     * 笔尖落点校正量 (设备自然方向 px)。
-     * 展示与微调时按当前屏幕朝向换算 (见 core 的 stylusTipOffsetForDisplay 系列函数)，
-     * 因此横竖屏切换不会把补偿方向拧反。经 prefs 持久化 (keys: stylus_tip_offset_x / stylus_tip_offset_y)。
-     */
-    var stylusTipOffset: StylusTipOffset by mutableStateOf(StylusTipOffset(0f, 0f))
-
-    internal var stylusTipOffsetPrefsLoaded = false
-
-    /** 惰性从 prefs 加载笔尖落点校正 (首次访问时调用) */
-    internal fun ensureStylusTipOffsetLoaded() {
-        if (stylusTipOffsetPrefsLoaded) return
-        stylusTipOffsetPrefsLoaded = true
-        if (!::appContext.isInitialized) return
-        val prefs = this.prefs
-        stylusTipOffset = StylusTipOffset(
-            prefs.getFloat("stylus_tip_offset_x", 0f),
-            prefs.getFloat("stylus_tip_offset_y", 0f),
-        )
-    }
-
-    /** 把笔尖落点校正写回 prefs */
-    internal fun persistStylusTipOffset(offset: StylusTipOffset) {
-        if (!::appContext.isInitialized) return
-        val prefs = this.prefs
-        prefs.edit()
-            .putFloat("stylus_tip_offset_x", offset.x)
-            .putFloat("stylus_tip_offset_y", offset.y)
-            .apply()
-    }
-
 
     var selectionMask: ByteArray? by mutableStateOf(null)
     var hasSelection by mutableStateOf(false)

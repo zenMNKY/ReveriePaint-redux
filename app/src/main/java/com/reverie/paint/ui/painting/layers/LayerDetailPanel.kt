@@ -1364,6 +1364,15 @@ internal fun LayerDetailPage(
                     OpItem(R.drawable.ic_flip_h, stringResource(R.string.layer_op_flip_h), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerHorizontal(index) }
                     OpItem(R.drawable.ic_flip_v, stringResource(R.string.layer_op_flip_v), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerVertical(index) }
                 }
+                // 向下转移 (类似 CSP「转移到下方图层」): 把本层内容合进下一层, 本层保留为空层。文字层 / 滤镜层 / 填充层 / 图层组不适用
+                OpItem(
+                    R.drawable.ic_arrow_down,
+                    stringResource(R.string.layer_op_transfer_down),
+                    enabled = !isBg && index > 1 && !isFilterLayer && !isFillLayer && !isTextLayer && layer?.isGroup != true &&
+                        layer?.locked != true && canModifyProps,
+                ) {
+                    vm.transferDown(index)
+                }
                 OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_down), enabled = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete) {
                     vm.mergeDown(index)
                     onBack()
