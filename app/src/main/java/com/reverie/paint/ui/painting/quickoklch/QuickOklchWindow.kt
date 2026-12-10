@@ -472,6 +472,17 @@ fun QuickOklchWindow(
                             )
                         }
 
+                        OklchPickerMode.HUE_PLANE -> {
+                            // 视角 1: 恒定色相 L-C 切片平面 + 色相滑块
+                            OklchLCSlicePlaneView(
+                                oklch = currentOklch,
+                                onColorChange = { updateColor(it) },
+                                onInteractionStart = { isInteracting = true },
+                                onInteractionEnd = { isInteracting = false },
+                                onEditNumeric = { target -> directInputTarget = target },
+                            )
+                        }
+
                         OklchPickerMode.LIGHTNESS_WHEEL -> {
                             // 视角 2: 恒定感知明度色轮 + 明度滑块
                             OklchLightnessWheelView(

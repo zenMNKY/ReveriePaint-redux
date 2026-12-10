@@ -629,7 +629,7 @@ private fun FontItemCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDelete),
+                    .clickable(onClick = onGroups),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

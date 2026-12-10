@@ -994,69 +994,6 @@ internal fun QuickColorPalettesTab(
             onColorSelect = onColorSelected,
         )
 
-        // 2. 当前调色板标题与一键添加按键
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.color_recent_colors),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Morandi.text,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-
-            // [+] 存入色板按键
-            val addSource = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(5.dp))
-                    .background(Morandi.panelHi)
-                    .pressScale(addSource)
-                    .clickable(
-                        interactionSource = addSource,
-                        indication = null,
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (activePalette != null) {
-                            vm.addColorToPalette(activePalette.id, vm.brushColor)
-                            vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
-                        }
-                    }
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_plus),
-                    contentDescription = stringResource(R.string.quick_color_add_palette),
-                    tint = Morandi.text,
-                    modifier = Modifier.size(10.dp),
-                )
-                Text(
-                    text = stringResource(R.string.clear),
-                    fontSize = 10.sp,
-                    color = Morandi.subText,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.clearRecentColors()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
-        }
-
-        SquarePaletteSwatchesGrid(
-            colors = vm.recentColors,
-            selectedColor = vm.brushColor,
-            onColorSelect = onColorSelected,
-        )
-
         Spacer(Modifier.height(6.dp))
 
         // 2. 色板分组 (可折叠 / 排序 / 拖动重排色块)

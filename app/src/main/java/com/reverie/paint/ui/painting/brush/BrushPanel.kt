@@ -280,15 +280,6 @@ fun BrushPanel(
         }
     }
 
-    // Preload thumbnails in background to eliminate UI thread decoding during scroll
-    LaunchedEffect(vm.brushPresets) {
-        withContext(Dispatchers.IO) {
-            vm.brushPresets.forEach { preset ->
-                BrushThumbCache.preload(preset.name, preset.thumbBytes)
-            }
-        }
-    }
-
     // Auto heal: if brush presets are empty when opening the panel, trigger reload
     LaunchedEffect(Unit) {
         if (vm.brushPresets.isEmpty() && !vm.isBrushPresetsLoading) {
@@ -2133,7 +2124,7 @@ private fun PresetGridCard(
                 .background(Morandi.panel.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center
         ) {
-            val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+            val bmp = rememberPresetThumb(preset)
             if (bmp != null) {
                 Image(
                     bitmap = bmp.asImageBitmap(),
@@ -2303,7 +2294,7 @@ private fun PresetTwoColumnCard(
                 modifier = Modifier.size(20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+                val bmp = rememberPresetThumb(preset)
                 if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
@@ -2440,7 +2431,7 @@ private fun PresetListRow(
                 modifier = Modifier.size(iconSize),
                 contentAlignment = Alignment.Center
             ) {
-                val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+                val bmp = rememberPresetThumb(preset)
                 if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
