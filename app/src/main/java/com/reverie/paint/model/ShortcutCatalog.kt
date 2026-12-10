@@ -374,10 +374,10 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_layer_duplicate, "LeftCtrl + J"))
     add(def("layer_delete", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.shortcut_def_layer_delete, "Delete", "Backspace"))
-    add(def("layer_merge_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
-        R.string.shortcut_def_layer_merge_down, "LeftCtrl + E"))
     add(def("layer_transfer_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.layer_op_transfer_down))
+    add(def("layer_merge_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_merge_down, "LeftCtrl + E"))
     add(def("layer_clear", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.shortcut_def_layer_clear))
     add(def("layer_toggle_vis", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
@@ -416,10 +416,10 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_layer_invert_mask))
     add(def("layer_remove_mask", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
         R.string.shortcut_def_layer_remove_mask))
-    add(def("layer_fill_fg", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
-        R.string.shortcut_def_layer_fill_fg))
     add(def("layer_to_selection", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
         R.string.shortcut_def_layer_to_selection))
+    add(def("layer_fill_fg", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
+        R.string.shortcut_def_layer_fill_fg))
 
     // ---- 选区 ----
     add(defRepeat("selection_expand", ShortcutCategory.SELECTION, ShortcutSection.SELECT_BASE,

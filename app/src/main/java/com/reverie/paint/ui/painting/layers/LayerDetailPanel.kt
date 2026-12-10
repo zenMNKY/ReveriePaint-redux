@@ -1308,6 +1308,10 @@ internal fun LayerDetailPage(
                         triggerSelectFromLayer()
                     }
                 }
+                // 蒙版也可以用前景色整层填充 (白 = 显示, 黑 = 隐藏)
+                OpItem(R.drawable.ic_fill, stringResource(R.string.shortcut_def_layer_fill_fg), enabled = canEditMask && layer?.locked != true) {
+                    vm.fillLayerForeground(index)
+                }
                 OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_remove_mask), enabled = canModifyProps) {
                     if (vm.ensureCollabLayerPropsEditable(index)) {
                         vm.removeMask(index)
@@ -1317,10 +1321,6 @@ internal fun LayerDetailPage(
                 }
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true, enabled = canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
-                }
-                // 蒙版也可以用前景色整层填充 (白 = 显示, 黑 = 隐藏)
-                OpItem(R.drawable.ic_fill, stringResource(R.string.shortcut_def_layer_fill_fg), enabled = canEditMask && layer?.locked != true) {
-                    vm.fillLayerForeground(index)
                 }
             }
         } else {
@@ -1360,10 +1360,6 @@ internal fun LayerDetailPage(
                 }
                 OpItem(R.drawable.ic_flip_h, stringResource(R.string.layer_op_flip_h), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerHorizontal(index) }
                 OpItem(R.drawable.ic_flip_v, stringResource(R.string.layer_op_flip_v), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerVertical(index) }
-                OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_down), enabled = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete) {
-                    vm.mergeDown(index)
-                    onBack()
-                }
                 // 向下转移 (类似 CSP「转移到下方图层」): 把本层内容合进下一层, 本层保留为空层。文字层 / 滤镜层 / 填充层 / 图层组不适用
                 OpItem(
                     R.drawable.ic_arrow_down,
@@ -1373,8 +1369,22 @@ internal fun LayerDetailPage(
                 ) {
                     vm.transferDown(index)
                 }
+                OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_down), enabled = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete) {
+                    vm.mergeDown(index)
+                    onBack()
+                }
                 OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer), enabled = !isFilterLayer) {
                     triggerSelectFromLayer()
+                }
+                // 用前景色填充整层: 只对像素图层有意义 (图层组 / 填充层 / 滤镜层 / 笔画层 / 文字层不显示)
+                if (!isFilterLayer && !isFillLayer && !isStrokeLayer && !isTextLayer && layer?.isGroup != true) {
+                    OpItem(
+                        R.drawable.ic_fill,
+                        stringResource(R.string.shortcut_def_layer_fill_fg),
+                        enabled = layer?.locked != true && canModifyProps,
+                    ) {
+                        vm.fillLayerForeground(index)
+                    }
                 }
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true || isBg, enabled = !isBg && canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
@@ -1410,16 +1420,6 @@ internal fun LayerDetailPage(
                             vm.rasterizeLayer(index)
                             onBack()
                         }
-                    }
-                }
-                // 用前景色填充整层: 只对像素图层有意义 (图层组 / 填充层 / 滤镜层 / 笔画层 / 文字层不显示)
-                if (!isFilterLayer && !isFillLayer && !isStrokeLayer && !isTextLayer && layer?.isGroup != true) {
-                    OpItem(
-                        R.drawable.ic_fill,
-                        stringResource(R.string.shortcut_def_layer_fill_fg),
-                        enabled = layer?.locked != true && canModifyProps,
-                    ) {
-                        vm.fillLayerForeground(index)
                     }
                 }
             }

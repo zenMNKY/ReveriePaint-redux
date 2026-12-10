@@ -816,18 +816,6 @@ internal fun LayerListView(
                 val canDeleteSel = !vm.collab.isActive ||
                     (vm.canDeleteLayerInCollab(selLayer) && vm.isLayerTypeSupportedInCollab(selLayer))
                 TopIcon(
-                    resId = R.drawable.ic_merge_down,
-                    desc = stringResource(R.string.layer_op_merge_down),
-                    enabled = selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true && canDeleteSel,
-                    onClick = {
-                        val now = System.currentTimeMillis()
-                        if (now - lastLayerOpTime > 350L && selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true) {
-                            lastLayerOpTime = now
-                            vm.mergeDown(selectedIndex)
-                        }
-                    },
-                )
-                TopIcon(
                     resId = R.drawable.ic_arrow_down,
                     desc = stringResource(R.string.layer_op_transfer_down),
                     enabled = selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true,
@@ -836,6 +824,18 @@ internal fun LayerListView(
                         if (now - lastLayerOpTime > 350L && selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true) {
                             lastLayerOpTime = now
                             vm.transferDown(selectedIndex)
+                        }
+                    },
+                )
+                TopIcon(
+                    resId = R.drawable.ic_merge_down,
+                    desc = stringResource(R.string.layer_op_merge_down),
+                    enabled = selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true && canDeleteSel,
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        if (now - lastLayerOpTime > 350L && selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true) {
+                            lastLayerOpTime = now
+                            vm.mergeDown(selectedIndex)
                         }
                     },
                 )
