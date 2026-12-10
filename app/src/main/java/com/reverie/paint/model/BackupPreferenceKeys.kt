@@ -10,11 +10,16 @@ object BackupPreferenceKeys {
         "stylusHapticsEnabled", "stylusHapticsIntensity",
         "stylusAudioEnabled", "stylusAudioVolume", "stylusAudioType",
         "stylusStrokePredictionEnabled", "stylusFrontBufferPreviewEnabled",
+        // 笔尖落点校准 (设备/笔个体固定偏差); 同机备份恢复应保留, 换机恢复用户可一键复位
+        "stylusTipOffsetX", "stylusTipOffsetY",
         "frontBufferPredictionEnabled", "stylusPredictionLastAlgorithm",
         "oppoPencilModelMode", "oppoDoubleTapAction", "oppoSlideAction",
         "oppoSlideSensitivity", "oppoInPenHapticsEnabled",
         "samsungSideButtonErase", "samsungSingleClickAction",
         "samsungDoubleClickAction", "samsungLongPressAction",
+        "spenAirSwipeLeftAction", "spenAirSwipeRightAction",
+        "spenAirSwipeUpAction", "spenAirSwipeDownAction",
+        "spenAirCircleCwAction", "spenAirCircleCcwAction",
         "huaweiPencilModelMode", "huaweiDoubleTapAction", "huaweiSqueezeAction",
         "huaweiSingleClickAction", "huaweiLongPressAction", "huaweiSideButtonErase", "huaweiHapticsEnabled",
         "honorPencilModelMode", "honorDoubleTapAction", "honorSingleClickAction",
@@ -32,8 +37,16 @@ object BackupPreferenceKeys {
         "tabletMappingScope", "tabletAspectMode", "tabletAntiTouchBypassEnabled",
     )
 
+    /** 仅属于单台设备物理屏幕/笔尖偏差的本地校准键，WebDAV 跨设备同步时不覆写。 */
+    private val deviceLocalCalibrationKeys = setOf(
+        "stylusTipOffsetX",
+        "stylusTipOffsetY",
+    )
+
     // 保留旧备份的命名；不要按整个品牌前缀匹配，免得把未来无关配置也带入此模块。
     fun isStylus(key: String): Boolean = key in stylusKeys || key.startsWith("stylus_")
 
     fun isShortcutOrStylus(key: String): Boolean = key == "shortcut_bindings" || isStylus(key)
+
+    fun isDeviceLocalCalibration(key: String): Boolean = key in deviceLocalCalibrationKeys
 }

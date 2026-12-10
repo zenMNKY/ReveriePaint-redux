@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.executeStylusAction
 import com.reverie.paint.model.GenericButtonKind
@@ -50,12 +51,6 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
     override val isSideButtonPressed: Boolean
         get() = trackers.values.any { it.isDown }
-    override val isPrimaryButtonHeld: Boolean
-        get() = trackers[GenericButtonKind.PRIMARY]?.isDown == true
-    override val isSecondaryButtonHeld: Boolean
-        get() = trackers[GenericButtonKind.SECONDARY]?.isDown == true
-    override val isTertiaryButtonHeld: Boolean
-        get() = trackers[GenericButtonKind.TERTIARY]?.isDown == true
 
     private fun trackerFor(kind: GenericButtonKind): GenericSideButtonTracker =
         trackers[kind] ?: GenericSideButtonTracker().also { trackers[kind] = it }
@@ -64,15 +59,16 @@ class GenericStylusAdapter : StylusBrandAdapter {
         val hw = StylusHardwareInspector.inspect(context)
         val connectedPenName = hw.deviceName
         val batterySuffix = hw.batteryPercent?.let { " · $it%" } ?: ""
+        val named = connectedPenName?.let { "$it$batterySuffix" }
         val deviceName = when {
-            vm.genericStylusEnabled && connectedPenName != null ->
-                "通用触控手写笔 ($connectedPenName$batterySuffix · 已启用映射)"
+            vm.genericStylusEnabled && named != null ->
+                context.getString(R.string.stylus_generic_device_enabled_named, named)
             vm.genericStylusEnabled ->
-                "通用触控手写笔 (已启用三键/双击映射)"
-            connectedPenName != null ->
-                "通用触控手写笔 ($connectedPenName$batterySuffix · 未启用按键)"
+                context.getString(R.string.stylus_generic_device_enabled)
+            named != null ->
+                context.getString(R.string.stylus_generic_device_disabled_named, named)
             else ->
-                "通用触控手写笔 (标准触控协议·未启用按键)"
+                context.getString(R.string.stylus_generic_device_disabled)
         }
         return StylusDeviceDetected(
             brand = StylusBrand.GENERIC,
@@ -259,6 +255,19 @@ class GenericStylusAdapter : StylusBrandAdapter {
     private fun cancelPendingSingleClick() {
         pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
         pendingPrimarySingleClickRunnable = null
+    }
+
+    override fun flushPendingSingleClickOnTouchDown(
+        vm: PaintViewModel,
+        feedbackManager: StylusFeedbackManager,
+    ): Boolean {
+        val tracker = trackerFor(GenericButtonKind.PRIMARY)
+        if (tracker.isDown) return false
+        val runnable = pendingPrimarySingleClickRunnable ?: return false
+        handler.removeCallbacks(runnable)
+        pendingPrimarySingleClickRunnable = null
+        if (!tracker.consumePendingSingleClick()) return false
+        return dispatchAction(vm.genericPrimaryButtonAction, vm, feedbackManager)
     }
 
     private fun shouldIntercept(

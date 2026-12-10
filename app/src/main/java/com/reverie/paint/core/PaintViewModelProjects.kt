@@ -801,6 +801,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     var loaded3DStates: List<com.reverie.paint.model.Model3DState> = emptyList()
     var loadedTextStates: List<Triple<Long, String, List<com.reverie.paint.model.TypographyConfig>>> = emptyList()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
+    var loadedCreatedTime = 0L
     var documentLoaded = false
     var isHealed = false
     val loadT0 = android.os.SystemClock.elapsedRealtime()
@@ -863,7 +864,12 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             elapsedSeconds = p.elapsedSeconds
             // 统计基线对齐存档值: 重开工程时不该把历史时长再记进今天一次
             resetStatsBaseline()
-            canvasCreatedTime = if (p.lastModified > 0) p.lastModified else System.currentTimeMillis()
+            canvasCreatedTime = when {
+                loadedCreatedTime > 0L -> loadedCreatedTime
+                p.createdTime > 0L -> p.createdTime
+                p.lastModified > 0L -> p.lastModified
+                else -> System.currentTimeMillis()
+            }
             colorMode = p.colorMode
             syncLayersFromNative()
             // 折叠状态按"名字/名字@序号"还原成层 id 键 —— 必须晚于 syncLayersFromNative,
@@ -925,20 +931,28 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             }
             editingTextLayerId = null
             editingTextItemId = null
+            toolBeforeTextLayer = null
             frontBufferQuietUntilMs = FrontBufferQuiet.onDocumentLoaded(
                 android.os.SystemClock.uptimeMillis(),
                 PaintViewModel.NEW_CANVAS_FRONT_BUFFER_QUIET_MS,
             )
             startPaintingTimer()
             if (isBrushPresetsLoading || !brushPresetsLoaded || brushPresets.isEmpty()) {
+                val waitForBrushSync = isUpdatingBuiltInBrushes || needsBuiltInBrushSync()
                 loadBrushPresets()
-                isBlockingLoading = true
-                blockingLoadingMessage = getString(R.string.brush_presets_loading)
+                if (waitForBrushSync) {
+                    isBlockingLoading = true
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating)
+                } else {
+                    isBlockingLoading = false
+                    primeActiveBrushForCanvasEntry()
+                }
             } else {
                 isBlockingLoading = false
                 val targetTool = currentToolId.ifBlank { "brush" }
                 applyTool(targetTool, force = true)
             }
+            syncTextLayerToolLockState()
             // 遮罩留到新文档的第一帧真的上屏为止: 从 discardTileGridForDocumentSwitch 起
             // 画布就不画任何文档像素了 (旧网格已作废、旧整图缓冲已放掉), 提前撤遮罩只会
             // 让用户看到一片空白 —— 那正是上一次"加载前清 displayBitmap"被回退的原因。
@@ -1016,6 +1030,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 displayBufferInvalid = true
                 // 新文档的撤销栈是 C++ 侧新建的, 每次都要重新应用历史上限
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
+                ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
                 refreshSavedSelections()
@@ -1030,6 +1045,9 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                             if (metaEntry != null) {
                                 val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
                                 val json = JSONObject(text)
+                                loadedCreatedTime = com.reverie.paint.model.RevpMetadataTime.parseCreatedTimeMillis(
+                                    json.opt("createdTime"),
+                                )
                                 val idx = json.optInt("selectedLayerIndex", json.optInt("activeLayerIndex", json.optInt("currentLayerIndex", -1)))
                                 if (idx in 0 until nLayers) {
                                     targetLayer = idx
@@ -1580,6 +1598,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
     var h = 1920
     var strokes = 0
     var elapsed = 0L
+    var createdTime = 0L
     var dpi = 300
     var layerCount = 1
     var selectedLayerIndex = -1
@@ -1606,6 +1625,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
                     dpi = json.optInt("dpi", 300)
                     strokes = json.optInt("strokeCount", 0)
                     elapsed = json.optLong("elapsedSeconds", 0L)
+                    createdTime = com.reverie.paint.model.RevpMetadataTime.parseCreatedTimeMillis(json.opt("createdTime"))
                     colorModeStr = json.optString("colorMode", "RGB 8-bit")
                     layerCount = json.optJSONArray("layers")?.length() ?: 1
                     selectedLayerIndex = json.optInt("selectedLayerIndex", json.optInt("activeLayerIndex", json.optInt("currentLayerIndex", -1)))
@@ -1673,6 +1693,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
             previewPath = previewPath,
             strokeCount = strokes,
             elapsedSeconds = elapsed,
+            createdTime = createdTime,
             lastModified = f.lastModified(),
             layerCount = layerCount,
             selectedLayerIndex = selectedLayerIndex,
@@ -2141,6 +2162,8 @@ private fun PaintViewModel.performGoHomeNow() {
     resetPanelSessionState()
     // 释放切层闪现位图池, 避免回到主页时常驻内存
     resetLayerFlashState()
+    // 离开画布时清理笔刷/图元缓存并通知 C++ 资源池释放非活跃条目
+    releaseReclaimableCaches(aggressive = true)
     // 释放 native 文档: g_core 是进程级单例, 不释放则旧 KisImage (所有图层
     // tile) 一直驻留内存, 重新打开时新旧文档共存推高峰值内存 (大文档被 LMK
     // 杀进程)。排队到渲染线程, FIFO 保证已排队的引擎操作先完成; 之后残留的
@@ -2288,9 +2311,15 @@ internal fun PaintViewModel.startPainting(
             )
             startPaintingTimer()
             if (isBrushPresetsLoading || !brushPresetsLoaded || brushPresets.isEmpty()) {
+                val waitForBrushSync = isUpdatingBuiltInBrushes || needsBuiltInBrushSync()
                 loadBrushPresets()
-                isBlockingLoading = true
-                blockingLoadingMessage = getString(R.string.brush_presets_loading)
+                if (waitForBrushSync) {
+                    isBlockingLoading = true
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating)
+                } else {
+                    isBlockingLoading = false
+                    primeActiveBrushForCanvasEntry()
+                }
             } else {
                 isBlockingLoading = false
                 val targetTool = currentToolId.ifBlank { "brush" }
@@ -2315,6 +2344,7 @@ internal fun PaintViewModel.startPainting(
             refreshPanels()
             active3DLayers = emptyMap()
             activeTextLayers = emptyMap()
+            toolBeforeTextLayer = null
             editingTextLayerId = null
             editingTextItemId = null
             show3DPosePanel = false
@@ -2348,6 +2378,7 @@ internal fun PaintViewModel.startPainting(
                 clearInheritedRevAssets()
                 syncLayersFromNative()
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
+                ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
                 if (animation) {

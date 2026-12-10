@@ -29,7 +29,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -133,6 +132,7 @@ fun QuickColorWindow(
     val isCollapsed = vm.quickColorCollapsed
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
     // 顶部「面板偏好」菜单(随笔尖弹出 / 落笔自动收起)
     var quickColorSettingsOpen by remember { mutableStateOf(false) }
 
@@ -190,8 +190,7 @@ fun QuickColorWindow(
 
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
-        // 折叠态为圆角方块 (不是圆), 展开态与上游一致
-        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
+        if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
 
     // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
@@ -245,6 +244,9 @@ fun QuickColorWindow(
                     windowSize = size
                     vm.quickColorWindowWidth = size.width.toFloat()
                     vm.quickColorWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickColorAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -278,6 +280,7 @@ fun QuickColorWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -285,8 +288,14 @@ fun QuickColorWindow(
                                         vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickColorState() },
-                                onDragCancel = { vm.persistQuickColorState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickColorState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickColorState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickColorWindowX += dragAmount.x
@@ -327,19 +336,16 @@ fun QuickColorWindow(
                 ) {
                     // 1. 顶部操作栏: 拖动手柄 (独立居中，避免与操作项重叠)
                     DragPillHandle(
-                        // 点击顶部居中把手收起为色块图标 (与 OKLCH / 图层小窗一致)
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.quickColorCollapsed = true
-                            vm.persistQuickColorState()
-                        },
-                        onDrag = { dragAmount ->
+                        onDragStart = {
+                            isDragging = true
                             if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
                                 val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                 val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
                                 vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
                                 vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                             }
+                        },
+                        onDrag = { dragAmount ->
                             vm.quickColorWindowX += dragAmount.x
                             vm.quickColorWindowY += dragAmount.y
                             vm.clampQuickWindowsToSafeArea(
@@ -348,7 +354,10 @@ fun QuickColorWindow(
                                 density.density,
                                 persist = false,
                             )
-                            vm.persistQuickColorState()
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            vm.persistQuickColorState(updateAnchor = true)
                         },
                         modifier = Modifier.onGloballyPositioned { coords ->
                             val root = windowCoords ?: return@onGloballyPositioned
@@ -949,7 +958,7 @@ internal fun QuickColorPalettesTab(
             .height(182.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        // 1. 记忆色区域 (上游 v1.12 新增): 最近用过的颜色 + 清除
+        // 1. 记忆色区域
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -963,6 +972,69 @@ internal fun QuickColorPalettesTab(
                 maxLines = 1,
             )
             if (vm.recentColors.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.clear),
+                    fontSize = 10.sp,
+                    color = Morandi.subText,
+                    modifier = Modifier
+                        .clip(Theme.cornerShape(4.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.clearRecentColors()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+
+        SquarePaletteSwatchesGrid(
+            colors = vm.recentColors,
+            selectedColor = vm.brushColor,
+            onColorSelect = onColorSelected,
+        )
+
+        // 2. 当前调色板标题与一键添加按键
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.color_recent_colors),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Morandi.text,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+
+            // [+] 存入色板按键
+            val addSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .clip(Theme.cornerShape(5.dp))
+                    .background(Morandi.panelHi)
+                    .pressScale(addSource)
+                    .clickable(
+                        interactionSource = addSource,
+                        indication = null,
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (activePalette != null) {
+                            vm.addColorToPalette(activePalette.id, vm.brushColor)
+                            vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
+                        }
+                    }
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_plus),
+                    contentDescription = stringResource(R.string.quick_color_add_palette),
+                    tint = Morandi.text,
+                    modifier = Modifier.size(10.dp),
+                )
                 Text(
                     text = stringResource(R.string.clear),
                     fontSize = 10.sp,

@@ -65,7 +65,7 @@ fun TopBar(
     val context = androidx.compose.ui.platform.LocalContext.current
     val shape = if (isFloating) {
         Theme.cornerShape(18.dp)
-    } else if (!vm.topBarAtEnd) {
+    } else if (vm.leftHandMode) {
         androidx.compose.foundation.shape.RoundedCornerShape(bottomEnd = Theme.corner(16.dp))
     } else {
         androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = Theme.corner(16.dp))

@@ -139,12 +139,16 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
         Tool.ZOOM -> toggleZoomTool()
         // 临时吸管: 取一次色就回到之前的工具 (数位笔「吸管取色」动作也走这条 id)
         Tool.PICKER -> {
+            if (isCurrentLayerText) {
+                showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)
+                return true
+            }
             applyTool("picker")
             isTemporaryPicker = true
         }
         // 视图类工具不进目录（走 PANELS），其余一律走统一的工具切换入口
         Tool.REFERENCE, Tool.SHORTCUT, Tool.QUICK_BRUSH, Tool.QUICK_COLOR,
-        Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.QUICK_MENU, Tool.COUNTDOWN, Tool.DRAWING_GUIDE,
+        Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.COUNTDOWN, Tool.DRAWING_GUIDE,
         Tool.SYMMETRY, Tool.PERSPECTIVE, Tool.SHADING_ASSIST,
         -> return false
 
@@ -214,7 +218,7 @@ private fun PaintViewModel.executeLayerShortcutAction(id: String): Boolean {
         // 用 UI 镜像读当前状态, 避免在按键路径上额外做一次 JNI 读取 (与快捷面板 ALPHA_LOCK 一致)
         "layer_alpha_lock" -> {
             val layer = currentLayerUi()
-            if (layer != null && !layer.isBackground && layer.nodeType != 3) {
+            if (layer != null && !layer.isBackground && layer.nodeType != 3 && !activeTextLayers.containsKey(layer.id)) {
                 setLayerAlphaLocked(layer.index, !layer.alphaLocked)
             }
         }

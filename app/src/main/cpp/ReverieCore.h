@@ -46,6 +46,7 @@ class KisPaintLayer;
 class PuppetWarpEngine;
 class KisPainter;
 class KisDistanceInformation;
+class ReverieBrushResourcePool;
 
 class ReverieUndoStore;
 class KisTransaction;
@@ -503,6 +504,7 @@ public:
     void expandSelection(int px);
     void contractSelection(int px);
     void applySelectionExpandContract(int px);
+    void applySelectionModifiers(int expandPx, int smoothRadius, int featherRadius);
     void smoothSelection(int radius);
     // Internal helpers used by file-scope selection functions
     KisPixelSelectionSP currentSelectionPixelSelection() const;
@@ -613,7 +615,8 @@ public:
                         int closeGap = 4,
                         int regionSelectionMethod = 0,
                         quint32 regionColorArgb = 0,
-                        bool includeContourRegions = false);
+                        bool includeContourRegions = false,
+                        bool erase = false);
 
     // Draw a shape: 0=line, 1=rect, 2=ellipse between two points
     void drawShape(int kind, int x1, int y1, int x2, int y2, bool filled = false);
@@ -636,11 +639,11 @@ public:
     // Magnetic lasso: edge-snapping path from 'from' to 'to' (Krita's
     // KisMagneticWorker logic, self-contained A* over a Sobel edge map)
     QVector<QPoint> magneticLasso(const QPoint &from, const QPoint &to, int radius);
-    void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4);
-    void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true);
+    void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
+    void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int smooth = 0);
     // Live tolerance preview session for magic wand & similar-color selection
     bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
-                               int expand = 0, int feather = 0, int closeGap = 4);
+                               int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
     void updateSelectionPreview(int tolerance);
     void commitSelectionPreview();
     void cancelSelectionPreview();
@@ -1036,6 +1039,7 @@ public:
     int loadBrushResources(const QString &dirPath);
     int loadPatternResources(const QString &dirPath);
     bool loadSingleBrushResource(const QString &baseName);
+    void setBrushCacheBudgetMb(int budgetMb);
     void ensureBrushForPreset(const QString &kppPath);
     bool loadBrushPreset(int index);
     bool loadBrushPresetFile(const QString &path);
@@ -1070,6 +1074,9 @@ public:
     void setBrushRotation(qreal v);
     void setBrushCompositeOp(const QString &op);
     void setBrushMirror(bool flipX, bool flipY);
+    // 大笔刷最小 dab 步长保护 (性能优先, 代价是笔触密度略低)。默认开, 用户可在设置里关闭。
+    // 切换后立即对当前预设重新应用间距, 不必等下次选笔刷或改尺寸。
+    void setMinDabStepEnabled(bool enabled);
     void setPresetIsEraser(bool eraser);
     bool scratchpadStart(int w, int h);
     bool scratchpadStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX = 0.0, qreal tiltY = 0.0, qreal rotation = 0.0);
@@ -1521,7 +1528,8 @@ private:
     // Krita brush engine state
     KisPaintOpPresetSP m_brushPreset;
     KisResourcesInterfaceSP m_brushResources;
-    QHash<QString, KisBrushSP> m_loadedBrushes;
+    QSharedPointer<ReverieBrushResourcePool> m_brushPool;
+    qint64 m_brushCacheBudgetBytes = 48LL * 1024 * 1024;
     QString m_brushDir;
     QString m_patternDir;
     QVector<QPair<QString, QString>> m_presets;  // name -> path
@@ -1544,7 +1552,8 @@ private:
     };
     QMutex m_presetInfoMutex;
     QHash<int, CachedPresetInfo> m_presetInfoCache;
-    QSet<QString> m_loadedResourceNames;
+    ReverieBrushResourcePool *ensureBrushPool();
+    void pinActivePresetResources();
     // 解析并缓存预设只读元数据; 失败返回 false (out 不保证有效)
     bool ensurePresetInfo(int index, CachedPresetInfo &out);
     KisPaintOpPresetSP loadPresetObjectFromPath(const QString &path, const QString &name);
@@ -1983,6 +1992,8 @@ private:
     bool m_strokeTxnActive = false;
     // experimentbrush 抬笔补最后不超过约 40ms 的扇形。默认开，不接 UI。
     bool m_fillTailFlushEnabled = true;
+    // 大笔刷最小 dab 步长保护 (Kotlin 设置项, 默认开)。关闭后恢复预设原始笔触密度。
+    bool m_minDabStepEnabled = true;
     // 调整层配置组装 (ReverieCoreAdjustment.cpp)
     static KisFilterConfigurationSP reverieMakeConfig(int filterType, double p1, double p2, double p3, double p4,
                                                       const QByteArray &lut = QByteArray());
@@ -2032,18 +2043,23 @@ private:
         int expand = 0;
         int feather = 0;
         int closeGap = 4;
+        int smooth = 0;
+        bool oldHasSelection = false;
         KisSelectionSP oldSel;
         QVector<quint8> oldMask;
+        QVector<quint8> rawMask;
         KisPaintDeviceSP sourceDevice;
         QVector<quint8> similarSourceBytes;
     };
     SelectionPreviewSession m_selPreview;
 
-    // Baseline for non-compounding expand/contract slider
-    bool m_expandBaselineValid = false;
-    KisSelectionSP m_expandBaselineSel;
-    QVector<quint8> m_expandBaselineMask;
-    KisSelectionSP m_expandBaselineResultSel;
+    // Baseline for non-compounding selection modifiers (expand/contract, smooth, feather)
+    bool m_selModBaselineValid = false;
+    KisSelectionSP m_selModResultSel;
+    QVector<quint8> m_selModBaseMask;
+    bool m_selModHasMerge = false;
+    int m_selModMergeMode = 0;
+    QVector<quint8> m_selModPreMergeMask;
 
     // Wrap a command push through the image's undo adapter and clear redo
     void pushUndoCommand(KUndo2Command *cmd);

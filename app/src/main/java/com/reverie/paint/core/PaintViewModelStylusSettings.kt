@@ -141,11 +141,38 @@ internal fun PaintViewModel.updateEyedropperSensitivity(level: Int) {
 }
 
 internal fun PaintViewModel.updateEyedropperOffsetEnabled(enable: Boolean) {
-    eyedropperOffsetEnabled = enable
+    val direction = if (enable) {
+        if (eyedropperOffsetDirection == com.reverie.paint.model.EyedropperOffsetDirection.NONE) {
+            com.reverie.paint.model.EyedropperOffsetDirection.TOP
+        } else {
+            eyedropperOffsetDirection
+        }
+    } else {
+        com.reverie.paint.model.EyedropperOffsetDirection.NONE
+    }
+    updateEyedropperOffsetDirection(direction)
+}
+
+internal fun PaintViewModel.updateEyedropperLoupeStyle(style: com.reverie.paint.model.EyedropperLoupeStyle) {
+    eyedropperLoupeStyle = style
     if (isAppContextReady()) {
         prefs
             .edit()
-            .putBoolean("eyedropperOffsetEnabled", enable)
+            .putString("eyedropperLoupeStyle", style.id)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateEyedropperOffsetDirection(
+    direction: com.reverie.paint.model.EyedropperOffsetDirection,
+) {
+    eyedropperOffsetDirection = direction
+    eyedropperOffsetEnabled = direction != com.reverie.paint.model.EyedropperOffsetDirection.NONE
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("eyedropperOffsetDirection", direction.id)
+            .putBoolean("eyedropperOffsetEnabled", eyedropperOffsetEnabled)
             .apply()
     }
 }
@@ -359,7 +386,6 @@ internal fun PaintViewModel.updateStylusAudioType(type: StylusAudioType) {
 
 internal fun PaintViewModel.updateStylusStrokePredictionEnabled(enabled: Boolean) {
     stylusStrokePredictionEnabled = enabled
-    motionPredictorEnabled = enabled
     if (enabled && frontBufferPredictionEnabled) {
         // 对称互斥: 打开旧开关时关闭新开关, 两者永不同时开启 (last wins)。
         updateFrontBufferPredictionEnabled(false)
@@ -723,9 +749,10 @@ internal fun PaintViewModel.executeStylusAction(action: com.reverie.paint.core.s
     executeShortcutAction(action.actionId, ephemeral = true)
     when (action) {
         com.reverie.paint.core.stylus.StylusAction.TOGGLE_ERASER -> {
+            val targetToolId = pendingToolIdAfterStroke ?: currentToolId
             showActionToast(
-                if (currentToolId == "eraser") R.string.toast_switched_to_eraser else R.string.toast_switched_to_brush,
-                if (currentToolId == "eraser") R.drawable.ic_eraser else R.drawable.ic_brush,
+                if (targetToolId == "eraser") R.string.toast_switched_to_eraser else R.string.toast_switched_to_brush,
+                if (targetToolId == "eraser") R.drawable.ic_eraser else R.drawable.ic_brush,
             )
         }
         com.reverie.paint.core.stylus.StylusAction.UNDO -> showActionToast(R.string.toast_undo, R.drawable.ic_undo)
@@ -842,4 +869,57 @@ internal fun PaintViewModel.getOrCreateStylusDriver(context: android.content.Con
     // 新建驱动时立即对齐场景门控, 避免在首页/回放页先预热一段
     driver.refreshAudioGate(isAppForeground)
     return driver
+}
+
+// ---------------------------------------------------------------- 笔尖落点校准
+
+/** 当前自然方向坐标系下的笔尖校准值 (存储格式, 与屏幕朝向无关) */
+internal fun PaintViewModel.stylusTipOffsetNatural(): StylusTipOffset =
+    StylusTipOffset(stylusTipOffsetX, stylusTipOffsetY).clamped()
+
+/** 指定 display rotation 下实际生效的修正量 (方向键/读数都按这个坐标系展示) */
+internal fun PaintViewModel.stylusTipOffsetForDisplay(displayRotation: Int): StylusTipOffset =
+    stylusTipOffsetNatural().toDisplay(displayRotation)
+
+/**
+ * 写入笔尖校准值 (形参是自然方向坐标系)。仅在自然方向下按键/点按时 rotation 传 0。
+ * 越界值会被收敛, 并立即落盘; 画布侧按需缓存, 不在此触发布局。
+ */
+internal fun PaintViewModel.updateStylusTipOffsetNatural(offset: StylusTipOffset) {
+    val clamped = offset.clamped()
+    if (clamped.x == stylusTipOffsetX && clamped.y == stylusTipOffsetY) return
+    stylusTipOffsetX = clamped.x
+    stylusTipOffsetY = clamped.y
+    if (isAppContextReady()) {
+        prefs.edit()
+            .putInt("stylusTipOffsetX", clamped.x)
+            .putInt("stylusTipOffsetY", clamped.y)
+            .apply()
+    }
+}
+
+/** 方向键/拖拽微调: [displayDx]/[displayDy] 以当前屏幕朝向为准 */
+internal fun PaintViewModel.nudgeStylusTipOffset(displayDx: Int, displayDy: Int, displayRotation: Int) {
+    val next = stylusTipOffsetForDisplay(displayRotation).nudged(displayDx, displayDy)
+    updateStylusTipOffsetNatural(next.toNatural(displayRotation))
+}
+
+/**
+ * 点按式自动校准: 用户在 [targetX],[targetY] 处瞄准却上报落在 [tapX],[tapY]。
+ * 四个坐标必须与 [displayRotation] 处于同一坐标系 (当前窗口的 px)。
+ */
+internal fun PaintViewModel.calibrateStylusTipFromTap(
+    targetX: Float,
+    targetY: Float,
+    tapX: Float,
+    tapY: Float,
+    displayRotation: Int,
+) {
+    val measured = StylusTipOffset.fromMissTap(targetX, targetY, tapX, tapY)
+    updateStylusTipOffsetNatural(measured.toNatural(displayRotation))
+}
+
+/** 复位: 取消一切补偿 (与 CLIP STUDIO 的"复位"一致) */
+internal fun PaintViewModel.resetStylusTipOffset() {
+    updateStylusTipOffsetNatural(StylusTipOffset.ZERO)
 }

@@ -618,7 +618,7 @@ class MainActivity : ComponentActivity() {
                     action == android.view.MotionEvent.ACTION_BUTTON_RELEASE
                 if (btn != 0 || lastGenericMotionButtonState != 0 || isButtonAction) {
                     lastGenericMotionButtonState = btn
-                    if (driver.onStylusMotionEvent(targetEv)) {
+                    if (driver.onStylusMotionEvent(targetEv) && action != android.view.MotionEvent.ACTION_HOVER_EXIT) {
                         return true
                     }
                 }
@@ -649,7 +649,10 @@ class MainActivity : ComponentActivity() {
                                 localX = targetEv.rawX - loc[0]
                                 localY = targetEv.rawY - loc[1]
                             }
-                            touchView.onDirectHover(localX, localY, action)
+                            // 鼠标是绝对定位设备, 不存在数字化仪偏差, 落点校准只作用于笔/手指
+                            val isMouseHover = targetEv.pointerCount > 0 &&
+                                targetEv.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_MOUSE
+                            touchView.onDirectHover(localX, localY, action, correctTipOffset = !isMouseHover)
                         }
 
                         // 核心防护：当手指正在双指缩放/旋转或触控作画时，在 Activity 顶层直接消费掉悬停事件，

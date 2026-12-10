@@ -72,6 +72,7 @@ internal fun CanvasTouchView.handleToolDown(
     eventTimeMs: Long = 0L,
 ) {
     val v = vm ?: return
+    toolBlockedUntilUp = false
     // 落笔时按用户偏好收起「临时态」快捷调色盘(默认不收起, 见 quickColorAutoHideOnStroke)
     v.dismissEphemeralQuickColor()
     // 不变式: 先发布裁剪快照, 再把触摸点提交给引擎。
@@ -129,7 +130,10 @@ internal fun CanvasTouchView.handleToolDown(
             return
         }
     }
-    if (activeLayer != null && v.activeTextLayers.containsKey(activeLayer.id) && isDrawingTool) {
+    if (activeLayer != null && v.activeTextLayers.containsKey(activeLayer.id) &&
+        t != Tool.TEXT && t != Tool.PAN && t != Tool.ZOOM && t != Tool.PICKER && t != Tool.MEASURE
+    ) {
+        toolBlockedUntilUp = true
         v.showActionToast(context.getString(R.string.canvas_toast_text_not_drawable), R.drawable.ic_text)
         return
     }
@@ -269,7 +273,7 @@ internal fun CanvasTouchView.handleToolDown(
             onPolyPoint?.invoke(docPos)
             isPolyPointPendingOnTouch = true
         }
-        Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeDown(docPos)
         }
         Tool.TEXT -> {
@@ -709,6 +713,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
     if (draggingGuideHandleIndex != -1) {
         if (handleGuideHandleDrag(docPos)) return
     }
+    if (toolBlockedUntilUp) return
 
     when (StrokeDispatch.toolForMove(strokeStarted, strokeTool, effTool())) {
         Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> {
@@ -934,7 +939,6 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 }
 
                 // 2. 笔尖前向超前预测计算 (分级放行：TIER_1/2/STAMP 放行，NONE 已在外层拦截)
-                androidxMotionPredictor?.record(event)
                 var predictionObtained = tryOemOrSystemPrediction(event, pointerIndex)
 
                 // 通用 4 阶卡尔曼前向预测（纯 Kotlin 几何外推兜底）
@@ -1029,8 +1033,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                     }
                 }
             } else if (!v.frontBufferPredictionEnabled && isStylus && v.isCurrentBrushPredictionEligible) {
-                // OEM 反射 / AndroidX 系统前向预测尾线 (抵消 144Hz 屏幕 1~2 帧物理上屏延迟)
-                androidxMotionPredictor?.record(event)
+                // OEM 反射前向预测尾线 (抵消 144Hz 屏幕 1~2 帧物理上屏延迟)
                 if (!tryOemOrSystemPrediction(event, pointerIndex)) {
                     var predicted = false
                     try {
@@ -1192,7 +1195,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
         Tool.PICKER -> {
             sampleColorAtScreenPos(previousSinglePos)
         }
-        Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeMove(docPos)
         }
         Tool.TEXT -> {
@@ -1602,6 +1605,13 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
     removeCallbacks(quickShapeHold)
     removeCallbacks(liquifyHoldRunnable)
 
+    if (toolBlockedUntilUp) {
+        toolBlockedUntilUp = false
+        firstDocPos = Offset.Zero
+        shapeEndDocPos = Offset.Zero
+        return
+    }
+
     if (draggingGuideHandleIndex != -1) {
         draggingGuideHandleIndex = -1
         if (strokeStarted) cancelActiveStroke(v)
@@ -1772,7 +1782,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 strokeStarted = false
             }
         }
-        Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeUp(docPos)
         }
         Tool.SELECT_POLYGON -> {

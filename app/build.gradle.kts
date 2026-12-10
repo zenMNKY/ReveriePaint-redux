@@ -85,6 +85,90 @@ abstract class SyncChangelogAssetsTask : DefaultTask() {
     }
 }
 
+abstract class GenerateBrushManifestTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val assetsDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val root = assetsDir.get().asFile
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        val sections = listOf("brushes", "patterns", "paintoppresets")
+        val overallMd = MessageDigest.getInstance("MD5")
+        val sectionJson = LinkedHashMap<String, List<Pair<String, String>>>()
+
+        for (dirName in sections) {
+            val dir = root.resolve(dirName)
+            val entries = ArrayList<Pair<String, String>>()
+            if (dir.isDirectory) {
+                val buf = ByteArray(16 * 1024)
+                dir.listFiles()
+                    ?.filter { it.isFile }
+                    ?.sortedBy { it.name }
+                    ?.forEach { f ->
+                        val fileMd = MessageDigest.getInstance("MD5")
+                        f.inputStream().use { stream ->
+                            while (true) {
+                                val n = stream.read(buf)
+                                if (n <= 0) break
+                                fileMd.update(buf, 0, n)
+                            }
+                        }
+                        val hex = fileMd.digest().joinToString("") { b -> "%02x".format(b) }
+                        entries.add(f.name to hex)
+                        overallMd.update(dirName.toByteArray())
+                        overallMd.update(0)
+                        overallMd.update(f.name.toByteArray())
+                        overallMd.update(0)
+                        overallMd.update(hex.toByteArray())
+                    }
+            }
+            sectionJson[dirName] = entries
+        }
+        val overallHash = overallMd.digest().joinToString("") { b -> "%02x".format(b) }
+
+        fun escapeJson(s: String): String = buildString(s.length + 4) {
+            append('"')
+            for (c in s) {
+                when (c) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> append(c)
+                }
+            }
+            append('"')
+        }
+
+        val json = buildString(16384) {
+            append("{\n")
+            append(" \"version\": 1,\n")
+            append(" \"hash\": ").append(escapeJson(overallHash)).append(",\n")
+            sections.forEachIndexed { sIdx, sec ->
+                append(" ").append(escapeJson(sec)).append(": {\n")
+                val list = sectionJson.getValue(sec)
+                list.forEachIndexed { idx, (name, md5) ->
+                    append("  ").append(escapeJson(name)).append(": ").append(escapeJson(md5))
+                    if (idx + 1 < list.size) append(",")
+                    append("\n")
+                }
+                append(" }")
+                if (sIdx + 1 < sections.size) append(",")
+                append("\n")
+            }
+            append("}\n")
+        }
+        out.resolve("brush_factory_manifest.json").writeText(json)
+    }
+}
+
 android {
     namespace = "com.reverie.paint"
     compileSdk = 36
@@ -105,12 +189,9 @@ android {
             versionNameSuffix = "-test"
         }
         minSdk = 23
-        // 35: Play Protect 在 targetSdk 比设备 Android API 低 2 个以上版本时会弹「为旧版 Android 构建」的不安全应用警告
-        // (旧值 33 在 Android 16+ 设备上触发)。35 在 Android 17 (API 37) 上仍不触发; 之后每升一个 Android 大版本需同步上调。
-        // 本应用已启用 edge-to-edge 且未使用旧式返回键回调 / 前台服务 / 固定方向, 因此升到 35 不改变现有行为。
-        targetSdk = 35
-        versionCode = 77
-        versionName = "1.12.1"
+        targetSdk = 33
+        versionCode = 80
+        versionName = "1.12.4"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")
@@ -303,6 +384,12 @@ androidComponents {
             zhChangelog.set(rootProject.layout.projectDirectory.file("CHANGELOG_ZH.md"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(syncTask, SyncChangelogAssetsTask::outputDir)
+
+        val manifestTaskName = "generate${variant.name.replaceFirstChar { it.uppercase() }}BrushManifest"
+        val manifestTask = tasks.register<GenerateBrushManifestTask>(manifestTaskName) {
+            assetsDir.set(project.layout.projectDirectory.dir("src/main/assets"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(manifestTask, GenerateBrushManifestTask::outputDir)
     }
 }
 
@@ -341,8 +428,9 @@ dependencies {
     //   - surface 重建期的冗余绘制/卡顿, 以及不保留缓冲内容设备上的显示异常
     // 现场: 华为鸿蒙机型 SIGSEGV @ libgraphics-core.so (系统 libgui NdkDelegator 事务完成线程)
     implementation("androidx.graphics:graphics-core:$graphicsCoreVersion")
-    // Android 原生系统级运动预测库 (适用于华为、三星、通用及各家 Android 平板)
-    implementation("androidx.input:input-motionprediction:1.0.0")
+    // 已永久移除 androidx.input:input-motionprediction: 其 native MotionPredictor 在预测模型
+    // 缺失/损坏的机型上走 LOG_ALWAYS_FATAL 直接 abort 整个进程, Java 侧 catch 无法拦截。
+    // 详见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md, 禁令由 scripts/check_architecture.sh 守护。
     // ONNX Runtime Mobile 端侧轻量神经网络推理引擎 (用于智能阴影辅助等端侧 AI 特性)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // 桌面小组件 (Jetpack Glance 声明式组件与 Material 3 动态取色)

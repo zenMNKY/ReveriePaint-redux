@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -23,7 +22,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,7 +29,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -71,11 +68,15 @@ import com.reverie.paint.core.importLegacyProjectReferences
 import com.reverie.paint.core.ensureReferenceImagesLoaded
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.scheduleReleaseUnusedTileSnapshots
+import com.reverie.paint.core.switchToBrushAfterLongPressPick
 import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.model.fitWindowInsideParent
+import com.reverie.paint.model.computeEyedropperOffsetXDp
+import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.model.isFloatingWindowUnpositioned
+import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -306,7 +307,10 @@ fun ReferenceWindow(
                                 isEyedropping = true
                                 val initColor = parseColor(vm.brushColor)
                                 eyedropperInitialColor = initColor
-                                val offset = if (vm.eyedropperOffsetEnabled) Offset(-36f * density.density, -36f * density.density) else Offset.Zero
+                                val offset = Offset(
+                                    computeEyedropperOffsetXDp(vm.eyedropperOffsetDirection, isReference = true) * density.density,
+                                    computeEyedropperOffsetYDp(vm.eyedropperOffsetDirection, vm.eyedropperLoupeStyle, isReference = true) * density.density,
+                                )
                                 // 吸色使用当前标签页的独立视图变换 (issue #208)
                                 val sampleZoom = if (vm.referenceActiveTab == 1) vm.referenceCanvasZoom else vm.referenceZoom
                                 val sampleRotation = if (vm.referenceActiveTab == 1) vm.referenceCanvasRotation else vm.referenceRotation
@@ -331,6 +335,7 @@ fun ReferenceWindow(
                                     totalSize = currentLayoutSize,
                                     canvasBitmap = vm.displayBitmap
                                 )
+                                var sampledAny = initialSampled != null
                                 if (initialSampled != null) {
                                     eyedropperCurrentColor = initialSampled
                                     vm.brushColor = colorToHex(initialSampled)
@@ -344,6 +349,9 @@ fun ReferenceWindow(
                                     if (pressed.isEmpty()) {
                                         val hex = colorToHex(eyedropperCurrentColor)
                                         vm.updateBrushColor(hex)
+                                        if (sampledAny) {
+                                            vm.switchToBrushAfterLongPressPick()
+                                        }
                                         vm.showActionToast(R.string.canvas_toast_color_picked, R.drawable.ic_picker)
                                         break
                                     }
@@ -368,6 +376,7 @@ fun ReferenceWindow(
                                         canvasBitmap = vm.displayBitmap
                                     )
                                     if (sampled != null) {
+                                        sampledAny = true
                                         eyedropperCurrentColor = sampled
                                         vm.brushColor = colorToHex(sampled)
                                     }
@@ -576,7 +585,8 @@ fun ReferenceWindow(
                                     vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
                                 }
                             },
-                            onDragEnd = { vm.persistReferenceState() }
+                            onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
+                            onDragCancel = { vm.persistReferenceState(updateAnchor = true) },
                         ) { change, dragAmount ->
                             change.consume()
                             vm.referenceWindowX += dragAmount.x
@@ -635,8 +645,8 @@ fun ReferenceWindow(
                         density.density,
                         persist = false,
                     )
-                    vm.persistReferenceState()
                 },
+                onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
                 onToggleSettings = { showSettingsPopup = !showSettingsPopup },
                 onMinimize = { vm.referenceWindowMinimized = true },
                 onClose = {
@@ -680,8 +690,8 @@ fun ReferenceWindow(
                     val newH = (vm.referenceWindowHeight + dy / density.density).coerceIn(160f, 700f)
                     vm.referenceWindowWidth = newW
                     vm.referenceWindowHeight = newH
-                    vm.persistReferenceState()
-                }
+                },
+                onResizeEnd = { vm.persistReferenceState(updateAnchor = true) },
             )
         }
 
@@ -693,7 +703,8 @@ fun ReferenceWindow(
                     .size(28.dp)
                     .pointerInput(Unit) {
                         detectDragGestures(
-                            onDragEnd = { vm.persistReferenceState() }
+                            onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
+                            onDragCancel = { vm.persistReferenceState(updateAnchor = true) },
                         ) { change, dragAmount ->
                             change.consume()
                             val newW = (vm.referenceWindowWidth + dragAmount.x / density.density).coerceIn(160f, 600f)
@@ -762,7 +773,8 @@ fun ReferenceWindow(
                 samplePos = eyedropperScreenPos,
                 viewportSize = viewportSize,
                 initialColor = eyedropperInitialColor,
-                currentColor = eyedropperCurrentColor
+                currentColor = eyedropperCurrentColor,
+                loupeStyle = vm.eyedropperLoupeStyle,
             )
         }
     }
@@ -780,6 +792,8 @@ private fun ReferenceTopBar(
     onMinimize: () -> Unit,
     onClose: () -> Unit,
     onGripPositioned: (LayoutCoordinates) -> Unit = {},
+    onDragStart: () -> Unit = {},
+    onDragEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -789,7 +803,11 @@ private fun ReferenceTopBar(
             .onGloballyPositioned(onGripPositioned)
             .background(Morandi.panel.copy(alpha = 0.92f))
             .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
+                detectDragGestures(
+                    onDragStart = { onDragStart() },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
+                ) { change, dragAmount ->
                     change.consume()
                     onDrag(dragAmount.x, dragAmount.y)
                 }
@@ -915,6 +933,7 @@ private fun ReferenceBottomBar(
     activeTab: Int,
     onTabSelect: (Int) -> Unit,
     onResizeDrag: (Float, Float) -> Unit,
+    onResizeEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -983,7 +1002,10 @@ private fun ReferenceBottomBar(
             modifier = Modifier
                 .size(26.dp)
                 .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
+                    detectDragGestures(
+                        onDragEnd = onResizeEnd,
+                        onDragCancel = onResizeEnd,
+                    ) { change, dragAmount ->
                         change.consume()
                         onResizeDrag(dragAmount.x, dragAmount.y)
                     }
@@ -1482,7 +1504,8 @@ private fun ReferenceColorLoupe(
     viewportSize: IntSize,
     initialColor: Color,
     currentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    loupeStyle: EyedropperLoupeStyle = EyedropperLoupeStyle.CENTERED,
 ) {
     Canvas(
         modifier = modifier
@@ -1494,22 +1517,28 @@ private fun ReferenceColorLoupe(
         val ringThickness = outerRadius - innerRadius
         val ringRadius = (outerRadius + innerRadius) / 2f
 
-        var loupeY = samplePos.y - 65.dp.toPx()
-        if (loupeY - outerRadius < 8.dp.toPx()) {
-            loupeY = samplePos.y + 65.dp.toPx()
+        val isCentered = loupeStyle == EyedropperLoupeStyle.CENTERED
+        val loupeCenter = if (isCentered) {
+            samplePos
+        } else {
+            var loupeY = samplePos.y - 65.dp.toPx()
+            if (loupeY - outerRadius < 8.dp.toPx()) {
+                loupeY = samplePos.y + 65.dp.toPx()
+            }
+
+            val minX = outerRadius + 8.dp.toPx()
+            val maxX = (viewportSize.width - outerRadius - 8.dp.toPx()).coerceAtLeast(minX)
+            val minY = outerRadius + 8.dp.toPx()
+            val maxY = (viewportSize.height - outerRadius - 8.dp.toPx()).coerceAtLeast(minY)
+            Offset(samplePos.x.coerceIn(minX, maxX), loupeY.coerceIn(minY, maxY))
         }
 
-        val minX = outerRadius + 8.dp.toPx()
-        val maxX = (viewportSize.width - outerRadius - 8.dp.toPx()).coerceAtLeast(minX)
-        val minY = outerRadius + 8.dp.toPx()
-        val maxY = (viewportSize.height - outerRadius - 8.dp.toPx()).coerceAtLeast(minY)
-        val loupeCenter = Offset(samplePos.x.coerceIn(minX, maxX), loupeY.coerceIn(minY, maxY))
-
-        // Outer drop shadow
+        // Outer edge drop shadow (hollow stroke so inner hole stays 100% clear)
         drawCircle(
-            color = Color.Black.copy(alpha = 0.35f),
-            radius = outerRadius + 4.dp.toPx(),
-            center = loupeCenter
+            color = Color.Black.copy(alpha = 0.18f),
+            radius = outerRadius + 1.5.dp.toPx(),
+            center = loupeCenter,
+            style = Stroke(width = 3.dp.toPx()),
         )
 
         // Top half ring: Reference / Previous color
@@ -1549,32 +1578,60 @@ private fun ReferenceColorLoupe(
             style = Stroke(width = 1.5.dp.toPx())
         )
 
-        // Crosshair at the target touch point
-        val crossLen = 12.dp.toPx()
-        drawLine(
-            color = Color.Black.copy(alpha = 0.5f),
-            start = Offset(samplePos.x - crossLen, samplePos.y),
-            end = Offset(samplePos.x + crossLen, samplePos.y),
-            strokeWidth = 3.dp.toPx()
-        )
-        drawLine(
-            color = Color.White,
-            start = Offset(samplePos.x - crossLen, samplePos.y),
-            end = Offset(samplePos.x + crossLen, samplePos.y),
-            strokeWidth = 1.5.dp.toPx()
-        )
-        drawLine(
-            color = Color.Black.copy(alpha = 0.5f),
-            start = Offset(samplePos.x, samplePos.y - crossLen),
-            end = Offset(samplePos.x, samplePos.y + crossLen),
-            strokeWidth = 3.dp.toPx()
-        )
-        drawLine(
-            color = Color.White,
-            start = Offset(samplePos.x, samplePos.y - crossLen),
-            end = Offset(samplePos.x, samplePos.y + crossLen),
-            strokeWidth = 1.5.dp.toPx()
-        )
+        if (isCentered) {
+            val useDark = shouldUseDarkEyedropperCrosshair(
+                currentColor.red,
+                currentColor.green,
+                currentColor.blue,
+                currentColor.alpha,
+            )
+            val crosshairColor = if (useDark) {
+                Color.Black.copy(alpha = 0.85f)
+            } else {
+                Color.White.copy(alpha = 0.92f)
+            }
+            val crossLen = 6.5.dp.toPx()
+            val strokeW = 1.5.dp.toPx()
+            drawLine(
+                color = crosshairColor,
+                start = Offset(loupeCenter.x - crossLen, loupeCenter.y),
+                end = Offset(loupeCenter.x + crossLen, loupeCenter.y),
+                strokeWidth = strokeW,
+            )
+            drawLine(
+                color = crosshairColor,
+                start = Offset(loupeCenter.x, loupeCenter.y - crossLen),
+                end = Offset(loupeCenter.x, loupeCenter.y + crossLen),
+                strokeWidth = strokeW,
+            )
+        } else {
+            // Crosshair at the target touch point
+            val crossLen = 12.dp.toPx()
+            drawLine(
+                color = Color.Black.copy(alpha = 0.5f),
+                start = Offset(samplePos.x - crossLen, samplePos.y),
+                end = Offset(samplePos.x + crossLen, samplePos.y),
+                strokeWidth = 3.dp.toPx()
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(samplePos.x - crossLen, samplePos.y),
+                end = Offset(samplePos.x + crossLen, samplePos.y),
+                strokeWidth = 1.5.dp.toPx()
+            )
+            drawLine(
+                color = Color.Black.copy(alpha = 0.5f),
+                start = Offset(samplePos.x, samplePos.y - crossLen),
+                end = Offset(samplePos.x, samplePos.y + crossLen),
+                strokeWidth = 3.dp.toPx()
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(samplePos.x, samplePos.y - crossLen),
+                end = Offset(samplePos.x, samplePos.y + crossLen),
+                strokeWidth = 1.5.dp.toPx()
+            )
+        }
     }
 }
 

@@ -146,6 +146,7 @@ fun QuickLayerWindow(
     val selectedLayer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
 
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
@@ -167,6 +168,26 @@ fun QuickLayerWindow(
         persist = { vm.persistQuickLayerState() },
     )
 
+
+    // Procreate 式配对: 附属透明度蒙版折叠进宿主行, 在宿主缩略图右侧显示 [链环][灰度蒙版缩略图]
+    val attachedMaskByHost = remember(vm.layers, vm.panels) {
+        val map = HashMap<Int, Int>()
+        for (i in vm.layers.indices) {
+            val l = vm.layers[i]
+            if (l.nodeType != LayerNodeType.TRANSPARENCY_MASK) continue
+            if (vm.panelCropStateFor(i) != null) continue
+            var h = i - 1
+            while (h >= 0) {
+                val c = vm.layers[h]
+                if (c.depth < l.depth - 1) { h = -1; break }
+                if (c.depth == l.depth - 1 && !LayerNodeType.isMask(c.nodeType)) break
+                h--
+            }
+            if (h >= 0) map[h] = i
+        }
+        map
+    }
+    val foldedMaskIndices = attachedMaskByHost.values.toSet()
 
     // Procreate 式配对: 附属透明度蒙版折叠进宿主行, 在宿主缩略图右侧显示 [链环][灰度蒙版缩略图]
     val attachedMaskByHost = remember(vm.layers, vm.panels) {
@@ -248,6 +269,9 @@ fun QuickLayerWindow(
                     windowSize = size
                     vm.quickLayerWindowWidth = size.width.toFloat()
                     vm.quickLayerWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickLayerAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -280,6 +304,7 @@ fun QuickLayerWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickLayerWindowX, vm.quickLayerWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -287,8 +312,14 @@ fun QuickLayerWindow(
                                         vm.quickLayerWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickLayerState() },
-                                onDragCancel = { vm.persistQuickLayerState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickLayerState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickLayerState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickLayerWindowX += dragAmount.x
@@ -308,13 +339,33 @@ fun QuickLayerWindow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // 折叠球图标: 与顶栏图层按钮同一个图层图标 (不再显示当前图层缩略图)
-                    Icon(
-                        painter = painterResource(R.drawable.ic_layers),
-                        contentDescription = stringResource(R.string.layer_title),
-                        tint = Morandi.icon,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    val thumb = currentLayer?.let { vm.thumbFor(it.index, it.name) }
+                    val collapsedColor = if ((currentLayer?.colorLabel ?: 0) > 0) layerLabelColor(currentLayer!!.colorLabel) else Morandi.accent
+                    if (thumb != null && !thumb.isRecycled) {
+                        Image(
+                            bitmap = thumb.asImageBitmap(),
+                            contentDescription = currentLayer?.name,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(Theme.cornerShape(6.dp))
+                                .border(1.dp, collapsedColor, Theme.cornerShape(6.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(Theme.cornerShape(6.dp))
+                                .background(collapsedColor.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_layers),
+                                contentDescription = null,
+                                tint = collapsedColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
             } else {
                 DisposableEffect(Unit) {
@@ -344,6 +395,7 @@ fun QuickLayerWindow(
                             .pointerInput(Unit) {
                                 detectDragGestures(
                                     onDragStart = {
+                                        isDragging = true
                                         if (isFloatingWindowUnpositioned(vm.quickLayerWindowX, vm.quickLayerWindowY)) {
                                             val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                             val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -351,8 +403,14 @@ fun QuickLayerWindow(
                                             vm.quickLayerWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                         }
                                     },
-                                    onDragEnd = { vm.persistQuickLayerState() },
-                                    onDragCancel = { vm.persistQuickLayerState() },
+                                    onDragEnd = {
+                                        isDragging = false
+                                        vm.persistQuickLayerState(updateAnchor = true)
+                                    },
+                                    onDragCancel = {
+                                        isDragging = false
+                                        vm.persistQuickLayerState(updateAnchor = true)
+                                    },
                                 ) { change, dragAmount ->
                                     change.consume()
                                     vm.quickLayerWindowX += dragAmount.x
@@ -1272,7 +1330,11 @@ fun QuickLayerWindow(
                                         if (canSwipe) {
                                             val isMask = LayerNodeType.isMask(layer.nodeType)
                                             val maskDrawer = isMask || maskSelected
-                                            val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(vm.layers, layer)
+                                            val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(
+                                                vm.layers,
+                                                layer,
+                                                isTextLayer = vm.activeTextLayers.containsKey(layer.id),
+                                            )
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.CenterEnd)

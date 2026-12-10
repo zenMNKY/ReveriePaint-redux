@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brush
@@ -37,11 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.getOrCreateTabletManager
@@ -54,6 +56,7 @@ import com.reverie.paint.ui.home.stylus.OppoStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.PressureCurveDetailDialog
 import com.reverie.paint.ui.home.stylus.PressureCurveHelpDialog
 import com.reverie.paint.ui.home.stylus.SamsungStylusConfigDialog
+import com.reverie.paint.ui.home.stylus.StylusTipCalibrationDialog
 import com.reverie.paint.ui.home.stylus.VivoStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.XiaomiStylusConfigDialog
 import com.reverie.paint.ui.theme.Motion
@@ -64,6 +67,7 @@ import com.reverie.paint.core.updateCursorOutlineReflectsActualSize
 import com.reverie.paint.core.updateCursorStyleMode
 import com.reverie.paint.core.updateEraserCursorMode
 import com.reverie.paint.core.getHomeCustomBgFile
+import com.reverie.paint.core.stylusTipOffsetForDisplay
 import com.reverie.paint.core.getOrCreateStylusDriver
 import com.reverie.paint.core.updateCustomPressureCurve
 import com.reverie.paint.core.updatePenModeSingleFingerPan
@@ -90,12 +94,31 @@ internal fun StylusSettingsSubPage(
 
     var showHelpDialog by remember { mutableStateOf(false) }
     var showPressureCurveDialog by remember { mutableStateOf(false) }
+    var showTipCalibrationDialog by remember { mutableStateOf(false) }
     var activeConfigBrand by remember { mutableStateOf<StylusBrand?>(null) }
     var showTabletConfigDialog by remember { mutableStateOf(false) }
 
+    // 笔尖落点校准的读数与微调都按当前屏幕朝向展示 (存储仍是设备自然方向, 见 model/StylusTipOffset.kt)
+    // 以 configuration 为 key: 旋转后徽章读数要按新朝向重算, 不能沿用旧朝向的换算结果
+    val settingsHostView = LocalView.current
+    val settingsConfiguration = LocalConfiguration.current
+    val displayRotation = remember(settingsHostView, settingsConfiguration) {
+        settingsHostView.display?.rotation ?: 0
+    }
+
     val stylusDriver = remember { vm.getOrCreateStylusDriver(context) }
     val tabletManager = remember { vm.getOrCreateTabletManager(context) }
-    val detectedDevices = remember(vm.genericStylusEnabled) { stylusDriver.detectDevices() }
+    val detectedDevices = remember(
+        vm.genericStylusEnabled,
+        vm.oppoPencilModelMode,
+        vm.huaweiPencilModelMode,
+        vm.honorPencilModelMode,
+        vm.xiaomiPencilModelMode,
+        vm.vivoPencilModelMode,
+        settingsConfiguration,
+    ) {
+        stylusDriver.detectDevices(context)
+    }
     val tabletSnapshot = remember(
         vm.tabletStatusRevision,
         vm.tabletUsbStreaming,
@@ -121,7 +144,7 @@ internal fun StylusSettingsSubPage(
         stringResource(R.string.stylus_cursor_shape_brush_outline),
     )
 
-    ReSettingsScrollContainer(
+    SettingsScrollContainer(
         backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -209,7 +232,7 @@ internal fun StylusSettingsSubPage(
             // 2. 光标与准星指示
             SettingCategoryTitle(stringResource(R.string.stylus_category_cursor))
             SettingGroup {
-                val cursorTotal = 4
+                val cursorTotal = 5
                 SettingDropdownGroupItem(
                     icon = Icons.Rounded.Brush,
                     title = stringResource(R.string.stylus_brush_cursor),
@@ -244,6 +267,16 @@ internal fun StylusSettingsSubPage(
                     checked = vm.cursorOutlineReflectsActualSize,
                     shape = settingGroupShape(3, cursorTotal),
                     onCheckedChange = { vm.updateCursorOutlineReflectsActualSize(it) },
+                )
+                // 笔尖落点校准: 磁吸壳 / 磁化笔造成的固定偏差补偿 (非零时把当前修正量直接挂在徽章上)
+                val tipOffsetNow = vm.stylusTipOffsetForDisplay(displayRotation)
+                SettingNavGroupItem(
+                    icon = Icons.Rounded.Adjust,
+                    title = stringResource(R.string.stylus_tip_offset_row_title),
+                    summary = stringResource(R.string.stylus_tip_offset_row_summary),
+                    badge = if (tipOffsetNow.isZero) null else tipOffsetNow.formatPair(),
+                    shape = settingGroupShape(4, cursorTotal),
+                    onClick = { showTipCalibrationDialog = true },
                 )
             }
 
@@ -340,7 +373,10 @@ internal fun StylusSettingsSubPage(
                 val totalDeviceRows = detectedDevices.size + 1
                 val pinTabletTop = tabletSnapshot.connected
                 val tabletSummary = if (tabletSnapshot.connected) {
-                    stringResource(R.string.tablet_row_connected, tabletSnapshot.displayName ?: "")
+                    stringResource(
+                        R.string.tablet_row_connected,
+                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
+                    )
                 } else {
                     stringResource(R.string.tablet_row_summary)
                 }
@@ -459,6 +495,13 @@ internal fun StylusSettingsSubPage(
             },
             onSelectPreset = { vm.updatePressureCurvePreset(it) },
             onDismiss = { showPressureCurveDialog = false },
+        )
+    }
+
+    if (showTipCalibrationDialog) {
+        StylusTipCalibrationDialog(
+            vm = vm,
+            onDismiss = { showTipCalibrationDialog = false },
         )
     }
 

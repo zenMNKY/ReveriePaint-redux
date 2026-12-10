@@ -69,8 +69,9 @@ internal fun XiaomiStylusConfigDialog(
     // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」
     val buttonActionOptions = actionOptions.withHoldNavigationActions()
 
+    val detectedEditionName = stringResource(vm.detectedXiaomiPencilModel.editionNameRes)
     val modelOptions = listOf(
-        "AUTO" to stringResource(R.string.stylus_xiaomi_auto_model, vm.detectedXiaomiPencilModel.editionName),
+        "AUTO" to stringResource(R.string.stylus_xiaomi_auto_model, detectedEditionName),
         "FOCUS_PEN_PRO" to stringResource(R.string.stylus_xiaomi_focus_pro_model),
         "FOCUS_PEN" to stringResource(R.string.stylus_xiaomi_focus_model),
         "SMART_PEN_2" to stringResource(R.string.stylus_xiaomi_smart2_model),
@@ -114,7 +115,7 @@ internal fun XiaomiStylusConfigDialog(
                         "FOCUS_PEN" -> stringResource(R.string.stylus_xiaomi_focus_model)
                         "SMART_PEN_2" -> stringResource(R.string.stylus_xiaomi_smart2_model)
                         "SMART_PEN_1" -> stringResource(R.string.stylus_xiaomi_smart1_model)
-                        else -> stringResource(R.string.stylus_xiaomi_auto_model, vm.detectedXiaomiPencilModel.editionName)
+                        else -> stringResource(R.string.stylus_xiaomi_auto_model, detectedEditionName)
                     }
                     StylusDialogDropdownItem(
                         title = stringResource(R.string.stylus_xiaomi_model),
@@ -134,7 +135,7 @@ internal fun XiaomiStylusConfigDialog(
                         val isFocus = vm.xiaomiPencilModel == XiaomiPencilModel.FOCUS_PEN
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = vm.xiaomiPencilModel.displayName,
+                                text = stringResource(vm.xiaomiPencilModel.displayNameRes),
                                 color = colors.text,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -160,7 +161,7 @@ internal fun XiaomiStylusConfigDialog(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = vm.xiaomiPencilModel.desc,
+                            text = stringResource(vm.xiaomiPencilModel.descRes),
                             color = colors.subText,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,

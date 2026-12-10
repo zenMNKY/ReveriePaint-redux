@@ -296,7 +296,7 @@ internal fun CanvasOverlay(
             )
 
             if (polyPoints.isNotEmpty()) {
-                drawPolygonToolOverlay(vm, tool, bmpW, bmpH, polyPoints, currentScale, animFraction)
+                drawPolygonToolOverlay(vm, bmpW, bmpH, polyPoints, currentScale, animFraction)
             }
 
             val lsStart = liveShapeStart.value
@@ -369,6 +369,7 @@ internal fun CanvasOverlay(
                 sampleLayersMode = vm.pickerSampleLayers,
                 modeLabel = pickerModeLabel,
                 loupeTextPaint = loupeTextPaint,
+                loupeStyle = vm.eyedropperLoupeStyle,
             )
         }
     }

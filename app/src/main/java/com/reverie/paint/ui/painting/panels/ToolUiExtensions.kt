@@ -32,11 +32,6 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.ENCLOSE_FILL -> R.string.tool_enclose_fill
     Tool.GRADIENT -> R.string.tool_gradient
     Tool.SHAPES -> R.string.tool_shapes
-    Tool.LINE -> R.string.tool_line
-    Tool.RECT -> R.string.tool_rect
-    Tool.ELLIPSE -> R.string.tool_ellipse
-    Tool.POLYGON -> R.string.tool_polygon
-    Tool.POLYLINE -> R.string.tool_polyline
     Tool.SELECT_RECT -> R.string.tool_select_rect
     Tool.SELECT_ELLIPSE -> R.string.tool_select_ellipse
     Tool.SELECT_POLYGON -> R.string.tool_select_polygon
@@ -49,14 +44,12 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.TEXT -> R.string.tool_text
     Tool.LIQUIFY -> R.string.tool_liquify
     Tool.MEASURE -> R.string.tool_measure
-    Tool.PATH -> R.string.tool_path
     Tool.REFERENCE -> R.string.tool_reference
     Tool.SHORTCUT -> R.string.tool_quick_action
     Tool.QUICK_BRUSH -> R.string.tool_quick_brush
     Tool.QUICK_COLOR -> R.string.tool_quick_color
     Tool.QUICK_OKLCH -> R.string.tool_quick_oklch
     Tool.QUICK_LAYER -> R.string.tool_quick_layer
-    Tool.QUICK_MENU -> R.string.tool_quick_menu
     Tool.COUNTDOWN -> R.string.countdown_title
     Tool.DRAWING_GUIDE -> R.string.guide_title
     Tool.SYMMETRY -> R.string.tool_symmetry
@@ -103,3 +96,9 @@ fun Tool.annotatedName(vm: com.reverie.paint.core.PaintViewModel): String {
     }
     return displayName
 }
+
+internal val Tool.isWindowOrGuideToggle: Boolean
+    get() = this == Tool.REFERENCE || this == Tool.SHORTCUT || this == Tool.QUICK_BRUSH ||
+        this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH || this == Tool.QUICK_LAYER ||
+        this == Tool.COUNTDOWN || this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
+        this == Tool.PERSPECTIVE || this == Tool.SHADING_ASSIST

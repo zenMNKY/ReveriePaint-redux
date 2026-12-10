@@ -949,8 +949,8 @@ internal fun LayerDetailPage(
             }
         }
 
-        // 滤镜与颜色调整 (非滤镜图层且非蒙版图层时显示)
-        if (layer?.isGroup != true && !isFilterLayer && !isMaskLayer) {
+        // 滤镜与颜色调整 (非滤镜/蒙版/文本图层时显示)
+        if (layer?.isGroup != true && !isFilterLayer && !isMaskLayer && !isTextLayer) {
             val canApplyFilters = !vm.collab.isActive || vm.canEditLayerInCollab(layer)
             Row(
                 modifier =
@@ -1341,12 +1341,14 @@ internal fun LayerDetailPage(
                         }
                     }
                 }
-                OpItem(
-                    R.drawable.ic_erase,
-                    stringResource(R.string.layer_clear),
-                    enabled = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
-                ) {
-                    vm.clearLayer(index)
+                if (!isTextLayer) {
+                    OpItem(
+                        R.drawable.ic_erase,
+                        stringResource(R.string.layer_clear),
+                        enabled = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
+                    ) {
+                        vm.clearLayer(index)
+                    }
                 }
                 OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_layer), enabled = !isBg && layer?.locked != true && canDelete) {
                     vm.removeLayer(index)
@@ -1358,16 +1360,9 @@ internal fun LayerDetailPage(
                 if (availableGroups.isNotEmpty()) {
                     OpItem(R.drawable.ic_folder, stringResource(R.string.layer_op_move_into_group), enabled = canModifyProps) { showGroupPicker = true }
                 }
-                OpItem(R.drawable.ic_flip_h, stringResource(R.string.layer_op_flip_h), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerHorizontal(index) }
-                OpItem(R.drawable.ic_flip_v, stringResource(R.string.layer_op_flip_v), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerVertical(index) }
-                // 向下转移 (类似 CSP「转移到下方图层」): 把本层内容合进下一层, 本层保留为空层。文字层 / 滤镜层 / 填充层 / 图层组不适用
-                OpItem(
-                    R.drawable.ic_arrow_down,
-                    stringResource(R.string.layer_op_transfer_down),
-                    enabled = !isBg && index > 1 && !isFilterLayer && !isFillLayer && !isTextLayer && layer?.isGroup != true &&
-                        layer?.locked != true && canModifyProps,
-                ) {
-                    vm.transferDown(index)
+                if (!isTextLayer) {
+                    OpItem(R.drawable.ic_flip_h, stringResource(R.string.layer_op_flip_h), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerHorizontal(index) }
+                    OpItem(R.drawable.ic_flip_v, stringResource(R.string.layer_op_flip_v), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerVertical(index) }
                 }
                 OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_down), enabled = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete) {
                     vm.mergeDown(index)
@@ -1389,8 +1384,10 @@ internal fun LayerDetailPage(
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true || isBg, enabled = !isBg && canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
                 }
-                OpToggle(R.drawable.ic_grid, stringResource(R.string.layer_op_alpha_lock), layer?.alphaLocked == true, enabled = !isBg && !isFilterLayer && canModifyProps) {
-                    vm.setLayerAlphaLocked(index, !(layer?.alphaLocked == true))
+                if (!isTextLayer) {
+                    OpToggle(R.drawable.ic_grid, stringResource(R.string.layer_op_alpha_lock), layer?.alphaLocked == true, enabled = !isBg && !isFilterLayer && canModifyProps) {
+                        vm.setLayerAlphaLocked(index, !(layer?.alphaLocked == true))
+                    }
                 }
                 OpToggle(R.drawable.ic_clip, stringResource(R.string.layer_op_clip), layer?.clipped == true, enabled = !isBg && canModifyProps) {
                     vm.setLayerClipped(index, !(layer?.clipped == true))

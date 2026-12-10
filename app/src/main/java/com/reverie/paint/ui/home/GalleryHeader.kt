@@ -179,6 +179,7 @@ internal fun GalleryMicroBadge(
     containerColor: Color,
     contentColor: Color,
     borderColor: Color,
+    dense: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -186,26 +187,29 @@ internal fun GalleryMicroBadge(
             .clip(CircleShape)
             .background(containerColor)
             .border(0.5.dp, borderColor, CircleShape)
-            .padding(horizontal = 6.5.dp, vertical = 2.5.dp),
+            .padding(horizontal = if (dense) 4.5.dp else 6.5.dp, vertical = if (dense) 3.5.dp else 2.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (iconRes != null) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = null,
+                contentDescription = if (dense) text else null,
                 tint = contentColor,
-                modifier = Modifier.size(10.dp),
+                modifier = Modifier.size(if (dense) 11.dp else 10.dp),
             )
         }
-        Text(
-            text = text,
-            color = contentColor,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-        )
+        // 窄卡片 (手机三列) 只留图标, 文字角标会和相邻角标互相压住
+        if (!dense || iconRes == null) {
+            Text(
+                text = text,
+                color = contentColor,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -294,6 +298,7 @@ internal fun GalleryFloatingHeader(
     onNewStackClick: () -> Unit,
     onAutoSaveHistoryClick: () -> Unit,
     onRefreshClick: () -> Unit,
+    onOpenBook3d: () -> Unit,
     onSelectSortMode: (String) -> Unit,
     onSelectCardSize: (String) -> Unit,
     onToggleShowCardMeta: (Boolean) -> Unit,
@@ -620,6 +625,15 @@ internal fun GalleryFloatingHeader(
                                             onClick = onOpenSearch,
                                         )
 
+                                        if (currentFolder != null) {
+                                            GalleryHeaderIconButton(
+                                                iconRes = R.drawable.ic_book_3d,
+                                                contentDescription = stringResource(R.string.book3d_open),
+                                                colors = colors,
+                                                onClick = onOpenBook3d,
+                                            )
+                                        }
+
                                         Box {
                                             GalleryHeaderIconButton(
                                                 iconRes = R.drawable.ic_dots_vertical,
@@ -785,8 +799,8 @@ private fun GalleryCardSizeSelector(
             .height(34.dp),
         trackColor = colors.panel.copy(alpha = 0.72f),
         pillColor = colors.accent,
-        trackCornerRadius = Theme.corner(10.dp),
-        pillCornerRadius = Theme.corner(7.dp),
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { index, isActive ->
         Text(

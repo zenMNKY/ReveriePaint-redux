@@ -581,6 +581,7 @@ object ReverieCoreBridge {
         regionSelectionMethod: Int = 0,
         regionColorArgb: Int = 0,
         includeContourRegions: Boolean = false,
+        erase: Boolean = false,
     )
 
     external fun setBrushSize(size: Double)
@@ -618,6 +619,10 @@ object ReverieCoreBridge {
     external fun brushPresetDefaults(index: Int): DoubleArray
 
     external fun brushPresetName(index: Int): String
+
+    external fun brushPresetPath(index: Int): String
+
+    external fun setBrushCacheBudgetMb(budgetMb: Int)
 
     external fun brushPresetPaintOpId(index: Int): String
     external fun brushPresetCompositeOp(index: Int): String
@@ -685,6 +690,12 @@ object ReverieCoreBridge {
     fun setBrushJitter(jitterAngle: Double, jitterSize: Double) {}
 
     external fun setBrushMirror(flipX: Boolean, flipY: Boolean)
+
+    /**
+     * 大笔刷最小 dab 步长保护开关 (默认开)。开启后大直径笔刷的 dab 步长有下限,
+     * 快画不再因 dab 数量爆炸而卡顿, 代价是笔触密度略低; 关闭后恢复预设原始密度。
+     */
+    external fun setMinDabStepEnabled(enabled: Boolean)
 
     external fun touchStrokeStart(
         x: Double,
@@ -977,6 +988,7 @@ object ReverieCoreBridge {
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        smooth: Int = 0,
     )
 
     external fun selectSimilarAt(
@@ -984,6 +996,9 @@ object ReverieCoreBridge {
         y: Int,
         tolerance: Int,
         sampleMerged: Boolean = true,
+        expand: Int = 0,
+        feather: Int = 0,
+        smooth: Int = 0,
     )
 
     external fun beginSelectionPreview(
@@ -995,6 +1010,7 @@ object ReverieCoreBridge {
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        smooth: Int = 0,
     ): Boolean
 
     external fun updateSelectionPreview(tolerance: Int)
@@ -1599,6 +1615,8 @@ object ReverieCoreBridge {
     external fun contractSelection(px: Int)
 
     external fun applySelectionExpandContract(px: Int)
+
+    external fun applySelectionModifiers(expandPx: Int, smoothRadius: Int, featherRadius: Int)
 
     external fun smoothSelection(radius: Int)
 

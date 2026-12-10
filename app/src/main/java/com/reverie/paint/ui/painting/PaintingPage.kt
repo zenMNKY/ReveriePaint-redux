@@ -170,17 +170,6 @@ private class FillDiffusionWave(
     val anim: Animatable<Float, AnimationVector1D>,
 )
 
-private val shapeTools =
-    listOf(
-        Tool.SHAPES,
-        Tool.LINE,
-        Tool.RECT,
-        Tool.ELLIPSE,
-        Tool.POLYGON,
-        Tool.POLYLINE,
-        Tool.PATH,
-    )
-
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
  * overlaid by the top bar, left tool rail and popup panels.
@@ -228,7 +217,7 @@ fun PaintingPage(
 
     // Popup panels
     val indicatorState = remember { TransformIndicatorState() }
-    val flashIndicator: () -> Unit = { indicatorState.flash() }
+    val flashIndicator: () -> Unit = { if (vm.transformToastEnabled) indicatorState.flash() }
 
     // 绘画页各工具栏/浮窗入场门控: 画廊扭曲波扫屏期间先呈现纯净画布, 待波前扫过且沉浸态系统栏稳定后错峰滑入,
     // 消除沉浸态 insets 突变导致的面板瞬跳; 新建画布同样在首帧就绪后轻柔滑入。
@@ -547,7 +536,9 @@ fun PaintingPage(
                     // 快捷键直接打开某个滤镜: 跳过滤镜列表, 直接进该滤镜的调节浮窗
                     val filterId = cmd.removePrefix(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
                     val nameRes = filterId?.let { filterItemNameRes(it) }
-                    val targets = vm.editTargetLayers().filter { it >= 0 }
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
                     if (filterId != null && nameRes != null && targets.isNotEmpty()) {
                         settingsPanelOpen = false
                         layerPanelOpen = false
@@ -556,14 +547,23 @@ fun PaintingPage(
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                         activeFilterSession =
                             FilterSession(targets, filterId, context.getString(nameRes))
+                    } else if (vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
                     }
                 } else if (cmd.startsWith("open_filter:")) {
-                    settingsPanelOpen = false
-                    targetFilterLayers = vm.editTargetLayers()
-                    filterCategoryHint = cmd.removePrefix("open_filter:")
-                    layerPanelOpen = true
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
+                    if (targets.isEmpty() && vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+                    } else {
+                        settingsPanelOpen = false
+                        targetFilterLayers = targets
+                        filterCategoryHint = cmd.removePrefix("open_filter:")
+                        layerPanelOpen = true
+                        if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
+                            vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                        }
                     }
                 }
             }
@@ -915,10 +915,10 @@ fun PaintingPage(
                 vm.exitCanvasAdjustMode()
             }
         }
-        if (tool != Tool.POLYGON && tool != Tool.POLYLINE && tool != Tool.PATH && tool != Tool.SELECT_POLYGON) {
+        if (tool != Tool.SELECT_POLYGON) {
             polyPoints = emptyList()
         }
-        if (tool !in shapeTools && tool.group != ToolGroup.SHAPES && vm.shapeState.active) {
+        if (tool != Tool.SHAPES && vm.shapeState.active) {
             vm.commitActiveShape()
         }
         if (tool != Tool.GRADIENT && vm.gradientState.active) {
@@ -999,7 +999,7 @@ fun PaintingPage(
                     rotation = r
                     panX = px
                     panY = py
-                    if (chromeEntered) {
+                    if (chromeEntered && vm.transformToastEnabled) {
                         indicatorState.onPinch()
                     }
                 },
@@ -1128,7 +1128,7 @@ fun PaintingPage(
                     onViewTransform = { z, r, px, py ->
                         canvasTouchView?.applyViewTransform(z, r, px, py)
                             ?: com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyViewTransform(z, r, px, py)
-                        if (chromeEntered) {
+                        if (chromeEntered && vm.transformToastEnabled) {
                             indicatorState.onPinch()
                         }
                     },
@@ -1565,11 +1565,6 @@ fun PaintingPage(
                                     vm.persistQuickLayerState()
                                     moreToolsOpen = false
                                 }
-                                Tool.QUICK_MENU -> {
-                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
-                                    vm.requestUiCommand("toggle_edit_menu")
-                                    moreToolsOpen = false
-                                }
                                 Tool.COUNTDOWN -> {
                                     vm.toggleCountdownWindow()
                                     moreToolsOpen = false
@@ -1584,7 +1579,7 @@ fun PaintingPage(
                                 }
                                 else -> {
                                     vm.applyTool(it.id)
-                                    if (it in selectionTools) {
+                                    if (it in selectionTools && vm.currentToolId == it.id) {
                                         selectionPanelOpen = true
                                     }
                                     moreToolsOpen = false
@@ -1787,11 +1782,6 @@ fun PaintingPage(
                                     vm.persistQuickLayerState()
                                     moreToolsOpen = false
                                 }
-                                Tool.QUICK_MENU -> {
-                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
-                                    vm.requestUiCommand("toggle_edit_menu")
-                                    moreToolsOpen = false
-                                }
                                 Tool.COUNTDOWN -> {
                                     vm.toggleCountdownWindow()
                                     moreToolsOpen = false
@@ -1806,7 +1796,7 @@ fun PaintingPage(
                                 }
                                 else -> {
                                     vm.applyTool(it.id)
-                                    if (it in selectionTools) {
+                                    if (it in selectionTools && vm.currentToolId == it.id) {
                                         selectionPanelOpen = true
                                     }
                                     moreToolsOpen = false
@@ -2033,7 +2023,7 @@ fun PaintingPage(
 
         // ---- Shape tools options panel ----
         androidx.compose.animation.AnimatedVisibility(
-            visible = filterController == null && (tool in shapeTools || tool.group == ToolGroup.SHAPES) && chromeEntered,
+            visible = filterController == null && tool == Tool.SHAPES && chromeEntered,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -2662,14 +2652,14 @@ fun PaintingPage(
             indicatorState = indicatorState,
             isFilterAdjustActive = vm.isFilterAdjustActive,
             hasActionToast = vm.actionToastMessage != null,
-            suppressed = !chromeEntered,
+            suppressed = !chromeEntered || !vm.transformToastEnabled,
             zoomState = zoomState,
             rotationState = rotationState,
             fitScale = fitScale,
             isViewTransformLocked = vm.isViewTransformLocked,
             onToggleLock = {
                 vm.toggleViewTransformLocked()
-                indicatorState.flash()
+                flashIndicator()
             },
             modifier =
                 Modifier
@@ -2681,7 +2671,7 @@ fun PaintingPage(
         // ---- Canvas Circle Preview (Brush Size / Opacity / Liquify Size) ----
         com.reverie.paint.ui.painting.canvas.CanvasCirclePreviewOverlay(
             vm = vm,
-            canvasScale = (zoomState.floatValue * fitScale).coerceAtLeast(0.001f),
+            canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
             suppressed = !chromeEntered,
             modifier =
                 Modifier
@@ -2939,11 +2929,6 @@ fun PaintingPage(
                             vm.persistQuickLayerState()
                             moreToolsOpen = false
                         }
-                        Tool.QUICK_MENU -> {
-                            // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
-                            vm.requestUiCommand("toggle_edit_menu")
-                            moreToolsOpen = false
-                        }
                         Tool.COUNTDOWN -> {
                             vm.toggleCountdownWindow()
                             moreToolsOpen = false
@@ -2954,7 +2939,7 @@ fun PaintingPage(
                         }
                         else -> {
                             vm.applyTool(it.id)
-                            if (it in selectionTools) {
+                            if (it in selectionTools && vm.currentToolId == it.id) {
                                 selectionPanelOpen = true
                             }
                             moreToolsOpen = false

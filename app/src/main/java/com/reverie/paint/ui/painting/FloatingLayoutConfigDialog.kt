@@ -447,11 +447,11 @@ fun FloatingLayoutConfigDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .glassBorder(Theme.cornerShape(12.dp)),
+                                .glassBorder(RoundedCornerShape(Theme.corners.md)),
                             trackColor = colors.panelHi.copy(alpha = 0.5f),
                             pillColor = colors.accent,
-                            trackCornerRadius = 12.dp,
-                            pillCornerRadius = 9.dp,
+                            trackCornerRadius = Theme.corners.md,
+                            pillCornerRadius = Theme.corners.sm,
                             trackPadding = 3.dp,
                         ) { idx, isActive ->
                             if (idx == 0) {

@@ -33,7 +33,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -65,6 +65,7 @@ import com.reverie.paint.R
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.dialog.SponsorPromptDialog
 import com.reverie.paint.ui.dialog.SponsorsDialog
+import com.reverie.paint.ui.dialog.StarPromptDialog
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
@@ -111,6 +112,11 @@ fun HomePage(vm: PaintViewModel) {
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
+
+    // 画集 3D 翻页浏览 (整屏覆盖层)
+    var showBook3d by remember { mutableStateOf(false) }
+    var book3dAlbumName by remember { mutableStateOf("") }
+    var book3dProjects by remember { mutableStateOf<List<Project>>(emptyList()) }
 
     val importLauncher =
         rememberLauncherForActivityResult(
@@ -178,6 +184,7 @@ fun HomePage(vm: PaintViewModel) {
         vm.refreshProjects()
         if (selectedTab == 0) {
             vm.checkSponsorPromptTrigger()
+            vm.checkStarPromptTrigger()
         }
     }
 
@@ -370,16 +377,32 @@ fun HomePage(vm: PaintViewModel) {
         )
     }
 
+    // 删除的二级确认 (长按按钮), 与绘画页"长按放弃"同一套交互
+    var holdDeleteTarget by remember { mutableStateOf<Project?>(null) }
+    var showHoldBatchDelete by remember { mutableStateOf(false) }
+
     if (projectToDelete != null) {
         val deleteTarget = projectToDelete!!
         DeleteProjectDialog(
             colors = colors,
             target = deleteTarget,
-            onDelete = {
+            onDelete = { holdDeleteTarget = deleteTarget },
+            onDismiss = { projectToDelete = null },
+        )
+    }
+
+    if (holdDeleteTarget != null) {
+        val deleteTarget = holdDeleteTarget!!
+        DeleteHoldConfirmDialog(
+            colors = colors,
+            title = stringResource(R.string.home_dialog_delete_final_title),
+            message = stringResource(R.string.home_dialog_delete_final_desc),
+            onConfirm = {
+                holdDeleteTarget = null
                 vm.deleteProject(deleteTarget)
                 Toast.makeText(context, if (deleteTarget.isFolder) toastStackDeleted else toastArtworkDeleted, Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { projectToDelete = null },
+            onDismiss = { holdDeleteTarget = null },
         )
     }
 
@@ -396,13 +419,25 @@ fun HomePage(vm: PaintViewModel) {
         BatchDeleteConfirmDialog(
             colors = colors,
             count = deleteCount,
+            onConfirm = { showHoldBatchDelete = true },
+            onDismiss = { showBatchDeleteConfirm = false },
+        )
+    }
+
+    if (showHoldBatchDelete && selectedProjects.isNotEmpty()) {
+        val deleteCount = selectedProjects.size
+        DeleteHoldConfirmDialog(
+            colors = colors,
+            title = stringResource(R.string.home_dialog_delete_final_title),
+            message = stringResource(R.string.home_dialog_delete_final_desc),
             onConfirm = {
+                showHoldBatchDelete = false
                 vm.deleteProjects(selectedProjects.toList())
                 selectedProjects.clear()
                 isSelectMode = false
                 Toast.makeText(context, String.format(toastBatchDeleted, deleteCount), Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { showBatchDeleteConfirm = false },
+            onDismiss = { showHoldBatchDelete = false },
         )
     }
 
@@ -503,37 +538,45 @@ fun HomePage(vm: PaintViewModel) {
                 label = "HomeTabTransition",
             ) { tabIndex ->
             if (tabIndex == 0) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
-                val config = LocalConfiguration.current
-                val isTabletWidth = config.screenWidthDp >= 600
-                // 「小」: 手机上 150dp 的最小格宽与「标准」的 164dp 算出的列数相同 (两档都是 2 列), 选了没有任何变化。
-                // 这里取 96dp, 在 ≥352dp 宽的手机上稳定得到 3 列; 平板同理缩小到 120dp 以多出一两列。
-                val gridMinCell = when (vm.galleryCardSize) {
-                    "COMPACT" -> if (isTabletWidth) 120.dp else 96.dp
-                    "LARGE" -> if (isTabletWidth) 224.dp else 220.dp
-                    else -> if (isTabletWidth) 182.dp else 164.dp
-                }
+                val containerWidth = maxWidth
+                val containerHeight = maxHeight
+                val isTabletWidth = containerWidth >= 600.dp
                 val gridHPadding = when (vm.galleryCardSize) {
-                    "COMPACT" -> 16.dp
+                    "COMPACT" -> if (isTabletWidth) 16.dp else 12.dp
                     "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
                     else -> if (isTabletWidth) 18.dp else 16.dp
                 }
                 val gridHSpacing = when (vm.galleryCardSize) {
-                    "COMPACT" -> 16.dp
+                    "COMPACT" -> if (isTabletWidth) 16.dp else 10.dp
                     "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
-                    else -> if (isTabletWidth) 18.dp else 16.dp
+                    else -> if (isTabletWidth) 18.dp else 14.dp
                 }
                 val gridVSpacing = when (vm.galleryCardSize) {
-                    "COMPACT" -> 18.dp
+                    "COMPACT" -> if (isTabletWidth) 18.dp else 14.dp
                     "LARGE" -> if (isTabletWidth) 24.dp else 22.dp
                     else -> if (isTabletWidth) 20.dp else 18.dp
                 }
+                val gridWidth = (containerWidth - gridHPadding * 2).coerceAtLeast(1.dp)
+                val phoneColumns = if (isTabletWidth) {
+                    0
+                } else {
+                    val desired = when (vm.galleryCardSize) {
+                        "COMPACT" -> 3
+                        "LARGE" -> 1
+                        else -> 2
+                    }
+                    val maxColumns = ((gridWidth + gridHSpacing) / (88.dp + gridHSpacing)).toInt().coerceAtLeast(1)
+                    desired.coerceAtMost(maxColumns)
+                }
+                val isDenseCard = !isTabletWidth && phoneColumns >= 3
                 val topContentInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
                 val bottomContentInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 110.dp
                 val showCollabBanner = vm.collab.showRecoveryBanner && vm.collab.recoverableSession != null && !vm.collab.isActive
 
-                val screenWPx = with(density) { config.screenWidthDp.dp.toPx() }
-                val screenHPx = with(density) { config.screenHeightDp.dp.toPx() }
+                val screenWPx = with(density) { containerWidth.toPx().coerceAtLeast(1f) }
+                val screenHPx = with(density) { containerHeight.toPx().coerceAtLeast(1f) }
                 val folderPivotX = lastClickedFolderBounds?.let { (it.center.x / screenWPx).coerceIn(0.08f, 0.92f) } ?: 0.5f
                 val folderPivotY = lastClickedFolderBounds?.let { (it.center.y / screenHPx).coerceIn(0.08f, 0.92f) } ?: 0.5f
                 val folderOrigin = TransformOrigin(folderPivotX, folderPivotY)
@@ -607,7 +650,7 @@ fun HomePage(vm: PaintViewModel) {
                             }
                         } else {
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = gridMinCell),
+                                columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
                                 state = if (folderKey == null) rootGridState else folderGridState,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1117,6 +1160,7 @@ fun HomePage(vm: PaintViewModel) {
                                                             isMergePending = isMergePendingTarget,
                                                             isMergeTarget = isMergeReadyTarget,
                                                             colors = colors,
+                                                            dense = isDenseCard,
                                                         )
                                                     }
                                                 }
@@ -1126,6 +1170,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     isSelectMode = isSelectMode,
                                                     colors = colors,
                                                     showDetails = vm.galleryShowCardMeta,
+                                                    dense = isDenseCard,
                                                     onRenameClick = {
                                                         if (isSelectMode) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1172,15 +1217,6 @@ fun HomePage(vm: PaintViewModel) {
                                                 )
                                                 if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.collab_project_menu_host),
-                                                        icon = R.drawable.ic_cloud,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            vm.collab.preselectedCreateProject = p
-                                                            vm.collab.showLobbyDialog = true
-                                                        },
-                                                    )
-                                                    HomeDropdownMenuItem(
                                                         text = stringResource(R.string.gallery_action_replay),
                                                         icon = R.drawable.ic_play,
                                                         onClick = {
@@ -1189,16 +1225,20 @@ fun HomePage(vm: PaintViewModel) {
                                                         },
                                                     )
                                                 }
-                                                GalleryMenuDivider(colors)
-                                                if (!p.isFolder) {
+                                                if (p.isFolder) {
                                                     HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.gallery_action_share_artwork),
-                                                        icon = R.drawable.ic_share,
+                                                        text = stringResource(R.string.book3d_open),
+                                                        icon = R.drawable.ic_book_3d,
                                                         onClick = {
                                                             longPressedProject = null
-                                                            shareProjectFile(context, p)
+                                                            book3dAlbumName = p.name
+                                                            book3dProjects = p.items
+                                                            showBook3d = true
                                                         },
                                                     )
+                                                }
+                                                GalleryMenuDivider(colors)
+                                                if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
                                                         text = stringResource(R.string.home_draft_duplicate),
                                                         icon = R.drawable.ic_copy,
@@ -1294,6 +1334,7 @@ fun HomePage(vm: PaintViewModel) {
                                 .padding(top = topContentInset, start = gridHPadding, end = gridHPadding),
                         )
                     }
+                }
                 } else {
                 // Settings Tab
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -1373,6 +1414,11 @@ fun HomePage(vm: PaintViewModel) {
                 },
                 onAutoSaveHistoryClick = { showAutoSaveHistoryDialog = true },
                 onRefreshClick = { vm.refreshProjects() },
+                onOpenBook3d = {
+                    book3dAlbumName = currentFolder?.name.orEmpty()
+                    book3dProjects = displayProjects.filter { !it.isFolder }
+                    showBook3d = true
+                },
                 onSelectSortMode = { mode -> vm.updateGallerySortMode(mode) },
                 onSelectCardSize = { size -> vm.updateGalleryCardSize(size) },
                 onToggleShowCardMeta = { show -> vm.updateGalleryShowCardMeta(show) },
@@ -1458,6 +1504,26 @@ fun HomePage(vm: PaintViewModel) {
                 onDismiss = { vm.showSponsorPromptDialog = false },
             )
         }
+
+        if (vm.showStarPromptDialog) {
+            StarPromptDialog(
+                onStarClick = { vm.suppressStarPrompt() },
+                onNextTime = { vm.postponeStarPrompt() },
+                onNever = { vm.suppressStarPrompt() },
+            )
+        }
+
+        if (showBook3d) {
+            com.reverie.paint.ui.home.book3d.AlbumBook3dOverlay(
+                albumName = book3dAlbumName,
+                projects = book3dProjects,
+                onClose = { showBook3d = false },
+                onOpenProject = { target ->
+                    showBook3d = false
+                    vm.openProjectFromGallery(target)
+                },
+            )
+        }
     }
 }
 
@@ -1495,5 +1561,46 @@ private fun HomeDropdownMenuItem(
         textColor = textColor,
         iconColor = iconColor,
     )
+}
+
+/**
+ * 画廊网格列分配:
+ * - 平板/宽窗口 (`isTabletWidth == true`): 与 [GridCells.Adaptive] 同源, 在测量阶段按真实容器宽度与预设最小单元宽自适应列数,
+ *   不依赖外层配置重组, 旋转/分屏时卡片大小立即随宽度重算
+ * - 手机窄屏 (`isTabletWidth == false`): 按三档直接定列数 (紧凑 3 / 标准 2 / 大 1), 极窄分屏按 88dp 最小可读宽回退
+ */
+private data class GalleryGridCells(
+    val cardSize: String,
+    val isTabletWidth: Boolean,
+) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(
+        availableSize: Int,
+        spacing: Int,
+    ): List<Int> {
+        val count = if (isTabletWidth) {
+            val minCellPx = when (cardSize) {
+                "COMPACT" -> 156.dp
+                "LARGE" -> 224.dp
+                else -> 182.dp
+            }.roundToPx().coerceAtLeast(1)
+            ((availableSize + spacing) / (minCellPx + spacing)).coerceAtLeast(1)
+        } else {
+            val desired = when (cardSize) {
+                "COMPACT" -> 3
+                "LARGE" -> 1
+                else -> 2
+            }
+            val minReadablePx = 88.dp.roundToPx().coerceAtLeast(1)
+            val maxColumns = ((availableSize + spacing) / (minReadablePx + spacing)).coerceAtLeast(1)
+            desired.coerceAtMost(maxColumns)
+        }
+        val totalSpacing = spacing * (count - 1)
+        val availableWithoutSpacing = (availableSize - totalSpacing).coerceAtLeast(0)
+        val slotSize = availableWithoutSpacing / count
+        val remainder = availableWithoutSpacing % count
+        return List(count) { index ->
+            slotSize + if (index < remainder) 1 else 0
+        }
+    }
 }
 

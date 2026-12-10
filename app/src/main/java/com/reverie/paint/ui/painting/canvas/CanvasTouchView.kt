@@ -206,16 +206,9 @@ class CanvasTouchView(context: Context) : View(context) {
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER, 施德楼/Surface/Wacom EMR 笔尾): 倒转笔身时直接生效为橡皮
     internal var physicalEraserActive = false
 
-    // 笔键按住=临时抓手 / 缩放 (「按住平移 / 缩放画布」笔键动作, 类似 Krita 中键 / 右键拖动):
-    // 悬停事件与每次落笔 (ACTION_DOWN) 重判, 一次触摸过程中保持不变, 避免手势进行到一半工具被换掉
-    internal var tempNavTool: Tool? = null
-
-    /**
-     * 绘画路径的生效工具: 笔键绑定了「按住平移 / 缩放」时用抓手 / 缩放, 其次侧键按住或物理橡皮擦末端时强制橡皮,
-     * 其余时刻跟随 UI 工具。
-     */
-    internal fun effTool(): Tool = tempNavTool
-        ?: if (tempEraseActive || physicalEraserActive) Tool.ERASER else tool
+    /** 绘画路径的生效工具: 侧键按住或物理橡皮擦末端时强制橡皮, 文本图层锁定期间保持 TEXT, 其余时刻跟随 UI 工具。 */
+    internal fun effTool(): Tool =
+        if ((tempEraseActive || physicalEraserActive) && vm?.isCurrentLayerText != true) Tool.ERASER else tool
 
     var viewW: Int = 1
     var viewH: Int = 1
@@ -373,6 +366,12 @@ class CanvasTouchView(context: Context) : View(context) {
     var checkerboardPaint: Paint? = null
     internal val pixelGridPaint = Paint().apply {
         style = Paint.Style.STROKE
+        strokeWidth = 0f
+    }
+    internal var pixelGridShader: Any? = null
+    internal var pixelGridShaderFailed = false
+    internal val pixelGridShaderPaint = Paint().apply {
+        style = Paint.Style.FILL
     }
     internal val directBitmapPaint = Paint().apply {
         isFilterBitmap = true
@@ -431,6 +430,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 不再迟到起笔 (否则撤销后笔尖继续移动会画出一条新笔画); 落笔 / 抬笔时复位。
      */
     internal var strokeAbortedUntilUp = false
+    internal var toolBlockedUntilUp = false
 
     internal var firstDocPos = Offset.Zero
     internal var shapeEndDocPos = Offset.Zero
@@ -964,8 +964,10 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var huaweiPredictor: com.reverie.paint.core.stylus.HuaweiMotionPredictor? = null
     // 小米 官方笔迹预测引擎 (MiuiStrokeEstimate 反射包装)
     internal var xiaomiPredictor: com.reverie.paint.core.stylus.XiaomiMotionPredictor? = null
-    // Android 14+ 官方 Jetpack MotionEventPredictor 包装 (系统 HAL 可用时启用)
-    internal var androidxMotionPredictor: com.reverie.paint.core.stylus.AndroidXMotionPredictor? = null
+    // 注意: 严禁再接入 androidx.input:input-motionprediction / android.view.MotionPredictor。
+    // 其 native 侧 MotionPredictor::initializeObjects() 在未内置预测模型的机型上直接
+    // LOG_ALWAYS_FATAL -> abort() 杀进程 (vivo PA2473 实机 SIGABRT), Kotlin 侧 try/catch 无效。
+    // 见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md。
 
     internal val tempOemPoint = FloatArray(3)
 
@@ -1131,6 +1133,8 @@ class CanvasTouchView(context: Context) : View(context) {
         context.getString(com.reverie.paint.R.string.anim_camera_box_label)
     }
     internal var gridLinesBuffer = FloatArray(4096)
+    internal val gridQuadX = FloatArray(4)
+    internal val gridQuadY = FloatArray(4)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)
     private val frontierPointScratch = FloatArray(2)
@@ -1602,6 +1606,79 @@ class CanvasTouchView(context: Context) : View(context) {
         postInvalidate(l, t, r, b)
     }
 
+    // ---- 笔尖落点校准: 输入坐标常量偏差补偿 (磁吸壳/磁化笔, 见 model/StylusTipOffset.kt) ----
+    // 缓存"自然方向校准值 + 屏幕朝向"解析出的实际修正量: 逐事件只做三个 Int 比较, 仅在用户改动
+    // 设置或屏幕旋转时才重新解析 (热路径零分配, AGENTS.md §4.4)。鼠标是绝对定位设备, 不参与补偿。
+    private var tipOffsetCacheRawX = Int.MIN_VALUE
+    private var tipOffsetCacheRawY = Int.MIN_VALUE
+    private var tipOffsetCacheRotation = Int.MIN_VALUE
+    private var tipOffsetCacheX = 0
+    private var tipOffsetCacheY = 0
+    private var appliedTipOffsetX = 0
+    private var appliedTipOffsetY = 0
+
+    private fun currentDisplayRotation(): Int = try {
+        display?.rotation ?: 0
+    } catch (_: Throwable) {
+        0
+    }
+
+    /** @return true 表示当前存在非零修正量 */
+    private fun ensureTipOffsetCache(): Boolean {
+        val v = vm ?: return false
+        val rawX = v.stylusTipOffsetX
+        val rawY = v.stylusTipOffsetY
+        // 默认(未校准)路径必须零开销: 不读 display 也不做解析, 只比较两个 Int
+        if (rawX == 0 && rawY == 0) {
+            if (tipOffsetCacheRawX != 0 || tipOffsetCacheRawY != 0) {
+                tipOffsetCacheRawX = 0
+                tipOffsetCacheRawY = 0
+                tipOffsetCacheX = 0
+                tipOffsetCacheY = 0
+            }
+            return false
+        }
+        val rotation = currentDisplayRotation()
+        if (rawX != tipOffsetCacheRawX || rawY != tipOffsetCacheRawY || rotation != tipOffsetCacheRotation) {
+            val resolved = StylusTipOffset(rawX, rawY).toDisplay(rotation)
+            tipOffsetCacheRawX = rawX
+            tipOffsetCacheRawY = rawY
+            tipOffsetCacheRotation = rotation
+            tipOffsetCacheX = resolved.x
+            tipOffsetCacheY = resolved.y
+        }
+        return tipOffsetCacheX != 0 || tipOffsetCacheY != 0
+    }
+
+    /**
+     * 只补偿手写笔: 磁化/磁吸壳影响的是电磁笔 (EMR) 那层的坐标标定, 电容层的手指触摸没有这个偏差;
+     * 若把修正平移到手指上, 单指平移与面板点按会整体错位。鼠标是绝对定位设备, 同样豁免。
+     */
+    private fun hasStylusPointer(event: MotionEvent): Boolean {
+        for (i in 0 until event.pointerCount) {
+            val toolType = event.getToolType(i)
+            if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** 施加修正; 返回 true 时调用方必须在 finally 中调用 [undoTipOffset] 精确还原共享事件对象 */
+    private fun applyTipOffset(event: MotionEvent): Boolean {
+        // 先做最便宜的零值判断, 未校准的用户不该为一层指针遍历买单
+        if (!ensureTipOffsetCache() || !hasStylusPointer(event)) return false
+        appliedTipOffsetX = tipOffsetCacheX
+        appliedTipOffsetY = tipOffsetCacheY
+        event.offsetLocation(appliedTipOffsetX.toFloat(), appliedTipOffsetY.toFloat())
+        return true
+    }
+
+    private fun undoTipOffset(event: MotionEvent, applied: Boolean) {
+        if (!applied) return
+        event.offsetLocation(-appliedTipOffsetX.toFloat(), -appliedTipOffsetY.toFloat())
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         // B4: 真实输入 ⇒ 帧率请求立刻提到最高(静止 1.5s 后自动降回 60Hz)
         when (event.actionMasked) {
@@ -1611,20 +1688,29 @@ class CanvasTouchView(context: Context) : View(context) {
             -> markInteractionFrameRate()
             else -> Unit
         }
-        return super.dispatchTouchEvent(event)
+        val tipApplied = applyTipOffset(event)
+        try {
+            return super.dispatchTouchEvent(event)
+        } finally {
+            undoTipOffset(event, tipApplied)
+        }
     }
 
-    fun onDirectHover(localX: Float, localY: Float, actionMasked: Int) {
+    fun onDirectHover(localX: Float, localY: Float, actionMasked: Int, correctTipOffset: Boolean = true) {
         val v = vm ?: return
+        // Activity 顶层转发的悬停同样要过落点校准, 否则开关面板时游标会相对画笔位置跳动
+        val tipApplied = correctTipOffset && ensureTipOffsetCache()
+        val hoverX = if (tipApplied) localX + tipOffsetCacheX else localX
+        val hoverY = if (tipApplied) localY + tipOffsetCacheY else localY
         val hideCursor = (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
             v.cursorStyleMode != 4
 
         when (actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
-                val predPos = calculatePredictedHoverPos(localX, localY, android.os.SystemClock.uptimeMillis())
+                val predPos = calculatePredictedHoverPos(hoverX, hoverY, android.os.SystemClock.uptimeMillis())
                 setLocalCursorPos(predPos.x, predPos.y)
-                val overUi = isHoverOverUi(localX, localY)
+                val overUi = isHoverOverUi(hoverX, hoverY)
                 localIsHovering = !overUi
                 localIsTouching = false
                 localPressure = 1f
@@ -1659,6 +1745,15 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     public override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        val tipApplied = applyTipOffset(event)
+        try {
+            return dispatchHoverEventInner(event)
+        } finally {
+            undoTipOffset(event, tipApplied)
+        }
+    }
+
+    private fun dispatchHoverEventInner(event: MotionEvent): Boolean {
         if (isInteracting || isTransformActive) {
             if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
                 return super.dispatchHoverEvent(event)
@@ -1674,6 +1769,15 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val tipApplied = applyTipOffset(event)
+        try {
+            return dispatchGenericMotionEventInner(event)
+        } finally {
+            undoTipOffset(event, tipApplied)
+        }
+    }
+
+    private fun dispatchGenericMotionEventInner(event: MotionEvent): Boolean {
         if (isInteracting || isTransformActive) {
             if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) {
                 if (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {

@@ -115,9 +115,6 @@ internal fun GenericStylusConfigDialog(
     val hw = remember(vm.genericStylusEnabled) { StylusHardwareInspector.inspect(context) }
     val options = stylusActionOptions()
     val optionLabels = options.map { stringResource(it.second) }
-    // 笔键 (按住类) 动作额外提供「按住平移 / 缩放画布」; 双击 / 长按是瞬时手势, 不提供
-    val buttonOptions = stylusButtonActionOptions()
-    val buttonOptionLabels = buttonOptions.map { stringResource(it.second) }
     val noneIdx = options.lastIndex
 
     Dialog(
@@ -221,23 +218,23 @@ internal fun GenericStylusConfigDialog(
                     StylusDialogCard {
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_primary_action),
-                            currentText = genericActionLabel(buttonOptions, buttonOptionLabels, vm.genericPrimaryButtonAction, 0),
-                            options = buttonOptionLabels,
-                            onSelect = { idx -> vm.updateGenericPrimaryButtonAction(buttonOptions[idx].first) },
+                            currentText = genericActionLabel(options, optionLabels, vm.genericPrimaryButtonAction, 0),
+                            options = optionLabels,
+                            onSelect = { idx -> vm.updateGenericPrimaryButtonAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_secondary_action),
-                            currentText = genericActionLabel(buttonOptions, buttonOptionLabels, vm.genericSecondaryButtonAction, 2),
-                            options = buttonOptionLabels,
-                            onSelect = { idx -> vm.updateGenericSecondaryButtonAction(buttonOptions[idx].first) },
+                            currentText = genericActionLabel(options, optionLabels, vm.genericSecondaryButtonAction, 2),
+                            options = optionLabels,
+                            onSelect = { idx -> vm.updateGenericSecondaryButtonAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_tertiary_action),
-                            currentText = genericActionLabel(buttonOptions, buttonOptionLabels, vm.genericTertiaryButtonAction, 4),
-                            options = buttonOptionLabels,
-                            onSelect = { idx -> vm.updateGenericTertiaryButtonAction(buttonOptions[idx].first) },
+                            currentText = genericActionLabel(options, optionLabels, vm.genericTertiaryButtonAction, 4),
+                            options = optionLabels,
+                            onSelect = { idx -> vm.updateGenericTertiaryButtonAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(

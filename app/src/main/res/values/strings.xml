@@ -301,6 +301,7 @@
     <string name="gallery_details_layers">Layers</string>
     <string name="gallery_details_strokes">Total Strokes</string>
     <string name="gallery_details_time">Tracked Time</string>
+    <string name="gallery_details_created">Created</string>
     <string name="gallery_details_modified">Last Modified</string>
     <string name="gallery_details_file_size">File Size</string>
     <string name="gallery_details_path">Storage Path</string>
@@ -466,6 +467,13 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_main_desc">Application preferences, interface themes, and drawing hardware settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="settings_layout">Interface &amp; Layout</string>
+    <string name="settings_layout_sub">Canvas grid, panel opacity and scale, docked or floating workspace</string>
+    <string name="layout_category_canvas">Canvas Display</string>
+    <string name="settings_privacy_advanced">Privacy &amp; Advanced</string>
+    <string name="settings_privacy_advanced_sub">Crash telemetry, reference cache and developer options</string>
     <string name="settings_group_touch_stylus">Touch &amp; Stylus</string>
     <string name="settings_group_canvas_display">Display &amp; Color</string>
     <string name="settings_group_efficiency">Efficiency &amp; Aids</string>
@@ -552,6 +560,8 @@
     <string name="settings_contributors_sub">View developers and contributors of design and code</string>
     <string name="settings_licenses">Open Source Licenses</string>
     <string name="settings_licenses_sub">View third-party open source licenses</string>
+    <string name="settings_disclaimer">Disclaimer</string>
+    <string name="settings_disclaimer_sub">Warranty, data risk and third-party service notices</string>
     <string name="settings_export_log">Export Logs</string>
     <string name="settings_export_log_sub">Export app runtime logs for debugging</string>
     <string name="settings_export_log_toast">Log copied to clipboard</string>
@@ -564,8 +574,6 @@
     <string name="settings_checking_update">Checking</string>
     <string name="settings_website">Official Website</string>
     <string name="settings_website_sub">Visit ReveriePaint official homepage</string>
-    <string name="settings_mirrorchyan">MirrorChyan Fast Download</string>
-    <string name="settings_mirrorchyan_sub">Domestic high-speed CDN mirror for latest releases</string>
     <string name="settings_version_title">Version</string>
     <string name="settings_changelog_title">Changelog</string>
     <string name="settings_changelog_sub">View version history and release notes</string>
@@ -618,11 +626,6 @@
     <string name="tool_enclose_fill">Enclose &amp; Fill</string>
     <string name="tool_gradient">Gradient</string>
     <string name="tool_shapes">Shapes</string>
-    <string name="tool_line">Line</string>
-    <string name="tool_rect">Rectangle</string>
-    <string name="tool_ellipse">Ellipse</string>
-    <string name="tool_polygon">Polygon</string>
-    <string name="tool_polyline">Polyline</string>
     <string name="tool_select_rect">Rectangular Selection</string>
     <string name="tool_select_ellipse">Elliptical Selection</string>
     <string name="tool_select_polygon">Polygonal Selection</string>
@@ -638,7 +641,6 @@
     <string name="tool_measure">Measure</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_stroke_width">Width</string>
-    <string name="tool_path">Path</string>
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>
@@ -1148,6 +1150,9 @@
     <string name="home_dialog_batch_delete_title">Batch Delete</string>
     <string name="home_dialog_batch_delete_confirm">Are you sure you want to delete the selected %d items? This cannot be undone</string>
     <string name="home_dialog_confirm_delete">Confirm Delete</string>
+    <string name="home_dialog_delete_final_title">Final Confirmation</string>
+    <string name="home_dialog_delete_final_desc">Deletion cannot be undone. Long-press the button below until it fills up to confirm</string>
+    <string name="home_dialog_hold_to_delete">Hold to delete</string>
 
     <!-- Animation Settings -->
     <string name="anim_settings_play">Playback</string>
@@ -1344,6 +1349,8 @@
     <string name="settings_layer_height_spacious">Spacious</string>
     <string name="settings_panel_pinning_title">Panel Pin &amp; Drag</string>
     <string name="settings_panel_pinning_desc">Allow pinning and dragging layer and brush panels freely</string>
+    <string name="settings_large_brush_guard_title">Large Brush Performance Guard</string>
+    <string name="settings_large_brush_guard_desc">Limit stroke density of large brushes to keep fast strokes smooth; turn off to restore the original preset density</string>
     <string name="settings_layer_header_inherit_alpha_title">Layer Header Shortcut for Inherit Alpha</string>
     <string name="settings_layer_header_inherit_alpha_desc">Use inherit alpha for the layer panel header button instead of clipping mask</string>
     <string name="settings_brush_size_scales_with_canvas_title">Brush Max Size Follows Canvas</string>
@@ -1355,6 +1362,8 @@
     <string name="settings_magnification_interpolation">Interpolate Zoom</string>
     <string name="settings_pixel_grid">Pixel Grid When Zoomed</string>
     <string name="settings_undo_toast">Undo Notifications</string>
+    <string name="settings_transform_toast_title">Zoom &amp; Rotation Indicator</string>
+    <string name="settings_transform_toast_desc">Show top popup with zoom percentage and rotation angle when transforming canvas</string>
     <string name="settings_undo_scrub_bar_title">Undo History Scrub Bar</string>
     <string name="settings_undo_scrub_bar_desc">Display a slider at the bottom during consecutive undo/redo to scrub through history</string>
     <string name="settings_two_finger_undo_title">Two-Finger Tap to Undo</string>
@@ -1415,6 +1424,10 @@
     <string name="quick_action_all_categories">All</string>
     <string name="quick_action_edit_icon">Edit Icon</string>
     <string name="quick_action_ui_scale">Panel Size</string>
+    <string name="quick_action_max_length">Max Visible Actions</string>
+    <string name="quick_action_max_length_desc">Scrolls automatically when action count exceeds this limit</string>
+    <string name="quick_action_count_format">%1$d items</string>
+    <string name="quick_action_enabled_count">%1$d quick actions enabled</string>
     <string name="quick_action_all_added">All actions have been added</string>
     <string name="quick_action_add_all">Add All</string>
     <string name="quick_action_done">Done</string>
@@ -1512,7 +1525,16 @@
     <string name="settings_eyedropper_speed_fast">Fast</string>
     <string name="settings_eyedropper_speed_highest">Instant</string>
     <string name="settings_eyedropper_offset_title">Eyedropper Offset</string>
-    <string name="settings_eyedropper_offset_desc">Offset pick point above finger to prevent blocking view</string>
+    <string name="settings_eyedropper_offset_desc">Offset pick point to avoid finger occlusion; choose Off for exact stylus tip picking</string>
+    <string name="settings_eyedropper_style_title">Eyedropper Style</string>
+    <string name="settings_eyedropper_style_centered">Centered</string>
+    <string name="settings_eyedropper_style_classic">Classic</string>
+    <string name="settings_eyedropper_style_centered_desc">The crosshair at the center of the ring is the exact pick point</string>
+    <string name="settings_eyedropper_style_classic_desc">Show the color ring floating above the pick point crosshair</string>
+    <string name="settings_eyedropper_offset_none">Off</string>
+    <string name="settings_eyedropper_offset_top">Top</string>
+    <string name="settings_eyedropper_offset_top_left">Top-Left</string>
+    <string name="settings_eyedropper_offset_top_right">Top-Right</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">Allow Stylus Long Press to Pick Color in Pen Mode</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">When disabled, only finger long press picks color in pen mode, stylus long press will not trigger color picking</string>
     <string name="settings_eyedropper_footer_desc">Note: Higher sensitivity triggers faster. Movement tolerance is fixed at 1dp. Seamlessly switches to stylus when stylus mode is active</string>
@@ -1862,6 +1884,8 @@
     <string name="brush_library_title">Brush Library</string>
     <string name="brush_presets_count">%d Presets</string>
     <string name="brush_presets_loading">Loading brush library...</string>
+    <string name="brush_presets_updating">Updating brush library...</string>
+    <string name="brush_presets_updating_progress">Updating brush library (%1$d/%2$d)...</string>
     <string name="brush_presets_reload">Reload</string>
     <string name="brush_switch_to_list">Switch to List View</string>
     <string name="brush_switch_to_grid">Switch to Grid View</string>
@@ -2574,6 +2598,8 @@
     <string name="enclose_fill_settings">Enclose &amp; Fill Settings</string>
     <string name="enclose_fill_mode">Filter Mode</string>
     <string name="enclose_fill_mode_all">All Regions</string>
+    <string name="enclose_fill_action_fill">Fill</string>
+    <string name="enclose_fill_action_erase">Erase</string>
     <string name="enclose_fill_mode_transparent">Transparent Only</string>
     <string name="enclose_fill_mode_specific_color">Specific Color</string>
     <string name="enclose_fill_mode_except_specific_color">Exclude Specific Color</string>
@@ -2602,6 +2628,27 @@
     <string name="stylus_prediction_algo_software_desc">Built-in stroke prediction, no SDK needed, keeps ink closer to the pen tip</string>
     <string name="stylus_front_buffer_prediction_title">Low-Latency Inking</string>
     <string name="stylus_front_buffer_prediction_desc">Front-buffered direct on-screen presentation, ink stays closer to the pen tip</string>
+    <!-- Tip position calibration (magnetized pen / magnetic case offset compensation) -->
+    <string name="stylus_tip_offset_badge">Calib</string>
+    <string name="stylus_tip_offset_title">Tip Position Calibration</string>
+    <string name="stylus_tip_offset_desc">A magnetic case or a long-magnetized pen can shift the reported pen position away from the real nib, so ink and cursor drift apart. Compensate that fixed offset here</string>
+    <string name="stylus_tip_offset_pad_section">Tap to calibrate</string>
+    <string name="stylus_tip_offset_pad_hint">Place the nib exactly on the crosshair and tap once. The marker follows the corrected landing point, so nudging until it sits on the crosshair also works</string>
+    <string name="stylus_tip_offset_fine_section">Fine tune</string>
+    <string name="stylus_tip_offset_test_section">Test pad</string>
+    <string name="stylus_tip_offset_test_hint">Scribble here to check: ink is drawn with the current offset, and the ring marks where the app believes the nib is, so the ring should sit right on your tip</string>
+    <string name="stylus_tip_offset_test_clear">Clear</string>
+    <string name="stylus_tip_offset_readout">Offset  X %1$d   Y %2$d  px</string>
+    <string name="stylus_tip_offset_reset">Reset</string>
+    <string name="stylus_tip_offset_step">Step</string>
+    <string name="stylus_tip_offset_step_unit">%1$d px</string>
+    <string name="stylus_tip_offset_fine_hint">Press the arrows to shift the landing point. Applies to the stylus only, never to a mouse or a finger</string>
+    <string name="stylus_tip_offset_up">Move landing point up</string>
+    <string name="stylus_tip_offset_down">Move landing point down</string>
+    <string name="stylus_tip_offset_left">Move landing point left</string>
+    <string name="stylus_tip_offset_right">Move landing point right</string>
+    <string name="stylus_tip_offset_row_title">Tip Position Calibration</string>
+    <string name="stylus_tip_offset_row_summary">Compensate a fixed nib offset caused by a magnetic case or a magnetized pen</string>
     <string name="auto_hide_panels_on_stroke_title">Translucent panel evasion while drawing</string>
     <string name="auto_hide_panels_on_stroke_desc">Fade panel content to 50% while keeping borders when the brush approaches, and restore immediately on exit</string>
     <string name="stylus_brush_cursor">Brush Cursor</string>
@@ -2667,8 +2714,15 @@
     <string name="stylus_curve_i_know">Got It</string>
     <string name="stylus_gesture_and_keys">Gestures &amp; Key Mapping</string>
     <string name="stylus_oppo_auto_model">Auto Detect (%s)</string>
+    <string name="stylus_oppo_brand_name">OPPO Pencil / OnePlus Stylus</string>
     <string name="stylus_oppo_pro_model">Pro Edition (OPPO Pencil 2 Pro / OnePlus Stylo 2)</string>
     <string name="stylus_oppo_standard_model">Standard Stylus (No Touch Bar)</string>
+    <string name="stylus_oppo_model_standard_name">OPPO / OnePlus Stylus Standard</string>
+    <string name="stylus_oppo_edition_standard">Standard</string>
+    <string name="stylus_oppo_model_standard_desc">4096 pressure levels · Double-tap gesture · Tablet haptics &amp; writing sound</string>
+    <string name="stylus_oppo_model_pro_name">OPPO / OnePlus Stylus Pro</string>
+    <string name="stylus_oppo_edition_pro">Pro</string>
+    <string name="stylus_oppo_model_pro_desc">16384 pressure levels (native) · Built-in linear haptics · Touch slide gesture</string>
     <string name="stylus_oppo_title">OPPO / OnePlus Stylus Settings</string>
     <string name="stylus_oppo_model">Device Model</string>
     <string name="stylus_oppo_press_16k">16384 Pressure Levels</string>
@@ -2691,6 +2745,7 @@
     <string name="stylus_oppo_latency_title">Algorithm &amp; Latency Optimization</string>
     <string name="stylus_oppo_latency_desc">ColorOS millisecond predictive tracking for instant visual following</string>
     <string name="stylus_samsung_title">Samsung S Pen Settings</string>
+    <string name="stylus_samsung_brand_name">Samsung S Pen</string>
     <string name="stylus_samsung_side_key">Side Button Behavior</string>
     <string name="stylus_samsung_hold_eraser">Hold Button for Eraser</string>
     <string name="stylus_samsung_hold_eraser_desc">Samsung Notes semantics: Holding button before or during drawing turns stroke into eraser</string>
@@ -2732,12 +2787,23 @@
 
     <!-- Xiaomi Stylus -->
     <string name="stylus_xiaomi_title">Xiaomi Stylus Settings</string>
+    <string name="stylus_xiaomi_pen_smart">Xiaomi Smart Pen</string>
+    <string name="stylus_xiaomi_pen_focus">Xiaomi Focus Pen</string>
+    <string name="stylus_xiaomi_pen_focus_pro">Xiaomi Focus Pen Pro</string>
     <string name="stylus_xiaomi_model">Stylus Hardware Model</string>
     <string name="stylus_xiaomi_auto_model">Auto Detect (%s)</string>
     <string name="stylus_xiaomi_focus_pro_model">Xiaomi Focus Pen Pro</string>
+    <string name="stylus_xiaomi_edition_focus_pro">Pro</string>
+    <string name="stylus_xiaomi_model_focus_pro_desc">16384 pressure levels · Buttonless touch barrel · Pinch &amp; double-tap gestures · Slide adjustment · Built-in linear haptics</string>
     <string name="stylus_xiaomi_focus_model">Xiaomi Focus Pen</string>
+    <string name="stylus_xiaomi_edition_focus">Focus Pen</string>
+    <string name="stylus_xiaomi_model_focus_desc">8192 pressure levels · Multi-function Focus key · Physical Writing/Screenshot buttons · Ultra-low latency &amp; haptics</string>
     <string name="stylus_xiaomi_smart2_model">Xiaomi Smart Pen (2nd Gen)</string>
+    <string name="stylus_xiaomi_edition_smart2">2nd Gen</string>
+    <string name="stylus_xiaomi_model_smart2_desc">4096 pressure levels · Writing key double-tap · Physical primary/secondary buttons · Magnetic wireless charging</string>
     <string name="stylus_xiaomi_smart1_model">Xiaomi Smart Pen (1st Gen)</string>
+    <string name="stylus_xiaomi_edition_smart1">1st Gen</string>
+    <string name="stylus_xiaomi_model_smart1_desc">4096 pressure levels · Physical dual buttons · Basic handwriting &amp; touch support</string>
     <string name="stylus_xiaomi_press_16k">16384 Pressure Levels</string>
     <string name="stylus_xiaomi_press_8k">8192 Pressure Levels</string>
     <string name="stylus_xiaomi_press_4k">4096 Pressure Levels</string>
@@ -2757,6 +2823,10 @@
 
     <!-- Generic Stylus -->
     <string name="stylus_generic_title">Generic Stylus Settings</string>
+    <string name="stylus_generic_device_enabled_named">Generic Stylus (%s · Mapping Enabled)</string>
+    <string name="stylus_generic_device_enabled">Generic Stylus (3-Button / Double-Tap Mapping Enabled)</string>
+    <string name="stylus_generic_device_disabled_named">Generic Stylus (%s · Buttons Disabled)</string>
+    <string name="stylus_generic_device_disabled">Generic Stylus (Standard Protocol · Buttons Disabled)</string>
     <string name="stylus_generic_enable_protocol">Enable Generic Button Mapping</string>
     <string name="stylus_generic_enable_protocol_desc">Enable 3-button, tail key, double-tap, and hold-to-erase mapping for third-party Android / EMR / HID styluses; takes over button dispatch when enabled</string>
     <string name="stylus_generic_side_key">Side Button Behavior</string>
@@ -2843,9 +2913,18 @@
     <string name="stylus_huawei_model">Stylus Hardware Model</string>
     <string name="stylus_huawei_auto_model">Auto Detect (%s)</string>
     <string name="stylus_huawei_model_pro">HUAWEI M-Pencil Pro (NearLink/Pinch)</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_huawei_edition_pro">Pro (NearLink / Pinch)</string>
+    <string name="stylus_huawei_model_pro_desc">NearLink wireless · 16384 pressure levels · Barrel pinch/squeeze · Invisible double-tap · Built-in linear haptics</string>
     <string name="stylus_huawei_model_gen3">HUAWEI M-Pencil (3rd Gen NearLink)</string>
+    <string name="stylus_huawei_edition_gen3">3rd Gen (NearLink)</string>
+    <string name="stylus_huawei_model_gen3_desc">NearLink wireless · 16384 pressure levels · Barrel double-tap · Ultra-high polling &amp; microsecond latency</string>
     <string name="stylus_huawei_model_gen2">HUAWEI M-Pencil (2nd Gen)</string>
+    <string name="stylus_huawei_edition_gen2">2nd Gen</string>
+    <string name="stylus_huawei_model_gen2_desc">Bluetooth wireless · 4096 pressure levels · 360° invisible double-tap · Magnetic wireless charging</string>
     <string name="stylus_huawei_model_gen1">HUAWEI M-Pencil / M-Pen (1st Gen)</string>
+    <string name="stylus_huawei_edition_gen1">1st Gen</string>
+    <string name="stylus_huawei_model_gen1_desc">4096 pressure levels · Physical side button · Basic handwriting &amp; touch support</string>
     <string name="stylus_huawei_press_16k">16,384 Levels NearLink Pressure</string>
     <string name="stylus_huawei_press_4k">4,096 Levels Pressure</string>
     <string name="stylus_huawei_double_tap">Barrel Double-Tap Gesture</string>
@@ -2865,11 +2944,18 @@
 
     <!-- HONOR Magic-Pencil -->
     <string name="stylus_honor_title">HONOR Magic-Pencil Settings</string>
+    <string name="stylus_honor_brand_name">HONOR Magic-Pencil</string>
     <string name="stylus_honor_model">Stylus Hardware Model</string>
     <string name="stylus_honor_auto_model">Auto-Match (%s)</string>
     <string name="stylus_honor_model_gen3">HONOR Magic-Pencil 3</string>
+    <string name="stylus_honor_edition_gen3">3rd Gen</string>
+    <string name="stylus_honor_model_gen3_desc">4096 pressure levels · Barrel touch double-tap · Ultra-low latency · Tablet linear motor haptics</string>
     <string name="stylus_honor_model_gen2">HONOR Magic-Pencil 2 / 1</string>
+    <string name="stylus_honor_edition_gen2">2nd / 1st Gen</string>
+    <string name="stylus_honor_model_gen2_desc">4096 pressure levels · Barrel touch double-tap · Magnetic wireless charging</string>
     <string name="stylus_honor_model_pen">HONOR Magic-Pen (Foldable Edition)</string>
+    <string name="stylus_honor_edition_pen">Foldable Edition</string>
+    <string name="stylus_honor_model_pen_desc">4096 pressure levels · Physical side button · Hold button for temp eraser · Foldable screen support</string>
     <string name="stylus_honor_press_4k">4096 Levels Standard Pressure</string>
     <string name="stylus_honor_double_tap">Double-Tap Gesture</string>
     <string name="stylus_honor_double_tap_action">Double-Tap Action</string>
@@ -2888,10 +2974,24 @@
     <string name="stylus_vivo_model">Stylus Hardware Model</string>
     <string name="stylus_vivo_auto_model">Auto Detect (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (2nd Gen)</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_edition_pencil2">2nd Gen</string>
+    <string name="stylus_vivo_model_pencil2_desc">Stroke prediction · Barrel double-tap · Writing vibration (requires system toggle) · Buttonless capacitive barrel</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (No Vibration)</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_edition_pencil2_nv">2nd Gen NV</string>
+    <string name="stylus_vivo_model_pencil2_nv_desc">Stroke prediction · Barrel double-tap · No writing vibration (NV edition lacks motor)</string>
     <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_edition_pencil2s">2s Gen (Air)</string>
+    <string name="stylus_vivo_model_pencil2s_desc">Stroke prediction · Barrel double-tap · Physical button click · No writing vibration</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (3rd Gen)</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="stylus_vivo_edition_pencil3">3rd Gen</string>
+    <string name="stylus_vivo_model_pencil3_desc">Stroke prediction · Barrel double-tap · Writing vibration (requires system toggle)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (1st Gen)</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_edition_pencil1">1st Gen</string>
+    <string name="stylus_vivo_model_pencil1_desc">Stroke prediction · Physical button click · No barrel double-tap or writing vibration</string>
     <string name="stylus_vivo_no_vibrate_badge">No Writing Vibration</string>
     <string name="stylus_vivo_double_tap_action">Body Double-Tap Action</string>
     <string name="stylus_vivo_key_mapping">Button Actions</string>
@@ -2924,6 +3024,49 @@
     <string name="about_app_description">ReveriePaint is a professional digital painting application designed for mobile and tablet experiences, powered by a robust brush rendering engine, multi-layer compositing, selection tools, and a rich tool ecosystem for smooth, natural digital painting</string>
     <string name="about_oss_title">Third-party Open Source Licenses</string>
     <string name="about_oss_subtitle">ReveriePaint uses the following open source projects and components</string>
+    <string name="about_oss_group_engine">Engine &amp; Native Libraries</string>
+    <string name="about_oss_group_app">App &amp; Kotlin Dependencies</string>
+    <string name="about_oss_group_assets">Bundled Assets</string>
+    <string name="about_oss_hint">Tap an entry to open the project homepage</string>
+    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later</string>
+    <string name="about_oss_desc_krita">Professional raster graphics engine providing layers, brush pipeline, filters and color management</string>
+    <string name="about_oss_desc_qt">Cross-platform C++ application and graphics framework, the runtime base of the engine</string>
+    <string name="about_oss_desc_kf6">KDE base libraries used by Krita, including config, archive, i18n and widgets</string>
+    <string name="about_oss_desc_mypaint">MyPaint brush engine providing the physics and texture behaviour of several brush tips</string>
+    <string name="about_oss_desc_webp">WebP image codec used for animated WebP export</string>
+    <string name="about_oss_desc_easytier">Decentralised virtual networking component providing the encrypted P2P channel for collaborative painting</string>
+    <string name="about_oss_desc_zlib">General purpose lossless compression library used by the engine and file I/O</string>
+    <string name="about_oss_desc_libpng">PNG image reading and writing</string>
+    <string name="about_oss_desc_bzip2">High ratio lossless compression library</string>
+    <string name="about_oss_desc_gettext">Internationalisation runtime library (libintl)</string>
+    <string name="about_oss_desc_jsonc">JSON parsing and generation</string>
+    <string name="about_oss_desc_quazip">Qt based ZIP archive reading and writing used for project packaging and import/export</string>
+    <string name="about_oss_desc_expat">XML parser</string>
+    <string name="about_oss_desc_freetype">Font rasterisation engine</string>
+    <string name="about_oss_desc_eigen">Linear algebra library used for geometry and matrix computation</string>
+    <string name="about_oss_desc_libunibreak">Unicode line breaking algorithm implementation</string>
+    <string name="about_oss_desc_libcxx">C++ standard library runtime</string>
+    <string name="about_oss_desc_compose">Android declarative UI toolkit used by the whole interface</string>
+    <string name="about_oss_desc_androidx">Android platform extensions including Core, Lifecycle, Activity and Glance widgets</string>
+    <string name="about_oss_desc_haze">Fast GPU glassmorphism and background blur for Compose</string>
+    <string name="about_oss_desc_okhttp">HTTP client used for update checks, sync and telemetry</string>
+    <string name="about_oss_desc_onnx">On-device neural network inference runtime driving AI assisted features such as smart shading</string>
+    <string name="about_oss_desc_kotlin">Kotlin standard library and coroutines</string>
+    <string name="about_oss_desc_lxgw">Bundled interface font</string>
+    <string name="about_oss_desc_kritares">Bundled brush tips, textures and presets from the Krita default resources, attributed to David Revoy, Ramon Miranda and the Blender Foundation under CC-BY 3.0</string>
+    <string name="about_oss_desc_models">Human and planar head base meshes used as drawing and perspective reference</string>
+    <string name="about_oss_desc_catmodel">Animal reference model, rig and skin weights rebuilt by this project</string>
+    <string name="about_oss_desc_sfx">Paper friction sound sample used by the writing sound engine</string>
+
+    <!-- Disclaimer -->
+    <string name="about_disclaimer_title">Disclaimer</string>
+    <string name="about_disclaimer_subtitle">Please read the following notices before using ReveriePaint</string>
+    <string name="about_disclaimer_warranty_title">No warranty and data risk</string>
+    <string name="about_disclaimer_warranty_body">ReveriePaint is provided as is, without any express or implied warranty of stability, compatibility or data integrity. System updates, device differences or abnormal interruptions may damage or lose your projects, so please back up important artwork regularly with the local backup or WebDAV sync features</string>
+    <string name="about_disclaimer_network_title">Networking and collaboration</string>
+    <string name="about_disclaimer_network_body">Collaborative painting, WebDAV sync and crash telemetry transfer data only after you enable them. In collaborative sessions, strokes and layer data travel through self-hosted or community provided relay nodes, and rooms listed in the public lobby are visible to other participants. Do not share sensitive content in collaborative rooms and verify that the relay nodes you connect to are trustworthy</string>
+    <string name="about_disclaimer_download_title">Third-party download channels</string>
+    <string name="about_disclaimer_download_body">In-app updates may point to the GitHub release page or third-party CDN mirrors. Those sites are operated independently, and their availability, downloaded content and security are outside the scope of this project, so please verify the source and signature of any package you install</string>
 
     <!-- Settings Widgets -->
     <string name="common_info">Info</string>
@@ -2978,21 +3121,27 @@
     <string name="author_tag_disabled">Disabled</string>
 
     <!-- Sponsor Prompt Dialog -->
-    <string name="sponsor_prompt_title">A Letter from the Atelier</string>
-    <string name="sponsor_prompt_subtitle">A warm note from the independent developer</string>
+    <string name="sponsor_prompt_title">Support ReveriePaint</string>
+    <string name="sponsor_prompt_subtitle">Support ongoing development through sponsorship</string>
     <string name="sponsor_prompt_milestone_launch">%1$d times</string>
-    <string name="sponsor_prompt_milestone_launch_desc">Studio Launches</string>
+    <string name="sponsor_prompt_milestone_launch_desc">Launches</string>
     <string name="sponsor_prompt_milestone_canvas">%1$d works</string>
-    <string name="sponsor_prompt_milestone_canvas_desc">Artworks Created</string>
-    <string name="sponsor_prompt_body">ReveriePaint is a modern, fully open-source, and ad-free digital painting app built by an independent developer. If it has brought convenience and inspiration to your artwork, please consider treating the developer to a coffee to support the software\'s continued evolution</string>
-    <string name="sponsor_prompt_action_afdian">Treat to a Coffee</string>
-    <string name="sponsor_prompt_action_view_list">Patron Wall</string>
+    <string name="sponsor_prompt_milestone_canvas_desc">Artworks</string>
+    <string name="sponsor_prompt_body">You\'ve been using ReveriePaint for quite a while now! If you enjoy it, would you consider buying the developer a coffee? Thank you!</string>
+    <string name="sponsor_prompt_action_afdian">Buy a Coffee</string>
+    <string name="sponsor_prompt_action_view_list">Sponsors</string>
     <string name="sponsor_prompt_next_time">Maybe Later</string>
     <string name="sponsor_prompt_never">Already Supported / Don\'t Remind</string>
     <string name="sponsor_prompt_stamp_studio">REVERIE</string>
     <string name="sponsor_prompt_stamp_year">EST. 2026</string>
     <string name="sponsor_prompt_toast_suppressed">Sponsorship reminders disabled, thank you for your support</string>
-    <string name="sponsor_prompt_toast_postponed">Thank you, we will remind you in the future</string>
+
+    <!-- Star Prompt Dialog -->
+    <string name="star_prompt_title">Updated to a New Version</string>
+    <string name="star_prompt_body">ReveriePaint has been updated. If it helps with your drawing, consider giving the project a free Star on GitHub</string>
+    <string name="star_prompt_action_github">Star on GitHub</string>
+    <string name="star_prompt_next_time">Maybe Later</string>
+    <string name="star_prompt_never">Don\'t Remind Again</string>
 
     <!-- Creation Statistics -->
     <string name="settings_creation_stats">Creation Stats</string>
@@ -3281,6 +3430,19 @@
     <string name="gradient_delete_stop">Delete Stop</string>
     <string name="gradient_set_stop_color">Set Stop Color</string>
     <string name="gradient_load_classic_presets">Load Classic Presets</string>
+    <string name="gradient_map_swatches">My Swatches</string>
+    <string name="gradient_map_swatch_save">Save</string>
+    <string name="gradient_map_swatch_import">Import</string>
+    <string name="gradient_map_swatch_export">Export</string>
+    <string name="gradient_map_swatch_name_title">Save Swatch</string>
+    <string name="gradient_map_swatch_default_name">Swatch %1$d</string>
+    <string name="gradient_map_swatch_export_default">Gradient</string>
+    <string name="gradient_map_swatch_empty">No swatches yet</string>
+    <string name="gradient_map_swatch_delete">Delete swatch</string>
+    <string name="gradient_map_swatch_import_ok">Imported</string>
+    <string name="gradient_map_swatch_import_failed">Cannot read gradient file</string>
+    <string name="gradient_map_swatch_export_ok">Exported</string>
+    <string name="gradient_map_swatch_export_failed">Export failed</string>
 
     <!-- Filter Categories -->
     <string name="filter_cat_adjust_color">Adjust Color</string>
@@ -3616,7 +3778,10 @@
     <string name="sync_info_title">About</string>
     <string name="sync_info_text">Sync is account-free and keeps projects on your own server. The password is encrypted with the system keystore and never leaves this device</string>
     <string name="sync_category_backup">Sync &amp; Backup</string>
-    <string name="sync_now">Sync now</string>
+    <string name="sync_now">Two-way sync</string>
+    <string name="sync_upload_only">Upload backup only</string>
+    <string name="sync_restore_only">Restore from cloud only</string>
+    <string name="sync_category_scopes">Sync Content</string>
     <string name="sync_running">Syncing</string>
     <string name="sync_running_progress">Syncing %1$d/%2$d</string>
     <string name="sync_result_none">Up to date</string>
@@ -3628,7 +3793,7 @@
     <string name="sync_result_conflicts">Conflicts %1$d</string>
     <string name="sync_result_failed">Failed %1$d</string>
     <string name="sync_backup_info_title">Backup notes</string>
-    <string name="sync_backup_info_text">Backs up artworks (including autosave drafts) and your own brushes; bundled brushes are not uploaded. Files you deleted locally are removed from the cloud; files changed by another device are not overwritten, and when both sides changed the local file wins with the cloud version saved as a copy</string>
+    <string name="sync_backup_info_text">Syncs artworks, autosaves, custom brushes (with textures, thumbnails &amp; studio tweaks), palettes, shortcuts, references, fonts, 3D models and personalization snapshots. Bundled brushes and device-specific tip calibration stay local; structured data merges safely by ID</string>
     <string name="sync_auto_backup">Auto-backup after save</string>
     <string name="sync_auto_backup_summary">Upload changed files automatically after each project save</string>
     <string name="sync_connected_badge">Connected</string>
@@ -3666,32 +3831,57 @@
     <string name="backup_cat_autosave">Autosave Snapshots</string>
     <string name="backup_cat_autosave_desc">Draft history and autosave snapshots</string>
     <string name="backup_cat_brushes">Brushes &amp; Textures</string>
-    <string name="backup_cat_brushes_desc">Custom brush presets, tips and pattern textures</string>
+    <string name="backup_cat_brushes_desc">Custom presets, tips, patterns, thumbnails &amp; studio overrides</string>
     <string name="backup_cat_palettes">Palettes &amp; Colors</string>
     <string name="backup_cat_palettes_desc">User color palettes and recent colors</string>
-    <string name="backup_cat_settings">Preferences &amp; UI Layout</string>
-    <string name="backup_cat_settings_desc">Morandi theme, toolbar layout and canvas parameters</string>
+    <string name="backup_cat_settings">Preferences &amp; Personalization</string>
+    <string name="backup_cat_settings_desc">Theme, layout, wallpaper, custom icons, canvas presets &amp; stats</string>
     <string name="backup_cat_shortcuts">Shortcuts &amp; Stylus Mapping</string>
-    <string name="backup_cat_shortcuts_desc">Keyboard bindings and stylus button mapping</string>
-    <string name="backup_cat_references">References &amp; Fonts</string>
-    <string name="backup_cat_references_desc">Floating reference cache and user fonts</string>
+    <string name="backup_cat_shortcuts_desc">Keyboard bindings, air gestures and stylus button mapping</string>
+    <string name="backup_cat_references">References, Fonts &amp; 3D Models</string>
+    <string name="backup_cat_references_desc">Reference images, custom fonts and imported 3D models</string>
+    <string name="backup_cat_timelapse">Timelapse Frames</string>
+    <string name="backup_cat_timelapse_desc">Captured timelapse frame cache (can be large, off by default)</string>
     <string name="backup_conflict_projects_title">Artwork Name Conflicts Detected</string>
     <string name="backup_conflict_keep_copy">Keep both (save imported as copies)</string>
     <string name="backup_conflict_overwrite">Overwrite local artworks</string>
+    <string name="backup_conflict_skip_projects">Skip existing local artworks</string>
     <string name="backup_conflict_brushes_title">Brush Preset Conflicts Detected</string>
+    <string name="backup_conflict_keep_copy_brushes">Keep both (save imported as copies)</string>
     <string name="backup_conflict_skip_brushes">Skip existing brush presets</string>
     <string name="backup_conflict_overwrite_brushes">Overwrite existing brush presets</string>
     <string name="backup_meta_created_at">Created: %s</string>
     <string name="backup_meta_app_version">App Version: %s</string>
-    <string name="backup_progress_exporting">Packaging backup...</string>
-    <string name="backup_progress_restoring">Restoring data...</string>
+    <string name="backup_meta_size">Archive Payload: %s</string>
+    <string name="backup_estimate_loading">Calculating sizes…</string>
+    <string name="backup_estimate_total">Estimated total: %s</string>
+    <string name="backup_progress_inspecting">Inspecting backup archive…</string>
+    <string name="backup_progress_exporting">Packaging backup…</string>
+    <string name="backup_progress_restoring">Restoring data…</string>
+    <string name="backup_progress_count">%1$d / %2$d (%3$d%%)</string>
     <string name="backup_export_btn">Export Backup File</string>
     <string name="backup_action_restore_confirm">Start Restore</string>
     <string name="backup_export_success_toast">Backup exported successfully</string>
     <string name="backup_export_failed_toast">Failed to export backup</string>
     <string name="backup_inspect_failed_toast">Failed to read backup file</string>
     <string name="backup_restore_success_toast">Data restored successfully</string>
+    <string name="backup_restore_partial_toast">Restore finished with some warnings</string>
     <string name="backup_restore_failed_toast">Failed to restore data</string>
+    <string name="backup_outcome_title">Restore Summary</string>
+    <string name="backup_outcome_subtitle_ok">Selected modules have been restored and applied</string>
+    <string name="backup_outcome_subtitle_errors">Restore completed with %1$d warning(s) or error(s)</string>
+    <string name="backup_outcome_done">Done</string>
+    <string name="backup_outcome_projects">Artworks: %1$d restored (copies %2$d, skipped %3$d)</string>
+    <string name="backup_outcome_autosaves">Autosaves: %1$d drafts, %2$d history snapshots</string>
+    <string name="backup_outcome_brushes">Brushes: %1$d presets, %2$d thumbnails, %3$d overrides (skipped %4$d)</string>
+    <string name="backup_outcome_palettes">Color palettes &amp; recent colors merged</string>
+    <string name="backup_outcome_settings">Preferences, layout &amp; personalization restored</string>
+    <string name="backup_outcome_shortcuts">Shortcuts &amp; stylus mappings restored</string>
+    <string name="backup_outcome_references">References: %1$d images, %2$d fonts, %3$d 3D models</string>
+    <string name="backup_outcome_timelapse">Timelapse frames restored: %1$d</string>
+    <string name="backup_outcome_checksum_mismatch">Checksum verification failed for %1$d file(s)</string>
+    <string name="backup_outcome_errors_title">Issues</string>
+    <string name="backup_outcome_none">No new items were written</string>
 
     <string name="settings_three_finger_edit_title">Three-finger swipe down to edit</string>
     <string name="settings_three_finger_edit_desc">Swipe down with three fingers to open your custom menu; tap to redo</string>
@@ -4424,7 +4614,7 @@
     <string name="onboarding_step6_title">Canvas Gestures Quick Reference</string>
     <string name="onboarding_step6_desc">2-finger tap to Undo, 3-finger tap to Redo. Pinch with 2 fingers to pan, zoom, and rotate. Quick pinch inward to fit canvas</string>
     <string name="onboarding_step7_title">Workspace Customization</string>
-    <string name="onboarding_step7_desc">1. Free drag &amp; pin: Go to Settings -&gt; View Display -&gt; Panel Pinning &amp; Free Pan; 2. Floating layout: Go to Settings -&gt; More Settings -&gt; Appearance &amp; Layout -&gt; Floating Mode; 3. Customize tools: Tap \"···\" -&gt; Customize in the toolbar</string>
+    <string name="onboarding_step7_desc">1. Free drag &amp; pin: Go to Settings -&gt; View Display -&gt; Panel Pinning &amp; Free Pan; 2. Floating layout: Go to Settings -&gt; More Settings -&gt; Interface &amp; Layout -&gt; Floating Mode; 3. Customize tools: Tap \"···\" -&gt; Customize in the toolbar</string>
     <string name="onboarding_step1_desc_compact">Core drawing tools. Tap brush icon again for Brush Studio, and tap \"···\" for all tools</string>
     <string name="onboarding_step2_desc_compact">Slide to adjust brush size and opacity. Tap color circle for palette or drag to drop-fill</string>
     <string name="onboarding_step3_desc_compact">Tap \"···\" for floating tool windows: Reference, Quick Brush, Color, Layer, and Actions</string>
@@ -4441,13 +4631,15 @@
     <string name="onboarding_gesture_pinch">2-Finger Pinch · Pan, Zoom &amp; Rotate</string>
     <string name="onboarding_gesture_fit">Quick Pinch In · Fit Canvas</string>
     <string name="onboarding_ws_tip_drag">Settings -&gt; View Display: Enable Panel Pinning &amp; Free Pan</string>
-    <string name="onboarding_ws_tip_layout">Settings -&gt; More Settings -&gt; Appearance &amp; Layout: Enable Floating Mode</string>
+    <string name="onboarding_ws_tip_layout">Settings -&gt; More Settings -&gt; Interface &amp; Layout: Enable Floating Mode</string>
     <string name="onboarding_ws_tip_topbar">Tool Rail \"···\" -&gt; Customize: Pin or unpin favorite tools</string>
-    <string name="onboarding_open_theme_settings">Open Theme &amp; Appearance</string>
+    <string name="onboarding_open_theme_settings">Open Interface &amp; Layout</string>
     <string name="settings_replay_onboarding">Beginner’s Guide</string>
     <string name="settings_replay_onboarding_desc">Replay the feature tour and workspace customization guide</string>
     <string name="toast_text_rasterized">Text layer rasterized</string>
     <string name="canvas_toast_text_not_drawable">Text layer cannot be drawn on, please rasterize first</string>
+    <string name="canvas_toast_text_tool_locked">Text layer selected: Text tool is locked</string>
+    <string name="toast_text_layer_unsupported_op">Text layers do not support this operation, please rasterize first</string>
     <string name="layer_text_settings_title">Text Layer Settings</string>
     <string name="typography_add_text">Add Text</string>
     <string name="typography_empty_placeholder">Enter text...</string>
@@ -4732,11 +4924,14 @@
     <!-- UI unification: home & dialogs -->
     <string name="backup_detail_projects">%1$d artwork projects</string>
     <string name="backup_detail_autosaves">%1$d auto-save snapshots</string>
+    <string name="backup_detail_autosaves_history">%1$d drafts, %2$d history</string>
     <string name="backup_detail_brushes">%1$d presets, %2$d brush tips &amp; textures</string>
     <string name="backup_detail_palettes">%1$d palettes</string>
-    <string name="backup_detail_settings">General preferences &amp; UI layout</string>
+    <string name="backup_detail_settings">General preferences &amp; personalization</string>
     <string name="backup_detail_shortcuts">%1$d shortcut &amp; key bindings</string>
     <string name="backup_detail_references">Reference images &amp; custom fonts</string>
+    <string name="backup_detail_references_detail">%1$d refs, %2$d fonts, %3$d 3D models</string>
+    <string name="backup_detail_timelapse">%1$d timelapse frames</string>
     <string name="diagnostics_line_count">%1$d diagnostic lines</string>
     <string name="diagnostics_summary_only">Summary only</string>
     <string name="diagnostics_expand_full">Show full log</string>
@@ -4744,25 +4939,19 @@
     <string name="stats_strokes_wan">%.1fW</string>
     <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">MMM d, yyyy</string>
-    <!-- Stylus tip calibration -->
-    <string name="stylus_tip_offset_badge">Correction</string>
-    <string name="stylus_tip_offset_title">Pen Tip Position Correction</string>
-    <string name="stylus_tip_offset_desc">Some stylus types (magnetic cases or magnetized pens) make the reported coordinates deviate from the real pen tip, causing strokes and cursor to misalign; this corrects that fixed offset</string>
-    <string name="stylus_tip_offset_pad_section">Tap to Correct</string>
-    <string name="stylus_tip_offset_pad_hint">Tap the cross center with the pen tip once to calibrate automatically. You can also use the arrow keys to move the corrected landing point to the center</string>
-    <string name="stylus_tip_offset_fine_section">Fine Adjustment</string>
-    <string name="stylus_tip_offset_test_section">Test Pad</string>
-    <string name="stylus_tip_offset_test_hint">Draw here to verify. Strokes are drawn at the corrected position, and the rings show the pen tip position the app recognizes; the rings match the pen tip when aligned</string>
-    <string name="stylus_tip_offset_test_clear">Clear</string>
-    <string name="stylus_tip_offset_readout">Offset  X %1$.1f   Y %2$.1f  px</string>
-    <string name="stylus_tip_offset_reset">Reset</string>
-    <string name="stylus_tip_offset_step">Step</string>
-    <string name="stylus_tip_offset_step_unit">%d px</string>
-    <string name="stylus_tip_offset_fine_hint">Arrow keys move the landing position; they affect only the stylus, not the mouse or finger</string>
-    <string name="stylus_tip_offset_up">Move Up</string>
-    <string name="stylus_tip_offset_down">Move Down</string>
-    <string name="stylus_tip_offset_left">Move Left</string>
-    <string name="stylus_tip_offset_right">Move Right</string>
-    <string name="stylus_tip_offset_row_title">Pen Tip Position Correction</string>
-    <string name="stylus_tip_offset_row_summary">Correction of fixed positional offset caused by magnetic cases or magnetized pens</string>
+
+    <!-- Album 3D flip browsing -->
+    <string name="book3d_open">3D Flip View</string>
+    <string name="book3d_prev">Previous spread</string>
+    <string name="book3d_next">Next spread</string>
+    <string name="book3d_jump">Jump to spread</string>
+    <string name="book3d_autoplay">Auto play</string>
+    <string name="book3d_reset_view">Reset view</string>
+    <string name="book3d_gutter">Gutter curve</string>
+    <string name="book3d_grain">Paper grain</string>
+    <string name="book3d_loading">Preparing page textures</string>
+    <string name="book3d_retry">Retry</string>
+    <string name="book3d_empty">No artworks to browse in this album</string>
+    <string name="book3d_arrange">Arrange pages</string>
+    <string name="book3d_arrange_hint">Long-press and drag to reorder, the first page becomes the cover</string>
 </resources>

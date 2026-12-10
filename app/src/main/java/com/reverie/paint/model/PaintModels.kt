@@ -39,11 +39,6 @@ enum class Tool(
 
     // Shape tools (Krita's shape tools)
     SHAPES("shapes", "形状", ToolGroup.SHAPES),
-    LINE("line", "直线", ToolGroup.SHAPES),
-    RECT("rect", "矩形", ToolGroup.SHAPES),
-    ELLIPSE("ellipse", "椭圆", ToolGroup.SHAPES),
-    POLYGON("polygon", "多边形", ToolGroup.SHAPES),
-    POLYLINE("polyline", "多段线", ToolGroup.SHAPES),
 
     // Selection tools (Krita's selection tools)
     SELECT_RECT("select_rect", "矩形选择", ToolGroup.SELECTION),
@@ -62,7 +57,6 @@ enum class Tool(
     TEXT("text", "文本", ToolGroup.OTHER),
     LIQUIFY("liquify", "液化", ToolGroup.OTHER),
     MEASURE("measure", "测量", ToolGroup.OTHER),
-    PATH("path", "路径", ToolGroup.SHAPES),
     PAN("pan", "抓手", ToolGroup.VIEW),
     ZOOM("zoom", "缩放", ToolGroup.VIEW),
     REFERENCE("reference", "参考", ToolGroup.VIEW),
@@ -71,8 +65,6 @@ enum class Tool(
     QUICK_COLOR("quick_color", "快捷颜色", ToolGroup.VIEW),
     QUICK_OKLCH("quick_oklch", "OKLCH 调色", ToolGroup.VIEW),
     QUICK_LAYER("quick_layer", "快捷图层", ToolGroup.VIEW),
-    /** 快捷菜单 (光标处的编辑菜单): 一次性动作按钮, 不切换工具、没有「打开」状态 */
-    QUICK_MENU("quick_menu", "快捷菜单", ToolGroup.VIEW),
     COUNTDOWN("countdown", "倒计时", ToolGroup.VIEW),
     DRAWING_GUIDE("drawing_guide", "绘图辅助", ToolGroup.OTHER),
     SYMMETRY("symmetry", "对称", ToolGroup.OTHER),
@@ -178,6 +170,7 @@ data class Project(
     val previewPath: String = "",
     val strokeCount: Int = 0,
     val elapsedSeconds: Long = 0L,
+    val createdTime: Long = 0L,
     val lastModified: Long = 0L,
     val layerCount: Int = 1,
     val selectedLayerIndex: Int = -1,

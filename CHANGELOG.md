@@ -2,6 +2,78 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.12.4] - 2026-12-09
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Settings Search & Reorganization**: Added full-text and Pinyin search to Settings with auto-scrolling and highlight on jump, and split out dedicated Interface & Layout and Privacy & Advanced subpages
+- **Complete Backup & WebDAV Sync**: Expanded local backup and WebDAV sync to cover custom fonts, reference metadata, 3D models, brush edits and thumbnails, custom wallpapers and icons, canvas presets, stats, auto-save history, S Pen Air Actions, and optional time-lapse videos, with smart cross-device merging, restore conflict policies, integrity verification, size estimation, and progress display
+- **Centered Eyedropper Ring**: Switched the default eyedropper style to Centered with an adaptive contrast crosshair, and added Eyedropper Style (Centered / Classic) and Eyedropper Offset (Off / Top / Top-Left / Top-Right) controls in Color Settings
+- **Zoom & Rotation Indicator Toggle**: Added a setting under View Display to hide the top zoom percentage and rotation angle popup when transforming the canvas
+
+### Bug Fixes
+- **Floating Panel Edge Anchoring**: Floating windows, pinned main panels, and toolbars now re-anchor to the nearest screen edge across orientation changes, split-screen resizing, and collapsing, fixing off-screen drift and overwritten portrait/landscape positions while persisting reference and countdown window locations
+- **Stylus Button Brush/Eraser Switching**: Reduced the delay when toggling between brush and eraser via a stylus side button and fixed stroke corruption or delayed cursor sizing when touching down immediately after switching
+- **Phone Gallery Card Sizing**: Switching between Compact, Standard, and Large card sizes on phones now properly lays out 3, 2, or 1 columns instead of staying single-column
+- **Unpainted Transparency Masks**: Saving and reopening a project with an unpainted transparency mask no longer turns the entire mask black
+
+### Improvements
+- **Faster Startup & Lower Memory Usage**: Brush resources now load lazily on demand and sync incrementally without blocking canvas entry, while thumbnail and brush preview caches use significantly less memory
+- **Large Brush Performance Guard**: Added a View Display toggle (enabled by default) that limits stroke density on oversized brushes to keep fast strokes smooth
+- **Long-Press Eyedropper Auto-Return**: Long-pressing to pick a color on the canvas or reference window now automatically returns to the brush tool
+- **Quick Actions & Brush Popups**: Quick Actions supports configurable per-row/column item limits (3–16) with vertical scrolling when needed, unified capsule spacing with Quick Brush, and anchored collapse/expand around the drag handle
+- **Simplified Shape Tools**: Removed standalone line, rectangle, ellipse, polygon, polyline, and path entries now covered by the unified Shape tool
+- **About & Support Prompts**: Expanded third-party open-source licenses to 28 entries with clickable project links, added a Disclaimer dialog, removed the MirrorChyan card from About, refined sponsor reminder copy, and added an optional GitHub star prompt after updates
+
+## [v1.12.3] - 2026-12-07
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Album 3D Flip View**: Browse an album as a physical art book with drag-to-turn pages, free view rotation and zoom, tap-to-open artwork, page reordering, and the first page as the cover
+- **Enclose & Fill Erase Mode**: The enclose-and-fill tool can now erase the enclosed area instead of filling it, switchable from its panel
+
+### Bug Fixes
+- **Shape Tool Handles**: Shape control points are now picked up and dragged accurately without offset
+- **Brush Group Export & Delete**: Exporting or deleting a brush group no longer freezes the app
+- **Legacy Project Dates**: Projects saved by older versions now show the correct creation time
+
+### Improvements
+- **Safer Deletion**: Deleting artworks, albums, or multiple items now asks for a long-press confirmation
+- **Drop-down Menus**: Menus that are longer than the screen fade at the edges to show there is more to scroll
+- **Faster Enclose & Fill**: Filling starts right after the lasso is closed, noticeably quicker on large canvases
+- **Tool Panel Motion**: Expanding and collapsing tool panel properties now morphs smoothly in both directions
+- **Gallery Long-press Menu**: Simplified the artwork long-press menu
+- **Stylus & Tablet**: Localized the stylus brand and model lists and their setup dialogs, and external tablet support is now off by default
+
+## [v1.12.2] - 2026-12-05
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Gradient Map Swatches**: Save the current gradient map as a swatch, import gradient files from Krita and GIMP, and export swatches to a file
+- **UI Corner Radius Setting**: Theme settings gained a global corner radius slider that panels, cards, dialogs, and segmented selectors now follow
+- **Quick Color Memory**: The third tab of the quick color panel now keeps remembered colors with a one-tap clear
+
+### Bug Fixes
+- **Clipping Mask & Transparency Mask**: A layer with a transparency mask keeps its mask working after being set as a clipping mask
+- **Liquify Brush**: The built-in liquify brush now pushes strokes as expected instead of leaving semi-transparent areas opaque
+- **Countdown Input**: Pressing backspace in the countdown timer input no longer deletes the selected layer
+- **Layer Group Editing in Collaboration**: Layer groups can be moved, transformed, and liquified again in collaborative sessions
+- **Text Tool Mis-touch**: A text layer is now created only after a confirmed tap, avoiding accidental layers from pinch-zoom and system gestures
+- **Template & Project Format Detection**: Opening projects and importing templates now detects the real format from the file header, fixing black thumbnails and unrecognized templates without a file extension
+- **Smudge Brush Settings**: Switching brushes in one batch no longer drops smudge parameters
+- **Popup & Shadow Polish**: Fixed dialog width clamping order, layer pop-up exit animation, and shadow clipping
+
+### Improvements
+- **Unified Corner Radius**: Panels, menus, segmented selectors, and notice bars now share the global corner radius tokens
+- **Refreshed Menus, Dialogs & Motion**: Unified divider colors, anchor drop-down menus, dialog surfaces, and animation specs across the home, canvas, layer, brush, and animation screens
+- **Drawing Guide Panel**: Simplified interaction hierarchy with explicit close actions, angle presets, and grouped resets
+- **Faster Guides**: Grid and isometric guides now clip analytically, reducing redraw cost while rotating (by @LanRhyme in #287)
+- **Default Custom Brush Base**: New custom brushes now start from the basic size preset
+- **Localization**: Completed Japanese, Traditional Chinese, and Cat translations for the new strings
+
 ## [v1.12.1] - 2026-12-02
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t

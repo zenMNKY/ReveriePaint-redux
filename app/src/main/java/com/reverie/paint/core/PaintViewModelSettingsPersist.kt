@@ -129,6 +129,21 @@ internal fun PaintViewModel.updateMaxUndoSteps(steps: Int) {
     }
 }
 
+internal fun PaintViewModel.updateLargeBrushGuardEnabled(enabled: Boolean) {
+    largeBrushGuardEnabled = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("largeBrushGuardEnabled", enabled)
+            .apply()
+    }
+    // 引擎侧立即重放当前预设的间距; 渲染线程未启动时 runCore 静默跳过,
+    // 由文档创建点兜底应用 (C++ 默认同为开启)。
+    runCore(render = false) {
+        ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
+    }
+}
+
 internal fun PaintViewModel.updatePromptSaveOnExit(prompt: Boolean) {
     promptSaveOnExit = prompt
     if (isAppContextReady()) {
@@ -194,6 +209,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         leftHandMode = prefs.getBoolean("leftHandMode", false)
         topBarRightInLeftHand = prefs.getBoolean("topBarRightInLeftHand", false)
         autoHidePanelsOnStroke = prefs.getBoolean("autoHidePanelsOnStroke", true)
+        largeBrushGuardEnabled = prefs.getBoolean("largeBrushGuardEnabled", true)
         brushSlideAdjustEnabled = prefs.getBoolean("brush_slide_adjust_enabled", true)
         val isTabletDevice = DeviceUtils.isTablet(appContext)
         val floatingSavedEnabled = prefs.getBoolean("floatingUi_enabled", isTabletDevice)
@@ -285,6 +301,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         stylusAudioEnabled = prefs.getBoolean("stylusAudioEnabled", false)
         stylusAudioVolume = prefs.getFloat("stylusAudioVolume", 0.6f)
         stylusAudioType = StylusAudioType.fromOrdinal(prefs.getInt("stylusAudioType", StylusAudioType.PENCIL.ordinal))
+        // 笔尖落点校准: 旧版本没有该偏好时为 0 (不补偿); 异常值收敛到 ±MAX_PX
+        val tipOffset = StylusTipOffset(
+            prefs.getInt("stylusTipOffsetX", 0),
+            prefs.getInt("stylusTipOffsetY", 0),
+        ).clamped()
+        stylusTipOffsetX = tipOffset.x
+        stylusTipOffsetY = tipOffset.y
         samsungSideButtonErase = prefs.getBoolean("samsungSideButtonErase", true)
         // 首次安装 (预测开关都没存过) 默认关闭低延迟，防止某些机型不适配；
         // 存过的老用户保留原选择与原默认 (不改他们已有的体验)。
@@ -297,7 +320,6 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             "frontBufferPredictionEnabled",
             prefs.getBoolean("stylusFrontBufferPreviewEnabled", false),
         )
-        motionPredictorEnabled = stylusStrokePredictionEnabled
         samsungSingleClickAction = prefs.getString("samsungSingleClickAction", "toggle_eraser") ?: "toggle_eraser"
         samsungDoubleClickAction = prefs.getString("samsungDoubleClickAction", "undo") ?: "undo"
         samsungLongPressAction = prefs.getString("samsungLongPressAction", "tool_picker") ?: "tool_picker"
@@ -342,7 +364,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
         genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
-        tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", true)
+        tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", false)
         tabletDriverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION") ?: "SYSTEM_MOTION"
         tabletRotationMode = prefs.getString("tabletRotationMode", "DEG_0") ?: "DEG_0"
         tabletMappingScope = prefs.getString("tabletMappingScope", "FULL_WINDOW") ?: "FULL_WINDOW"
@@ -376,6 +398,14 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         longPressEyedropperEnabled = prefs.getBoolean("longPressEyedropperEnabled", true)
         eyedropperSensitivity = prefs.getInt("eyedropperSensitivity", 3).coerceIn(1, 5)
         eyedropperOffsetEnabled = prefs.getBoolean("eyedropperOffsetEnabled", true)
+        eyedropperLoupeStyle = com.reverie.paint.model.EyedropperLoupeStyle.fromId(
+            prefs.getString("eyedropperLoupeStyle", null),
+        )
+        eyedropperOffsetDirection = com.reverie.paint.model.EyedropperOffsetDirection.migrateFromLegacy(
+            storedId = prefs.getString("eyedropperOffsetDirection", null),
+            legacyOffsetEnabled = eyedropperOffsetEnabled,
+        )
+        eyedropperOffsetEnabled = eyedropperOffsetDirection != com.reverie.paint.model.EyedropperOffsetDirection.NONE
         colorWheelCompareEnabled = prefs.getBoolean("colorWheelCompareEnabled", true)
         penModeStylusEyedropperEnabled = prefs.getBoolean("penModeStylusEyedropperEnabled", false)
         brushCursorMode = prefs.getInt("brushCursorMode", 3)
@@ -480,6 +510,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         runCore {
             ReverieCoreBridge.setBrushColor(brushColor)
             ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
+            ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
         }
 
         brushSizePresets = loadSliderPresets("brushSizePresets")
@@ -532,7 +563,6 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         if (com.reverie.paint.core.brushstore.BrushIdentity.isOpen()) loadBrushIdPrefs()
 
         // Window placement remains a device preference; images and view state belong to the document.
-        // 面板 x/y 不再读取: 打开时由 PaintingQuickWindows 按屏幕居中 (防止旧位置在屏外)
         referenceWindowWidth = prefs.getFloat("ref_window_w", 260f)
         referenceWindowHeight = prefs.getFloat("ref_window_h", 300f)
         referenceAllowRotation = prefs.getBoolean("ref_allow_rotation", true)
@@ -546,6 +576,24 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
                             appContext.resources.displayMetrics.widthPixels >= appContext.resources.displayMetrics.heightPixels)
         } else true
         isLandscapeMode = isLand
+
+        // 参考图浮窗位置与横竖屏锚点恢复
+        val refLegacyX = prefs.getFloat("ref_window_x", FLOATING_WINDOW_UNPOSITIONED)
+        val refLegacyY = prefs.getFloat("ref_window_y", FLOATING_WINDOW_UNPOSITIONED)
+        referenceWindowX_land = prefs.getFloat("ref_window_x_land", refLegacyX)
+        referenceWindowY_land = prefs.getFloat("ref_window_y_land", refLegacyY)
+        referenceWindowX_port = prefs.getFloat("ref_window_x_port", FLOATING_WINDOW_UNPOSITIONED)
+        referenceWindowY_port = prefs.getFloat("ref_window_y_port", FLOATING_WINDOW_UNPOSITIONED)
+        val refUseSlot = if (isLand) {
+            isFloatingWindowPositioned(referenceWindowX_land, referenceWindowY_land)
+        } else {
+            isFloatingWindowPositioned(referenceWindowX_port, referenceWindowY_port)
+        }
+        referenceWindowX = if (refUseSlot) { if (isLand) referenceWindowX_land else referenceWindowX_port } else refLegacyX
+        referenceWindowY = if (refUseSlot) { if (isLand) referenceWindowY_land else referenceWindowY_port } else refLegacyY
+        referenceAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("ref_window_anchor_land", null))
+        referenceAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("ref_window_anchor_port", null))
+        initAnchorSlotActive(referenceAnchors, isLand, referenceWindowX, referenceWindowY)
 
         // 快捷操作浮窗持久化恢复
         quickActionWindowOpen = prefs.getBoolean("quick_action_open", false)
@@ -567,6 +615,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         }
         quickActionWindowX = if (qaUseSlot) { if (isLand) quickActionWindowX_land else quickActionWindowX_port } else qaLegacyX
         quickActionWindowY = if (qaUseSlot) { if (isLand) quickActionWindowY_land else quickActionWindowY_port } else qaLegacyY
+        quickActionAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("quick_action_anchor_land", null))
+        quickActionAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_action_anchor_port", null))
+        initAnchorSlotActive(quickActionAnchors, isLand, quickActionWindowX, quickActionWindowY)
         quickActionCollapsed = prefs.getBoolean("quick_action_collapsed", false)
         countdownWindowOpen = prefs.getBoolean("countdown_window_open", false)
         countdownWindowWasOpen = countdownWindowOpen
@@ -591,9 +642,15 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         } else {
             countdownLegacyY
         }
+        countdownAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("countdown_window_anchor_land", null))
+        countdownAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("countdown_window_anchor_port", null))
+        initAnchorSlotActive(countdownAnchors, isLand, countdownWindowX, countdownWindowY)
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
         val uiScale = prefs.getFloat("quick_action_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
+        val maxVisibleCount = com.reverie.paint.model.QuickActionScrollSpec.clampVisibleCount(
+            prefs.getInt("quick_action_max_visible", com.reverie.paint.model.QuickActionScrollSpec.DEFAULT_MAX_VISIBLE),
+        )
         val actionsRaw = prefs.getString("quick_action_actions", null)
         val defaultActionIds = com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS.map { it.id }
         val actionIds = if (!actionsRaw.isNullOrBlank()) {
@@ -609,6 +666,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             layoutMode = layoutMode,
             showLabels = showLabels,
             uiScale = uiScale,
+            maxVisibleCount = maxVisibleCount,
         )
 
         // 快捷笔刷浮窗持久化恢复
@@ -634,6 +692,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         }
         quickBrushWindowX = if (qbUseSlot) { if (isLand) quickBrushWindowX_land else quickBrushWindowX_port } else qbLegacyX
         quickBrushWindowY = if (qbUseSlot) { if (isLand) quickBrushWindowY_land else quickBrushWindowY_port } else qbLegacyY
+        quickBrushAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("quick_brush_anchor_land", null))
+        quickBrushAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_brush_anchor_port", null))
+        initAnchorSlotActive(quickBrushAnchors, isLand, quickBrushWindowX, quickBrushWindowY)
         quickBrushOrientation = if (isLand) quickBrushOrientation_land else quickBrushOrientation_port
         quickBrushCollapsed = prefs.getBoolean("quick_brush_collapsed", false)
         quickBrushMaxLength = prefs.getInt("quick_brush_max_length", 6)
@@ -658,6 +719,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         }
         quickColorWindowX = if (qcUseSlot) { if (isLand) quickColorWindowX_land else quickColorWindowX_port } else qcLegacyX
         quickColorWindowY = if (qcUseSlot) { if (isLand) quickColorWindowY_land else quickColorWindowY_port } else qcLegacyY
+        quickColorAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("quick_color_anchor_land", null))
+        quickColorAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_color_anchor_port", null))
+        initAnchorSlotActive(quickColorAnchors, isLand, quickColorWindowX, quickColorWindowY)
         quickColorCollapsed = prefs.getBoolean("quick_color_collapsed", false)
         quickColorTab = prefs.getInt("quick_color_tab", 0)
 
@@ -677,6 +741,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         }
         quickOklchWindowX = if (qoUseSlot) { if (isLand) quickOklchWindowX_land else quickOklchWindowX_port } else qoLegacyX
         quickOklchWindowY = if (qoUseSlot) { if (isLand) quickOklchWindowY_land else quickOklchWindowY_port } else qoLegacyY
+        quickOklchAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("quick_oklch_anchor_land", null))
+        quickOklchAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_oklch_anchor_port", null))
+        initAnchorSlotActive(quickOklchAnchors, isLand, quickOklchWindowX, quickOklchWindowY)
         quickOklchCollapsed = prefs.getBoolean("quick_oklch_collapsed", false)
 
         // 快捷图层浮窗持久化恢复
@@ -695,11 +762,28 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         }
         quickLayerWindowX = if (qlUseSlot) { if (isLand) quickLayerWindowX_land else quickLayerWindowX_port } else qlLegacyX
         quickLayerWindowY = if (qlUseSlot) { if (isLand) quickLayerWindowY_land else quickLayerWindowY_port } else qlLegacyY
+        quickLayerAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("quick_layer_anchor_land", null))
+        quickLayerAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_layer_anchor_port", null))
+        initAnchorSlotActive(quickLayerAnchors, isLand, quickLayerWindowX, quickLayerWindowY)
         quickLayerCollapsed = prefs.getBoolean("quick_layer_collapsed", false)
         quickLayerPinned = prefs.getBoolean("quick_layer_pinned", true)
 
         loadToolOptions()
         applyCurrentTheme()
+    }
+}
+
+private fun initAnchorSlotActive(
+    slots: PaintViewModel.QuickWindowAnchorSlots,
+    isLand: Boolean,
+    curX: Float,
+    curY: Float,
+) {
+    val curAnchor = slots.forOrientation(isLand)
+    slots.active = when {
+        curAnchor != null -> curAnchor
+        isFloatingWindowUnpositioned(curX, curY) -> slots.forOrientation(!isLand)
+        else -> null
     }
 }
 

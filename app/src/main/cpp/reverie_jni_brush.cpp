@@ -129,6 +129,19 @@ Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetName(JNIEnv *env, jobje
 }
 
 JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPath(JNIEnv *env, jobject, jint index)
+{
+    const QString path = core()->brushPresetPath(index);
+    return env->NewStringUTF(path.toUtf8().constData());
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setBrushCacheBudgetMb(JNIEnv *, jobject, jint budgetMb)
+{
+    core()->setBrushCacheBudgetMb(static_cast<int>(budgetMb));
+}
+
+JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPaintOpId(JNIEnv *env, jobject, jint index)
 {
     const QString id = core()->brushPresetPaintOpId(index);
@@ -280,6 +293,12 @@ JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushMirror(JNIEnv *, jobject, jboolean flipX, jboolean flipY)
 {
     core()->setBrushMirror(flipX == JNI_TRUE, flipY == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setMinDabStepEnabled(JNIEnv *, jobject, jboolean enabled)
+{
+    core()->setMinDabStepEnabled(enabled == JNI_TRUE);
 }
 
 JNIEXPORT void JNICALL
