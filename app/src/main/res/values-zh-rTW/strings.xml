@@ -4623,7 +4623,7 @@
     <string name="stylus_tip_offset_test_section">測試面板</string>
     <string name="stylus_tip_offset_test_hint">在這裡隨手畫幾筆驗證：墨跡按目前修正量繪製，圓環表示 App 認為的筆尖位置，圓環壓住筆尖即為對齊</string>
     <string name="stylus_tip_offset_test_clear">清空</string>
-    <string name="stylus_tip_offset_readout">修正  X %1$d   Y %2$d  px</string>
+    <string name="stylus_tip_offset_readout">修正  X %1$.1f   Y %2$.1f  px</string>
     <string name="stylus_tip_offset_reset">重設</string>
     <string name="stylus_tip_offset_step">步進</string>
     <string name="stylus_tip_offset_step_unit">%1$d px</string>

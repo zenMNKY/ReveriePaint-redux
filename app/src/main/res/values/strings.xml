@@ -1666,7 +1666,7 @@
     <string name="layer_op_flip_h">Flip Horizontally</string>
     <string name="layer_op_flip_v">Flip Vertically</string>
     <string name="layer_op_merge_down">Merge Down</string>
-    <string name="layer_toast_transfer_unsupported">Can't transfer to the layer below</string>
+    <string name="layer_toast_transfer_unsupported">Can\'t transfer to the layer below</string>
     <string name="layer_op_transfer_down">Transfer Down</string>
     <string name="layer_op_select_from_layer">Selection from Layer</string>
     <string name="layer_op_select_from_group">Selection from Group</string>
@@ -4744,4 +4744,25 @@
     <string name="stats_strokes_wan">%.1fW</string>
     <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">MMM d, yyyy</string>
+    <!-- Stylus tip calibration -->
+    <string name="stylus_tip_offset_badge">Correction</string>
+    <string name="stylus_tip_offset_title">Pen Tip Position Correction</string>
+    <string name="stylus_tip_offset_desc">Some stylus types (magnetic cases or magnetized pens) make the reported coordinates deviate from the real pen tip, causing strokes and cursor to misalign; this corrects that fixed offset</string>
+    <string name="stylus_tip_offset_pad_section">Tap to Correct</string>
+    <string name="stylus_tip_offset_pad_hint">Tap the cross center with the pen tip once to calibrate automatically. You can also use the arrow keys to move the corrected landing point to the center</string>
+    <string name="stylus_tip_offset_fine_section">Fine Adjustment</string>
+    <string name="stylus_tip_offset_test_section">Test Pad</string>
+    <string name="stylus_tip_offset_test_hint">Draw here to verify. Strokes are drawn at the corrected position, and the rings show the pen tip position the app recognizes; the rings match the pen tip when aligned</string>
+    <string name="stylus_tip_offset_test_clear">Clear</string>
+    <string name="stylus_tip_offset_readout">Offset  X %1$.1f   Y %2$.1f  px</string>
+    <string name="stylus_tip_offset_reset">Reset</string>
+    <string name="stylus_tip_offset_step">Step</string>
+    <string name="stylus_tip_offset_step_unit">%d px</string>
+    <string name="stylus_tip_offset_fine_hint">Arrow keys move the landing position; they affect only the stylus, not the mouse or finger</string>
+    <string name="stylus_tip_offset_up">Move Up</string>
+    <string name="stylus_tip_offset_down">Move Down</string>
+    <string name="stylus_tip_offset_left">Move Left</string>
+    <string name="stylus_tip_offset_right">Move Right</string>
+    <string name="stylus_tip_offset_row_title">Pen Tip Position Correction</string>
+    <string name="stylus_tip_offset_row_summary">Correction of fixed positional offset caused by magnetic cases or magnetized pens</string>
 </resources>

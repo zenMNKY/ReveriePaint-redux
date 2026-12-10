@@ -4623,7 +4623,7 @@
     <string name="stylus_tip_offset_test_section">试画垫</string>
     <string name="stylus_tip_offset_test_hint">在这涂几下验验货：墨迹按当前偏移画出来，圆圈标的是 App 以为你在哪落笔，圆圈刚好套住真笔尖就算对齐啦喵</string>
     <string name="stylus_tip_offset_test_clear">扫光</string>
-    <string name="stylus_tip_offset_readout">偏移  X %1$d   Y %2$d  px</string>
+    <string name="stylus_tip_offset_readout">偏移  X %1$.1f   Y %2$.1f  px</string>
     <string name="stylus_tip_offset_reset">重头来</string>
     <string name="stylus_tip_offset_step">步长</string>
     <string name="stylus_tip_offset_step_unit">%1$d px</string>

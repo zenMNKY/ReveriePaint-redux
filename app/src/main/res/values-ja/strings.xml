@@ -4628,7 +4628,7 @@
     <string name="stylus_tip_offset_test_section">テストパッド</string>
     <string name="stylus_tip_offset_test_hint">ここで試し書きして確認します。描線は補正後の位置に描かれ、リングはアプリが認識しているペン先位置を示すため、リングがペン先と重なれば一致しています</string>
     <string name="stylus_tip_offset_test_clear">消去</string>
-    <string name="stylus_tip_offset_readout">補正  X %1$d   Y %2$d  px</string>
+    <string name="stylus_tip_offset_readout">補正  X %1$.1f   Y %2$.1f  px</string>
     <string name="stylus_tip_offset_reset">リセット</string>
     <string name="stylus_tip_offset_step">ステップ</string>
     <string name="stylus_tip_offset_step_unit">%1$d px</string>

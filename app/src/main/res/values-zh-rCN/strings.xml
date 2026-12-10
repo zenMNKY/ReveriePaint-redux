@@ -4743,4 +4743,25 @@
     <string name="stats_strokes_wan">%.1f万</string>
     <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">yyyy年MM月dd日</string>
+    <!-- Stylus tip calibration -->
+    <string name="stylus_tip_offset_badge">校正</string>
+    <string name="stylus_tip_offset_title">笔尖落点校正</string>
+    <string name="stylus_tip_offset_desc">磁吸壳或磁化笔会让系统报出的坐标偏离真实笔尖，导致描线与光标错位，这里把这段固定偏差校正</string>
+    <string name="stylus_tip_offset_pad_section">轻点校准</string>
+    <string name="stylus_tip_offset_pad_hint">把笔尖对准十字中心点一下就会自动校正；十字上的小点会跟随修正后的落点，方向键也可以慢慢推到十字正中</string>
+    <string name="stylus_tip_offset_fine_section">微调</string>
+    <string name="stylus_tip_offset_test_section">试画垫</string>
+    <string name="stylus_tip_offset_test_hint">在这里涂几下验验货：描线按当前偏移绘制，圆圈标示 App 认为的落点位置；圆圈与笔尖重合即为对齐</string>
+    <string name="stylus_tip_offset_test_clear">扫光</string>
+    <string name="stylus_tip_offset_readout">偏移  X %1$.1f   Y %2$.1f  px</string>
+    <string name="stylus_tip_offset_reset">重头来</string>
+    <string name="stylus_tip_offset_step">步长</string>
+    <string name="stylus_tip_offset_step_unit">%d px</string>
+    <string name="stylus_tip_offset_fine_hint">方向键用来挪动落点，只管手写笔，鼠标和手指不受影响</string>
+    <string name="stylus_tip_offset_up">落点上挪</string>
+    <string name="stylus_tip_offset_down">落点下挪</string>
+    <string name="stylus_tip_offset_left">落点左挪</string>
+    <string name="stylus_tip_offset_right">落点右挪</string>
+    <string name="stylus_tip_offset_row_title">笔尖落点校正</string>
+    <string name="stylus_tip_offset_row_summary">磁气壳或磁化笔导致的固定位置偏差的校正</string>
 </resources>
