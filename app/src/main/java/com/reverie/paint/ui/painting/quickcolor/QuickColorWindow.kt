@@ -959,35 +959,6 @@ internal fun QuickColorPalettesTab(
             .height(182.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        // 1. 记忆色区域
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.color_recent_colors),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Morandi.text,
-                maxLines = 1,
-            )
-            if (vm.recentColors.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.clear),
-                    fontSize = 10.sp,
-                    color = Morandi.subText,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.clearRecentColors()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
-        }
-
         SquarePaletteSwatchesGrid(
             colors = vm.recentColors,
             selectedColor = vm.brushColor,
