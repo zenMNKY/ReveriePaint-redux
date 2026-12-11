@@ -465,7 +465,7 @@ fun QuickOklchWindow(
                     // 2. 核心调色区域
                     when (pickerMode) {
                         OklchPickerMode.SWATCHES -> {
-                            // 视角 1: 当前调色板色板 (与颜色小窗共用同一块色板页)
+                            // 视角 1: 色板页 (与颜色小窗共用同一块色板页)
                             QuickColorPalettesTab(
                                 vm = vm,
                                 onColorSelected = { hex -> vm.updateBrushColor(hex) },

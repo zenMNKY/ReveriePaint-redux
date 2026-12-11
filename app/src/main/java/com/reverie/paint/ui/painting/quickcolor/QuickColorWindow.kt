@@ -81,7 +81,6 @@ import com.reverie.paint.core.fitQuickColorInsideHost
 import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
 import com.reverie.paint.ui.painting.panels.PaletteGroupMenuButton
 import com.reverie.paint.ui.painting.panels.PaletteGroupsList
-import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
 import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
 import com.reverie.paint.ui.painting.panels.hsvModelToRgb
@@ -114,7 +113,7 @@ import kotlin.math.roundToInt
  * 4. 4 大经典模式:
  *    - Tab 0 [色环]: 跟随 vm.colorWheelInnerShape 与 vm.colorModel 的外环色相 + 内置形取色区 (完整 180dp)
  *    - Tab 1 [色方]: 二维色域矩形 (支持全颜色模型双重渐变/像素缓冲池) + 彩虹色相滑块
- *    - Tab 2 [色板]: 选中的调色板标题与其专属 SquarePaletteSwatchesGrid 矩阵 + 一键插槽增删
+ *    - Tab 2 [色板]: 色板分组 (可折叠 / 排序 / 拖动重排色块) + 一键插槽增删
  *    - Tab 3 [滑块]: 依据当前颜色模型自适应标签 (H/S/V 或 H/S/L 或 H/S/Y') 与 RGB 滑块
  */
 @Composable
@@ -620,7 +619,7 @@ fun QuickColorWindow(
                                     )
                                 }
 
-                                // Tab 2: 色板 (调色板矩阵 + 一键插槽保存)
+                                // Tab 2: 色板 (色板分组 + 一键插槽保存)
                                 2 -> {
                                     QuickColorPalettesTab(
                                         vm = vm,
@@ -949,7 +948,7 @@ private fun QuickColorSquareTab(
 }
 
 /**
- * Tab 2: 调色板页面 (显示选中的调色板标题与其色块矩阵, 基于 SquarePaletteSwatchesGrid 统一构建)
+ * Tab 2: 色板页面 (基于 PaletteGroupsList 统一构建)
  */
 @Composable
 internal fun QuickColorPalettesTab(
@@ -958,10 +957,6 @@ internal fun QuickColorPalettesTab(
 ) {
     val haptic = LocalHapticFeedback.current
 
-    val activePalette = remember(vm.defaultPaletteId, vm.allPalettes) {
-        vm.allPalettes.firstOrNull { it.id == vm.defaultPaletteId } ?: vm.allPalettes.firstOrNull()
-    }
-
     // 色板页固定高度, 内容超出时整体可上下滚动 (折叠 / 排序见 PaletteGroupsList)
     Column(
         modifier = Modifier
@@ -969,73 +964,6 @@ internal fun QuickColorPalettesTab(
             .height(182.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        // 当前调色板标题与一键添加按键 (显示选中的调色板)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = activePalette?.name ?: stringResource(R.string.color_tab_palette),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Morandi.text,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-
-            // [+] 存入色板按键
-            val addSource = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(5.dp))
-                    .background(Morandi.panelHi)
-                    .pressScale(addSource)
-                    .clickable(
-                        interactionSource = addSource,
-                        indication = null,
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (activePalette != null) {
-                            vm.addColorToPalette(activePalette.id, vm.brushColor)
-                            vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
-                        }
-                    }
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_plus),
-                    contentDescription = stringResource(R.string.quick_color_add_palette),
-                    tint = Morandi.text,
-                    modifier = Modifier.size(10.dp),
-                )
-                Text(
-                    text = stringResource(R.string.quick_color_add_palette),
-                    fontSize = 9.sp,
-                    color = Morandi.text,
-                )
-            }
-        }
-
-        // 标准调色板矩阵 (支持点击选中与空位快捷添加)
-        if (activePalette != null) {
-            SquarePaletteSwatchesGrid(
-                colors = activePalette.colors,
-                selectedColor = vm.brushColor,
-                onColorSelect = onColorSelected,
-                onColorLongPress = { colorIdx ->
-                    vm.removeColorFromPalette(activePalette.id, colorIdx)
-                    vm.showActionToast(R.string.color_pal_removed_color, R.drawable.ic_palette)
-                },
-                onEmptySlotClick = {
-                    vm.addColorToPalette(activePalette.id, vm.brushColor)
-                    vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
-                },
-            )
-        }
-
         Spacer(Modifier.height(6.dp))
 
         // 2. 色板分组 (可折叠 / 排序 / 拖动重排色块)
