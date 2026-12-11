@@ -299,7 +299,7 @@ internal fun CanvasOverlay(
                 drawLiveShapePreview(vm, tool, bmpW, bmpH, lsStart, lsEnd, currentScale, animFraction)
             }
 
-            drawInteractiveShapeOverlay(vm, bmpW, bmpH, currentScale)
+            drawInteractiveShapeOverlay(vm, bmpW, bmpH, currentScale, animFraction)
             drawInteractiveGradientOverlay(vm, bmpW, bmpH, currentScale)
             drawInteractiveTypographyOverlay(vm, bmpW, bmpH, currentScale, textEmptyPlaceholder)
 

@@ -279,6 +279,7 @@ internal fun DrawScope.drawInteractiveShapeOverlay(
     bmpW: Int,
     bmpH: Int,
     currentScale: Float,
+    animFraction: Float,
 ) {
     val shapeState = vm.shapeState
     if (!shapeState.active) return
@@ -472,11 +473,39 @@ internal fun DrawScope.drawInteractiveShapeOverlay(
         if (shapeState.fillMode == ShapeFillMode.STROKE || shapeState.fillMode == ShapeFillMode.STROKE_AND_FILL ||
             shapeState.type == ShapeType.LINE || shapeState.type == ShapeType.POLYLINE
         ) {
-            drawPath(
-                shapePath,
-                color = shapeColor,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
+            if (shapeState.commitAsPathSelection) {
+                // Path selection capture: draw the curve with marching ants
+                // (dashed, animated), like the lasso tool's live path.
+                val antDashInterval = 3.5.dp.toPx() / currentScale
+                val antPhase = animFraction * (antDashInterval * 2)
+                val antBlackStrokeW = 1.4.dp.toPx() / currentScale
+                val antStrokeW = 1.0.dp.toPx() / currentScale
+                drawPath(
+                    shapePath,
+                    color = Color.Black.copy(alpha = 0.85f),
+                    style = Stroke(
+                        width = antBlackStrokeW,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(antDashInterval, antDashInterval), phase = antPhase),
+                    ),
+                )
+                drawPath(
+                    shapePath,
+                    color = Color.White,
+                    style = Stroke(
+                        width = antStrokeW,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(antDashInterval, antDashInterval),
+                            phase = antPhase + antDashInterval,
+                        ),
+                    ),
+                )
+            } else {
+                drawPath(
+                    shapePath,
+                    color = shapeColor,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
         }
         drawNonBoxShapeHandles(shapeState, p1Canvas, p2Canvas, scX, currentScale, bx)
     }
@@ -774,7 +803,8 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     val livePath = liveSelectionPath.value
     val isSelecting = livePath != null ||
         ((tool == Tool.SELECT_RECT || tool == Tool.SELECT_ELLIPSE) && liveShapeStart.value != null) ||
-        (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty())
+        (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) ||
+        (tool == Tool.PATH && vm.shapeState.commitAsPathSelection && vm.shapeState.nodes.isNotEmpty())
     val isTransform = (tool == Tool.TRANSFORM)
     val isSelectionTool = tool.group == ToolGroup.SELECTION
     val shouldShowZebra = isSelectionTool && !isTransform && !vm.transientTransformSelectionPending &&
