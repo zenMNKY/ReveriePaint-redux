@@ -158,10 +158,10 @@ internal fun SelectionMenuItem(
 
 // Floating selection panel docked at the bottom of the screen, in the style
 // of Krita's tool options docker. Each selection tool exposes its own
-// property set: the magic wand / similar-color tools get a tolerance slider
-// plus the common feather/expand/contract/smooth modifiers, while simple
-// lasso-style tools only get the common modifiers (like Krita, which has no
-// tolerance on the lasso). No close button: switching tools hides it.
+// property set: the magic wand / similar-color / path tools get a tolerance
+// slider plus the common feather/expand/contract/smooth modifiers, while
+// simple lasso-style tools only get the common modifiers (like Krita, which
+// has no tolerance on the lasso). No close button: switching tools hides it.
 @Composable
 internal fun SelectionFloatPanel(
     modifier: Modifier = Modifier,
@@ -178,7 +178,7 @@ internal fun SelectionFloatPanel(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // 多次操作套索在编完成/取消栏
-            if ((tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.isNotEmpty()) {
+            if (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -209,8 +209,8 @@ internal fun SelectionFloatPanel(
                 }
             }
 
-            // Expandable Modifiers Drawer for Magic Wand / Similar Color (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
-            if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)) {
+            // Expandable Modifiers Drawer for Magic Wand / Similar Color / Path (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
+            if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR || tool == Tool.PATH)) {
                 val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
                     .coerceAtLeast(220).dp
                 Column(
@@ -300,7 +300,7 @@ internal fun SelectionFloatPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 套索工具操作方法 (自由描画, 折线, 自由+折线)
-                if (tool == Tool.LASSO || tool == Tool.PATH) {
+                if (tool == Tool.LASSO) {
                     ToolBubbleDropdown(
                         items = listOf(
                             ToolDropdownItemData(LassoSubMode.FREEHAND, R.drawable.ic_lasso, stringResource(R.string.selection_submode_freehand)),
@@ -373,8 +373,8 @@ internal fun SelectionFloatPanel(
                     onClick = { vm.clearSelectionAction() },
                 )
 
-                // 魔棒/相似选区独占的属性展开按钮
-                if (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR) {
+                // 魔棒/相似选区独占的属性展开按钮 (Path 工具同样提供)
+                if (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR || tool == Tool.PATH) {
                     SelectionActionItem(
                         iconRes = R.drawable.ic_sliders,
                         label = if (propsOpen) stringResource(R.string.selection_collapse) else stringResource(R.string.selection_props),

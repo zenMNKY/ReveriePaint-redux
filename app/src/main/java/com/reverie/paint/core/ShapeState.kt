@@ -75,6 +75,13 @@ class ShapeState {
     var isCreatingNewNode: Boolean = false
 
     /**
+     * Path tool (Tool.PATH) capture: the finished bezier node anchors are
+     * committed as a selection (polygon through the node positions)
+     * instead of stamping a stroked shape.
+     */
+    var commitAsPathSelection = false
+
+    /**
      * 重置并初始化新形状
      */
     fun reset(
@@ -122,5 +129,6 @@ class ShapeState {
         nodes.clear()
         dragNodes = emptyList()
         selectedNodeIndex = -1
+        commitAsPathSelection = false
     }
 }

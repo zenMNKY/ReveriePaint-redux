@@ -913,7 +913,7 @@ fun PaintingPage(
                 vm.cancelTypographyEditing()
             }
         }
-        if (tool != Tool.LASSO && tool != Tool.PATH && vm.lassoMultiPoints.isNotEmpty()) {
+        if (tool != Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) {
             vm.cancelLassoMulti()
         }
     }

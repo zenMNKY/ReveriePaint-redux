@@ -272,6 +272,16 @@ internal fun CanvasTouchView.handleToolDown(
         Tool.SHAPES -> {
             handleShapeDown(docPos)
         }
+        Tool.PATH -> {
+            // Path selection tool: identical node/handle capture interaction
+            // as the Bezier Curve shape tool (ShapeType.BEZIER); the finished
+            // capture commits a selection from the node anchor positions.
+            if (v.shapeState.type != ShapeType.BEZIER) {
+                v.shapeState.type = ShapeType.BEZIER
+            }
+            v.shapeState.commitAsPathSelection = true
+            handleShapeDown(docPos)
+        }
         Tool.TEXT -> {
             handleTextDown(docPos)
         }
@@ -289,7 +299,7 @@ internal fun CanvasTouchView.handleToolDown(
             lassoPoints.clear()
             lassoPoints.add(docPos)
         }
-        Tool.LASSO, Tool.PATH -> {
+        Tool.LASSO -> {
             if (v.selectionMode == 0 && v.lassoMultiPoints.isEmpty()) {
                 v.clearSelectionOverlayLocal()
             }
@@ -1191,7 +1201,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
         Tool.PICKER -> {
             sampleColorAtScreenPos(previousSinglePos)
         }
-        Tool.SHAPES -> {
+        Tool.SHAPES, Tool.PATH -> {
             handleShapeMove(docPos)
         }
         Tool.TEXT -> {
@@ -1244,7 +1254,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 updateLiveSelectionPathFromPoints(lassoPoints, closed = true)
             }
         }
-        Tool.LASSO, Tool.PATH -> {
+        Tool.LASSO -> {
             if (justFinishedLassoInDown) return
             val subMode = v.lassoSubMode
             val lastPt = lassoPoints.lastOrNull()
@@ -1778,7 +1788,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 strokeStarted = false
             }
         }
-        Tool.SHAPES -> {
+        Tool.SHAPES, Tool.PATH -> {
             handleShapeUp(docPos)
         }
         Tool.TEXT -> {
@@ -1809,7 +1819,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             }
             lassoPoints.clear()
         }
-        Tool.LASSO, Tool.PATH -> {
+        Tool.LASSO -> {
             val subMode = v.lassoSubMode
             liveSelectionPath?.value = null
             if (justFinishedLassoInDown) {

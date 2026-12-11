@@ -198,7 +198,7 @@ internal fun CanvasOverlay(
     Canvas(Modifier.fillMaxSize()) {
         val isSelecting = liveSelectionPath.value != null ||
             ((tool == Tool.SELECT_RECT || tool == Tool.SELECT_ELLIPSE) && liveShapeStart.value != null) ||
-            ((tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.isNotEmpty())
+            (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty())
         val isTransform = (tool == Tool.TRANSFORM)
 
         // 仅在存在活动选区或正在绘制选区且非变换操作时才读取动画状态，无选区时完全不触发多余重绘

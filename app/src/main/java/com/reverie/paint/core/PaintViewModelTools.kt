@@ -1014,7 +1014,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         // mid-stroke from the UI thread tore the dab pipeline
         runCore(render = false) { com.reverie.paint.core.brushstore.BrushApply.applyToolMode(mode) }
     }
-    if (toolId != "lasso" && toolId != "path") {
+    if (toolId != "lasso") {
         lassoMultiPoints = emptyList()
         lassoSegmentCounts.clear()
     }
@@ -1837,7 +1837,7 @@ internal fun PaintViewModel.undo(
         undo3D()
         return
     }
-    if ((currentToolId == "lasso" || currentToolId == "path") && lassoMultiPoints.isNotEmpty()) {
+    if ((currentToolId == "lasso") && lassoMultiPoints.isNotEmpty()) {
         undoLassoPoint()
         if (showToast && undoToastEnabled) {
             showActionToast(R.string.toast_undo_lasso_point, R.drawable.ic_undo)

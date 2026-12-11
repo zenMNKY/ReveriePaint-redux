@@ -774,7 +774,7 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     val livePath = liveSelectionPath.value
     val isSelecting = livePath != null ||
         ((tool == Tool.SELECT_RECT || tool == Tool.SELECT_ELLIPSE) && liveShapeStart.value != null) ||
-        ((tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.isNotEmpty())
+        (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty())
     val isTransform = (tool == Tool.TRANSFORM)
     val isSelectionTool = tool.group == ToolGroup.SELECTION
     val shouldShowZebra = isSelectionTool && !isTransform && !vm.transientTransformSelectionPending &&
@@ -852,7 +852,7 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     )
 
     val multiPts = vm.lassoMultiPoints
-    if (multiPts.isNotEmpty() && livePath == null && (tool == Tool.LASSO || tool == Tool.PATH)) {
+    if (multiPts.isNotEmpty() && livePath == null && tool == Tool.LASSO) {
         drawMultiLassoOverlay(
             vm = vm,
             bmpW = bmpW,
@@ -968,7 +968,7 @@ private fun DrawScope.drawSelectionZebraMask(
                 cache.inProgressClosedPath.close()
                 applyClosedPathPreview(cache.inProgressClosedPath)
             }
-            (tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.size >= 3 -> {
+            tool == Tool.LASSO && vm.lassoMultiPoints.size >= 3 -> {
                 val pts = vm.lassoMultiPoints
                 cache.inProgressClosedPath.reset()
                 cache.inProgressClosedPath.moveTo(pts[0].first * scX - halfW, pts[0].second * scY - halfH)
