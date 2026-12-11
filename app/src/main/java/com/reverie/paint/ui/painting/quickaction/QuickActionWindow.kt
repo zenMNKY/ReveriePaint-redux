@@ -341,7 +341,7 @@ fun QuickActionWindow(
                 DisposableEffect(Unit) {
                     onDispose { vm.quickActionGrip.clear() }
                 }
-                // ---- 折叠微缩态 (展开 / 设置 / 关闭) ----
+                // ---- 折叠微缩态 (展开) ----
                 Row(
                     modifier = Modifier
                         .wrapContentSize()
@@ -371,37 +371,6 @@ fun QuickActionWindow(
                             contentDescription = stringResource(R.string.quick_action_window_title),
                             tint = Morandi.accent,
                             modifier = Modifier.size(17.dp),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.panelHi.copy(alpha = 0.72f))
-                            .clickable { showEditDialog = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = stringResource(R.string.quick_action_edit),
-                            tint = Morandi.subText,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .clickable { onClose() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_x),
-                            contentDescription = "Close",
-                            tint = Morandi.subText,
-                            modifier = Modifier.size(13.dp),
                         )
                     }
                 }
@@ -546,12 +515,21 @@ fun QuickActionWindow(
                                         )
                                     }
 
-                                    Text(
-                                        text = stringResource(R.string.quick_action_window_title),
-                                        color = Morandi.subText,
-                                        fontSize = (11f * uiScale).sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size((26f * uiScale).dp)
+                                            .clip(CircleShape)
+                                            .background(Morandi.panelHi.copy(alpha = 0.72f))
+                                            .clickable { showEditDialog = true },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_settings),
+                                            contentDescription = stringResource(R.string.quick_action_edit),
+                                            tint = Morandi.subText,
+                                            modifier = Modifier.size((14f * uiScale).dp),
+                                        )
+                                    }
                                 }
 
                                 Box(
