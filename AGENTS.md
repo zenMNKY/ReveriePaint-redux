@@ -252,7 +252,7 @@ Every feature or fix must go through the following process:
 
 ## 10. Git Commit Conventions
 
-Conventional Commits, **Chinese description**, format:
+Conventional Commits, format:
 
 ```
 <type>(<scope>): <subject>
@@ -260,8 +260,9 @@ Conventional Commits, **Chinese description**, format:
 
 - type: `feat` / `fix` / `refactor` / `perf` / `docs` / `build` / `revert`
 - scope: lowercase domain names, may be multiple: `brush` `layer(s)` `render` `stroke` `filter` `selection` `ui` `jni` `transform` `roundmarker` etc.
-- subject: one sentence describing the behavior result rather than the process; fix commits must state the root cause and verification method in the body
-- Example: `fix(roundmarker): 圆头笔刷边缘像素改用 COMPOSITE_OVER 混合替代裸 memcpy, 消除笔画交叉处的白边`
+- subject: one sentence in English describing the behavior result rather than the process; fix commits must state the root cause and verification method in the body
+- The description must be in English; never use another language
+- Example: `fix(roundmarker): round marker edge pixels use COMPOSITE_OVER blending instead of a bare memcpy, eliminating white seams where strokes cross`
 
 ## 11. Documentation Standards
 
@@ -303,7 +304,7 @@ When the user issues an intent to "release a new version", "publish", "cut a rel
   - **Deduplicate features and fixes within the same version**: for the same version, keep only the entry that implements a feature; do not list separate entries for follow-up fixes of that feature (if a fix comes from a community PR, merge its attribution into the corresponding feature entry).
   - **PR contributor attribution inline**: for entries introduced via Pull Request (including maintainers and community contributors), append `(by @<username> in #<num>)` at the end of the entry (example: `- **WebDAV 同步**: supports WebDAV protocol for cloud backup and restore (by @ChinsaaWei in #16)`).
   - No periods and no emoji; keep it minimal and clear.
-- **Commit version changes**: run `git add app/build.gradle.kts CHANGELOG.md CHANGELOG_ZH.md && git commit -m "chore(release): 发布 X.Y.Z 版本并更新变更日志"`
+- **Commit version changes**: run `git add app/build.gradle.kts CHANGELOG.md CHANGELOG_ZH.md && git commit -m "chore(release): publish X.Y.Z version and update changelog"`
 
 ### 5. Tags & remote push
 - **Create an annotated tag**: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`
