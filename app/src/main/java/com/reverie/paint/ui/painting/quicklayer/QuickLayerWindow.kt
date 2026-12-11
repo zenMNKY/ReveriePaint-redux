@@ -319,33 +319,13 @@ fun QuickLayerWindow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val thumb = selectedLayer?.let { vm.thumbFor(it.index, it.name) }
-                    val collapsedColor = if ((selectedLayer?.colorLabel ?: 0) > 0) layerLabelColor(selectedLayer?.colorLabel ?: 0) else Morandi.accent
-                    if (thumb != null && !thumb.isRecycled) {
-                        Image(
-                            bitmap = thumb.asImageBitmap(),
-                            contentDescription = selectedLayer?.name,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .border(1.dp, collapsedColor, Theme.cornerShape(6.dp))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(collapsedColor.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_layers),
-                                contentDescription = null,
-                                tint = collapsedColor,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    // 折叠球图标: 与顶栏图层按钮同一个图层图标 (不再显示当前图层缩略图)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_layers),
+                        contentDescription = stringResource(R.string.layer_title),
+                        tint = Morandi.icon,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             } else {
                 DisposableEffect(Unit) {

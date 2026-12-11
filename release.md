@@ -23,6 +23,7 @@ An unofficial community fork of [Reverie Paint](https://github.com/LanRhyme/Reve
 - Palette groups can be **folded** and **reordered** (long-press the ≡ handle and drag). The group at the top is used as the default palette, so "Set as default" is gone.
 - Swatch cells can be **dragged to rearrange** within a group, as in Clip Studio: press a swatch and drag it sideways to pull it out, then drop it where you want. A tap selects the colour, a long-press deletes it, and vertical swipes still scroll the palette.
 - The "⋯" menu (copy codes, duplicate, rename, delete) is now in the Quick Color and OKLCH palette tabs too.
+- The Quick Color and OKLCH palette tabs show the selected palette's name and its swatch grid at the top.
 - No swatch limit, and every palette tab scrolls.
 - **Import .aco and .ase swatch files** (Photoshop and Adobe Swatch Exchange).
 
@@ -51,3 +52,4 @@ Download the APK that matches your phone. **arm64-v8a** is the right one for alm
 - Removed the `AndroidXMotionPredictor` implementation (adopted upstream's Int-based `StylusTipOffset` rework).
 - Restored external tablet (Wacom) support default enabled (`tabletAdapterEnabled` default `true`).
 - Fixed merge-induced Kotlin compile errors across `BrushPanel.kt`, `FontPickerDialog.kt`, `QuickColorWindow.kt`, `QuickOklchWindow.kt`, `ColorComponents.kt`, `ColorPalettesPage.kt`, `ReferenceWindow.kt`, `FloatingLayoutConfigDialog.kt`, and related core/backup files.
+- Removed the recent colors section from the Quick Color and OKLCH palette tabs.

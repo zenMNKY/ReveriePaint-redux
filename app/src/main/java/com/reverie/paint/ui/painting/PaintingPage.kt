@@ -1565,6 +1565,11 @@ fun PaintingPage(
                                     vm.persistQuickLayerState()
                                     moreToolsOpen = false
                                 }
+                                Tool.QUICK_MENU -> {
+                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
+                                    vm.requestUiCommand("toggle_edit_menu")
+                                    moreToolsOpen = false
+                                }
                                 Tool.COUNTDOWN -> {
                                     vm.toggleCountdownWindow()
                                     moreToolsOpen = false
@@ -1780,6 +1785,11 @@ fun PaintingPage(
                                 Tool.QUICK_LAYER -> {
                                     vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
                                     vm.persistQuickLayerState()
+                                    moreToolsOpen = false
+                                }
+                                Tool.QUICK_MENU -> {
+                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
+                                    vm.requestUiCommand("toggle_edit_menu")
                                     moreToolsOpen = false
                                 }
                                 Tool.COUNTDOWN -> {
@@ -2927,6 +2937,11 @@ fun PaintingPage(
                         Tool.QUICK_LAYER -> {
                             vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
                             vm.persistQuickLayerState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_MENU -> {
+                            // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
+                            vm.requestUiCommand("toggle_edit_menu")
                             moreToolsOpen = false
                         }
                         Tool.COUNTDOWN -> {
