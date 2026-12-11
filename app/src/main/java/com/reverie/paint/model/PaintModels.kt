@@ -43,8 +43,8 @@ enum class Tool(
     // Selection tools (Krita's selection tools)
     SELECT_RECT("select_rect", "矩形选择", ToolGroup.SELECTION),
     SELECT_ELLIPSE("select_ellipse", "椭圆选择", ToolGroup.SELECTION),
-    SELECT_POLYGON("select_polygon", "多边形选择", ToolGroup.SELECTION),
     LASSO("lasso", "套索选择", ToolGroup.SELECTION),
+    PATH("path", "路径选择", ToolGroup.SELECTION),
     MAGICWAND("magicwand", "连续选择", ToolGroup.SELECTION),
     SELECT_SIMILAR("select_similar", "相似色选择", ToolGroup.SELECTION),
 

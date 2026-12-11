@@ -181,7 +181,7 @@ internal fun PaintViewModel.canShowUndoBar(): Boolean {
     if (isQuickShapeEditing) return false
     if (customUndoHook != null) return false
     if (isCurrentLayer3D && (canUndo3D || canRedo3D)) return false
-    if (currentToolId == "lasso" && lassoMultiPoints.isNotEmpty()) return false
+    if ((currentToolId == "lasso" || currentToolId == "path") && lassoMultiPoints.isNotEmpty()) return false
     val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
         ?: return true
     val interacting = touchView.isInteracting && !touchView.isContinuousUndoing

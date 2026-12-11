@@ -74,6 +74,16 @@ internal fun PaintViewModel.updateLayerFlashEnabled(enabled: Boolean) {
     }
 }
 
+internal fun PaintViewModel.updateShowSelectionZebra(enabled: Boolean) {
+    showSelectionZebra = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("showSelectionZebra", enabled)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updateGallerySortMode(mode: String) {
     val sanitized = when (mode) {
         "NAME", "STROKES", "MODIFIED" -> mode
@@ -469,6 +479,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         )
         autoSaveToastEnabled = prefs.getBoolean("autoSaveToastEnabled", true)
         layerFlashEnabled = prefs.getBoolean("layerFlashEnabled", false)
+        showSelectionZebra = prefs.getBoolean("showSelectionZebra", true)
         maxUndoSteps = prefs.getInt("maxUndoSteps", 50).coerceIn(10, 200)
         promptSaveOnExit = prefs.getBoolean("promptSaveOnExit", true)
         renderScheduleMode = com.reverie.paint.model.RenderScheduleMode.fromId(

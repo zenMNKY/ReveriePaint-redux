@@ -55,7 +55,7 @@ class ShortcutCatalogTest {
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE,
             Tool.FILL, Tool.ENCLOSE_FILL, Tool.GRADIENT,
             Tool.SHAPES,
-            Tool.SELECT_RECT, Tool.SELECT_ELLIPSE, Tool.SELECT_POLYGON, Tool.LASSO, Tool.MAGICWAND, Tool.SELECT_SIMILAR,
+            Tool.SELECT_RECT, Tool.SELECT_ELLIPSE, Tool.LASSO, Tool.PATH, Tool.MAGICWAND, Tool.SELECT_SIMILAR,
             Tool.TRANSFORM, Tool.CROP,
             Tool.PICKER, Tool.TEXT, Tool.LIQUIFY, Tool.MEASURE, Tool.PAN, Tool.ZOOM,
         )

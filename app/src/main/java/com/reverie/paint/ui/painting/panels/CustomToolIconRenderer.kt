@@ -54,6 +54,7 @@ val BUILTIN_TOOL_ICON_CATALOG: List<Pair<String, Int>> = listOf(
     "ic_palette" to R.drawable.ic_palette,
     "ic_oklch" to R.drawable.ic_oklch,
     "ic_lasso" to R.drawable.ic_lasso,
+    "ic_path" to R.drawable.ic_path,
     "ic_lasso_multi" to R.drawable.ic_lasso_multi,
     "ic_magicwand" to R.drawable.ic_magicwand,
     "ic_select_rect" to R.drawable.ic_select_rect,

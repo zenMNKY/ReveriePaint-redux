@@ -183,8 +183,6 @@ fun PaintingPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // 组合期解析文案: 选择栏的 lambda 里不能直接调 stringResource/查资源
-    val undoVertexText = stringResource(R.string.toast_undo_vertex)
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         try {
@@ -583,8 +581,8 @@ fun PaintingPage(
         listOf(
             Tool.SELECT_RECT,
             Tool.SELECT_ELLIPSE,
-            Tool.SELECT_POLYGON,
             Tool.LASSO,
+            Tool.PATH,
             Tool.MAGICWAND,
             Tool.SELECT_SIMILAR,
         )
@@ -597,9 +595,6 @@ fun PaintingPage(
     LaunchedEffect(effectiveLiquifyBrushSize) {
         vm.setLiquifyBrushSize(effectiveLiquifyBrushSize.toDouble())
     }
-    // Point-click shape tools share the canvas vertex list
-    var polyPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
-
     val commitTransform: () -> Unit = {
         if (tfState.active) {
             val isCopyOnly = vm.transformCopyOnly
@@ -708,18 +703,8 @@ fun PaintingPage(
         }
     }
 
-    LaunchedEffect(polyPoints.isNotEmpty(), vm.lassoMultiPoints.isNotEmpty()) {
-        if (polyPoints.isNotEmpty()) {
-            vm.customUndoHook = {
-                if (polyPoints.isNotEmpty()) {
-                    polyPoints = polyPoints.dropLast(1)
-                    vm.showActionToast(undoVertexText, R.drawable.ic_undo)
-                    true
-                } else {
-                    false
-                }
-            }
-        } else if (vm.lassoMultiPoints.isNotEmpty()) {
+    LaunchedEffect(vm.lassoMultiPoints.isNotEmpty()) {
+        if (vm.lassoMultiPoints.isNotEmpty()) {
             vm.customUndoHook = {
                 if (vm.lassoMultiPoints.isNotEmpty()) {
                     val undone = vm.undoLassoPoint()
@@ -915,9 +900,6 @@ fun PaintingPage(
                 vm.exitCanvasAdjustMode()
             }
         }
-        if (tool != Tool.SELECT_POLYGON) {
-            polyPoints = emptyList()
-        }
         if (tool != Tool.SHAPES && vm.shapeState.active) {
             vm.commitActiveShape()
         }
@@ -931,7 +913,7 @@ fun PaintingPage(
                 vm.cancelTypographyEditing()
             }
         }
-        if (tool != Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) {
+        if (tool != Tool.LASSO && tool != Tool.PATH && vm.lassoMultiPoints.isNotEmpty()) {
             vm.cancelLassoMulti()
         }
     }
@@ -1009,13 +991,6 @@ fun PaintingPage(
                 },
                 tool = tool,
                 tfState = tfState,
-                polyPoints = polyPoints,
-                onPolyPoint = { polyPoints = polyPoints + it },
-                onPolyPopPoint = {
-                    if (polyPoints.isNotEmpty()) {
-                        polyPoints = polyPoints.dropLast(1)
-                    }
-                },
                 fillTolerance = vm.fillTolerance,
                 gradientType = gradientType,
                 liquifyStrength = vm.liquifyStrength,
@@ -2378,21 +2353,6 @@ fun PaintingPage(
                 tool = tool,
                 propsOpen = selectionPropsOpen,
                 hazeState = hazeState,
-                polyPoints = polyPoints,
-                onPolyFinish = {
-                    if (polyPoints.isNotEmpty()) {
-                        val pts = polyPoints.map { it.x.toInt() to it.y.toInt() }
-                        vm.selectPolygon(pts)
-                        polyPoints = emptyList()
-                    }
-                },
-                onPolyUndo = {
-                    if (polyPoints.isNotEmpty()) {
-                        polyPoints = polyPoints.dropLast(1)
-                        vm.showActionToast(context.getString(R.string.toast_undo_vertex), R.drawable.ic_undo)
-                    }
-                },
-                onPolyCancel = { polyPoints = emptyList() },
                 onToggleProps = { selectionPropsOpen = !selectionPropsOpen },
                 onDrag = { dx, dy ->
                     selectionPanelOffsetX += dx

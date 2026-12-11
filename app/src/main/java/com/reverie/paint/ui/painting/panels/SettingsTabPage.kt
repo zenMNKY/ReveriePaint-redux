@@ -547,6 +547,34 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
+                        // 显示选区未选中区域的 45 度斜向条纹
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_show_zebra),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_show_zebra_sub),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            ReSwitch(
+                                checked = vm.showSelectionZebra,
+                                onChecked = { vm.updateShowSelectionZebra(it) },
+                            )
+                        }
+
+                        SettingsInnerDivider()
+
                         // 图层切换内容闪现
                         Row(
                             modifier = Modifier

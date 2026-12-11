@@ -42,8 +42,8 @@ class PaintModelsTest {
         val selTools = listOf(
             Tool.SELECT_RECT,
             Tool.SELECT_ELLIPSE,
-            Tool.SELECT_POLYGON,
             Tool.LASSO,
+            Tool.PATH,
             Tool.MAGICWAND,
             Tool.SELECT_SIMILAR
         )

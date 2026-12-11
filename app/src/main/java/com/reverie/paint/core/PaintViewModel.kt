@@ -773,6 +773,7 @@ class PaintViewModel : ViewModel() {
 
     var selectionMaskColorHex by mutableStateOf("#141416") // 选区蒙版遮罩颜色 (默认深空灰黑)
     var selectionMaskOpacity by mutableFloatStateOf(0.47f) // 选区蒙版遮罩不透明度 (0.10 - 0.90, 默认 0.47)
+    var showSelectionZebra by mutableStateOf(true) // 选区工具时的 45 度斜向条纹 (未选区域遮罩) 是否显示
 
     /** 左侧工具条滑块面板的实时高度与宽度 (px), 由 ToolRail 测量写入; 时间轴对齐与悬浮自适应避让用 */
     var railSliderPanelHeightPx by mutableFloatStateOf(0f)

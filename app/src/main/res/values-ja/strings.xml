@@ -428,8 +428,8 @@
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形選択</string>
     <string name="tool_select_ellipse">楕円選択</string>
-    <string name="tool_select_polygon">多角形選択</string>
     <string name="tool_lasso">なげなわ選択</string>
+    <string name="tool_path">パス選択</string>
     <string name="tool_magicwand">自動選択</string>
     <string name="tool_select_similar">近似色選択</string>
     <string name="tool_select">選択</string>
@@ -1233,7 +1233,6 @@
     <string name="selection_cut_cur">現在のレイヤーに切り取り</string>
     <string name="selection_copy_cut">コピー/切り取り</string>
     <string name="selection_complete_close">パスを閉じる</string>
-    <string name="selection_complete_sel">選択範囲を確定</string>
     <string name="selection_undo_point">ポイントを取り消し</string>
     <string name="selection_discard">選択を取り消す</string>
     <string name="selection_current_layer">現在のレイヤー</string>
@@ -1247,7 +1246,6 @@
     <string name="selection_collapse">折りたたむ</string>
     <string name="selection_count_points">%d ポイント</string>
     <string name="selection_count_segments">%d セグメント</string>
-    <string name="selection_count_vertices">%d 頂点</string>
     <string name="selection_submode_freehand">フリーハンド</string>
     <string name="selection_submode_polyline">折れ線</string>
     <string name="selection_submode_hybrid">フリーハンド+折れ線</string>
@@ -3451,6 +3449,8 @@
     <string name="shortcut_key_group">キー</string>
     <string name="shortcut_cat_all">すべて</string>
     <string name="settings_layer_flash">レイヤー切り替え時のハイライト表示</string>
+    <string name="settings_show_zebra">選択ツール時の対角バーを表示</string>
+    <string name="settings_show_zebra_sub">選択ツール使用中、未選択領域を 45° 斜条で示す</string>
     <string name="settings_layer_flash_sub">レイヤー切り替え時に新しいレイヤーの内容を一瞬ハイライト表示し、編集中のレイヤーを確認しやすくします</string>
     <string name="settings_undo_scrub_bar_title">履歴スクラブバー</string>
     <string name="settings_undo_scrub_bar_desc">連続して元に戻す / やり直すを実行した際、下部にスライダーを表示して履歴を素早く移動できるようにします</string>

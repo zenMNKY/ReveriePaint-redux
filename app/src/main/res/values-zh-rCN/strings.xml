@@ -628,8 +628,8 @@
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形选择</string>
     <string name="tool_select_ellipse">椭圆选择</string>
-    <string name="tool_select_polygon">多边形选择</string>
     <string name="tool_lasso">套索选择</string>
+    <string name="tool_path">路径选择</string>
     <string name="tool_magicwand">连续选择</string>
     <string name="tool_select_similar">相似色选择</string>
     <string name="tool_select">选区</string>
@@ -1343,6 +1343,8 @@
     <string name="settings_quick_slider_height_long">加长</string>
     <string name="settings_layer_row_height">图层项高度</string>
     <string name="settings_layer_flash">图层切换内容闪现</string>
+    <string name="settings_show_zebra">显示选区未选中区域的对角条纹</string>
+    <string name="settings_show_zebra_sub">使用选区工具时，显示未选中的区域用 45° 斜向条纹描绘</string>
     <string name="settings_layer_flash_sub">切换图层时短暂闪现新层内容，方便确认所在图层</string>
     <string name="settings_layer_height_compact">紧凑</string>
     <string name="settings_layer_height_standard">标准</string>
@@ -1808,7 +1810,6 @@
     <string name="selection_cut_cur">剪切到当前图层</string>
     <string name="selection_copy_cut">复制/剪切</string>
     <string name="selection_complete_close">完成闭合</string>
-    <string name="selection_complete_sel">完成选区</string>
     <string name="selection_undo_point">撤销点</string>
     <string name="selection_discard">放弃</string>
     <string name="selection_current_layer">当前图层</string>
@@ -1822,7 +1823,6 @@
     <string name="selection_collapse">收起</string>
     <string name="selection_count_points">%d 点</string>
     <string name="selection_count_segments">%d 段</string>
-    <string name="selection_count_vertices">%d 顶点</string>
     <string name="selection_submode_freehand">自由</string>
     <string name="selection_submode_polyline">折线</string>
     <string name="selection_submode_hybrid">自由+折线</string>

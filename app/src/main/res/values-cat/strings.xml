@@ -439,8 +439,8 @@
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形选择</string>
     <string name="tool_select_ellipse">椭圆选择</string>
-    <string name="tool_select_polygon">多边形选择</string>
     <string name="tool_lasso">套索选择</string>
+    <string name="tool_path">路徑選擇</string>
     <string name="tool_magicwand">连续选择</string>
     <string name="tool_select_similar">相似色选择</string>
     <string name="tool_select">选区</string>
@@ -1274,7 +1274,6 @@
     <string name="selection_cut_cur">叼走到当前图层</string>
     <string name="selection_copy_cut">变个分身/叼走</string>
     <string name="selection_complete_close">完成闭合</string>
-    <string name="selection_complete_sel">完成选区</string>
     <string name="selection_undo_point">倒退一爪点</string>
     <string name="selection_discard">不要了</string>
     <string name="selection_current_layer">当前图层</string>
@@ -1288,7 +1287,6 @@
     <string name="selection_collapse">收起</string>
     <string name="selection_count_points">%d 点</string>
     <string name="selection_count_segments">%d 段</string>
-    <string name="selection_count_vertices">%d 顶点</string>
     <string name="selection_submode_freehand">自由</string>
     <string name="selection_submode_polyline">折线</string>
     <string name="selection_submode_hybrid">自由+折线</string>
@@ -3493,6 +3491,8 @@
     <string name="shortcut_key_group">按键</string>
     <string name="shortcut_cat_all">全部</string>
     <string name="settings_layer_flash">切图层时瞄一眼内容</string>
+    <string name="settings_show_zebra">顯示選區未選中的對角條</string>
+    <string name="settings_show_zebra_sub">使用選區工具時，以 45° 斜條描繪未選中的區域</string>
     <string name="settings_layer_flash_sub">换图层时短暂亮一下那一层的内容，方便确认在哪一层喵</string>
     <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
     <string name="settings_undo_scrub_bar_desc">连续倒退或重抓时在底部冒出滑块，左右滑一滑就能快速穿越历史爪印喵</string>

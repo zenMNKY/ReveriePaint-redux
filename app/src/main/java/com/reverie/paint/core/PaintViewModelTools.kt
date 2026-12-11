@@ -1014,7 +1014,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         // mid-stroke from the UI thread tore the dab pipeline
         runCore(render = false) { com.reverie.paint.core.brushstore.BrushApply.applyToolMode(mode) }
     }
-    if (toolId != "lasso") {
+    if (toolId != "lasso" && toolId != "path") {
         lassoMultiPoints = emptyList()
         lassoSegmentCounts.clear()
     }
@@ -1283,50 +1283,6 @@ internal fun PaintViewModel.selectShape(
     }) {
         ReverieCoreBridge.selectShape(kind, x1, y1, x2, y2)
         ov = buildSelectionOverlayLocked()
-    }
-}
-
-internal fun PaintViewModel.selectPolygon(points: List<Pair<Int, Int>>) {
-    if (points.size < 3) return
-    discardTransientTransformSelection()
-    val xs = IntArray(points.size) { points[it].first }
-    val ys = IntArray(points.size) { points[it].second }
-    var ov: android.graphics.Bitmap? = null
-    val vw = (renderW.takeIf { it > 0 } ?: docWidth.coerceAtLeast(1)).toFloat()
-    val vh = (renderH.takeIf { it > 0 } ?: docHeight.coerceAtLeast(1)).toFloat()
-    val dw = if (docWidth > 0) docWidth.toFloat() else vw
-    val dh = if (docHeight > 0) docHeight.toFloat() else vh
-    val scX = vw / dw
-    val scY = vh / dh
-    val halfW = vw / 2f
-    val halfH = vh / 2f
-    val fallbackPath = androidx.compose.ui.graphics.Path().apply {
-        moveTo(points[0].first * scX - halfW, points[0].second * scY - halfH)
-        for (i in 1 until points.size) {
-            lineTo(points[i].first * scX - halfW, points[i].second * scY - halfH)
-        }
-        close()
-    }
-    runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath ?: (if (ov != null) fallbackPath else null)
-        hasSelection = ov != null
-    }) {
-        ReverieCoreBridge.selectPolygon(xs, ys, points.size)
-        ov = buildSelectionOverlayLocked()
-    }
-}
-
-internal fun PaintViewModel.drawPolygon(
-    points: List<Pair<Int, Int>>,
-    closed: Boolean,
-) {
-    if (points.size < 2) return
-    if (!ensureCollabLayerEditable()) return
-    val xs = IntArray(points.size) { points[it].first }
-    val ys = IntArray(points.size) { points[it].second }
-    runCore(after = { notifyLayerChanged(pixelChanged = true) }) {
-        ReverieCoreBridge.drawPolygon(xs, ys, points.size, closed)
     }
 }
 
@@ -1881,7 +1837,7 @@ internal fun PaintViewModel.undo(
         undo3D()
         return
     }
-    if (currentToolId == "lasso" && lassoMultiPoints.isNotEmpty()) {
+    if ((currentToolId == "lasso" || currentToolId == "path") && lassoMultiPoints.isNotEmpty()) {
         undoLassoPoint()
         if (showToast && undoToastEnabled) {
             showActionToast(R.string.toast_undo_lasso_point, R.drawable.ic_undo)

@@ -171,10 +171,6 @@ internal fun SelectionFloatPanel(
     onToggleProps: () -> Unit,
     onDrag: (Float, Float) -> Unit,
     hazeState: HazeState? = null,
-    polyPoints: List<Offset> = emptyList(),
-    onPolyFinish: () -> Unit = {},
-    onPolyUndo: () -> Unit = {},
-    onPolyCancel: () -> Unit = {},
 ) {
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState) {
         Column(
@@ -182,7 +178,7 @@ internal fun SelectionFloatPanel(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // 多次操作套索在编完成/取消栏
-            if (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) {
+            if ((tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -207,34 +203,6 @@ internal fun SelectionFloatPanel(
                         } else {
                             stringResource(R.string.selection_count_segments, vm.lassoSegmentCounts.size)
                         },
-                        color = Morandi.subText,
-                        fontSize = 11.sp,
-                    )
-                }
-            }
-
-            // 多边形选择在编完成/取消栏
-            if (tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_complete_sel),
-                        selected = true,
-                        onClick = onPolyFinish
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_undo_point),
-                        onClick = onPolyUndo
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.common_cancel),
-                        danger = true,
-                        onClick = onPolyCancel
-                    )
-                    Text(
-                        stringResource(R.string.selection_count_vertices, polyPoints.size),
                         color = Morandi.subText,
                         fontSize = 11.sp,
                     )
@@ -332,7 +300,7 @@ internal fun SelectionFloatPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 套索工具操作方法 (自由描画, 折线, 自由+折线)
-                if (tool == Tool.LASSO) {
+                if (tool == Tool.LASSO || tool == Tool.PATH) {
                     ToolBubbleDropdown(
                         items = listOf(
                             ToolDropdownItemData(LassoSubMode.FREEHAND, R.drawable.ic_lasso, stringResource(R.string.selection_submode_freehand)),

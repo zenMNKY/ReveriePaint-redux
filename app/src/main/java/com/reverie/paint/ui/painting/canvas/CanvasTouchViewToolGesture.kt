@@ -269,10 +269,6 @@ internal fun CanvasTouchView.handleToolDown(
         Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
             // 统一在抬起时轻点触发，或在水平拖动超过阈值后进入实时容差调节
         }
-        Tool.SELECT_POLYGON -> {
-            onPolyPoint?.invoke(docPos)
-            isPolyPointPendingOnTouch = true
-        }
         Tool.SHAPES -> {
             handleShapeDown(docPos)
         }
@@ -293,7 +289,7 @@ internal fun CanvasTouchView.handleToolDown(
             lassoPoints.clear()
             lassoPoints.add(docPos)
         }
-        Tool.LASSO -> {
+        Tool.LASSO, Tool.PATH -> {
             if (v.selectionMode == 0 && v.lassoMultiPoints.isEmpty()) {
                 v.clearSelectionOverlayLocal()
             }
@@ -1248,7 +1244,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 updateLiveSelectionPathFromPoints(lassoPoints, closed = true)
             }
         }
-        Tool.LASSO -> {
+        Tool.LASSO, Tool.PATH -> {
             if (justFinishedLassoInDown) return
             val subMode = v.lassoSubMode
             val lastPt = lassoPoints.lastOrNull()
@@ -1785,9 +1781,6 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
         Tool.SHAPES -> {
             handleShapeUp(docPos)
         }
-        Tool.SELECT_POLYGON -> {
-            isPolyPointPendingOnTouch = false
-        }
         Tool.TEXT -> {
             handleTextUp(docPos, isCancel = isCancel, isMultiTouch = !isStylus && maxTouchPointers > 1)
         }
@@ -1816,7 +1809,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             }
             lassoPoints.clear()
         }
-        Tool.LASSO -> {
+        Tool.LASSO, Tool.PATH -> {
             val subMode = v.lassoSubMode
             liveSelectionPath?.value = null
             if (justFinishedLassoInDown) {

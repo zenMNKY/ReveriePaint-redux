@@ -34,8 +34,8 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.SHAPES -> R.string.tool_shapes
     Tool.SELECT_RECT -> R.string.tool_select_rect
     Tool.SELECT_ELLIPSE -> R.string.tool_select_ellipse
-    Tool.SELECT_POLYGON -> R.string.tool_select_polygon
     Tool.LASSO -> R.string.tool_lasso
+    Tool.PATH -> R.string.tool_path
     Tool.MAGICWAND -> R.string.tool_magicwand
     Tool.SELECT_SIMILAR -> R.string.tool_select_similar
     Tool.TRANSFORM -> R.string.tool_transform

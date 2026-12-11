@@ -83,9 +83,6 @@ fun CanvasView(
     onTextRequested: (x: Float, y: Float) -> Unit = { _, _ -> },
     tool: Tool,
     tfState: TransformState,
-    polyPoints: List<Offset> = emptyList(),
-    onPolyPoint: (Offset) -> Unit = {},
-    onPolyPopPoint: () -> Unit = {},
     cropRect: androidx.compose.ui.geometry.Rect? = null,
     onCropRect: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
     fillTolerance: Int = 24,
@@ -185,8 +182,8 @@ fun CanvasView(
             setOf(
                 Tool.SELECT_RECT,
                 Tool.SELECT_ELLIPSE,
-                Tool.SELECT_POLYGON,
                 Tool.LASSO,
+                Tool.PATH,
                 Tool.MAGICWAND,
                 Tool.SELECT_SIMILAR,
                 Tool.ENCLOSE_FILL,
@@ -361,8 +358,6 @@ fun CanvasView(
                 }
                 touchView.onTransform = onTransform
                 touchView.onTextRequested = onTextRequested
-                touchView.onPolyPoint = onPolyPoint
-                touchView.onPolyPopPoint = onPolyPopPoint
                 touchView.onCropRect = onCropRect
                 touchView.liveShapeStart = liveShapeStart
                 touchView.liveShapeEnd = liveShapeEnd
@@ -470,7 +465,6 @@ fun CanvasView(
             fitScale = fitScale,
             tool = tool,
             tfState = tfState,
-            polyPoints = polyPoints,
             cropRect = cropRect,
             liveShapeStart = liveShapeStart,
             liveShapeEnd = liveShapeEnd,

@@ -628,8 +628,8 @@
     <string name="tool_shapes">Shapes</string>
     <string name="tool_select_rect">Rectangular Selection</string>
     <string name="tool_select_ellipse">Elliptical Selection</string>
-    <string name="tool_select_polygon">Polygonal Selection</string>
     <string name="tool_lasso">Lasso Selection</string>
+    <string name="tool_path">Path Selection</string>
     <string name="tool_magicwand">Contiguous Selection</string>
     <string name="tool_select_similar">Similar Color Selection</string>
     <string name="tool_select">Selection</string>
@@ -1343,6 +1343,8 @@
     <string name="settings_quick_slider_height_long">Extended</string>
     <string name="settings_layer_row_height">Layer row height</string>
     <string name="settings_layer_flash">Layer Switch Spotlight</string>
+    <string name="settings_show_zebra">Show Selection Zebra Bars</string>
+    <string name="settings_show_zebra_sub">Show the 45° diagonal bars that outline the unselected area while a selection tool is active</string>
     <string name="settings_layer_flash_sub">Briefly spotlight the new layer\'s content when switching layers</string>
     <string name="settings_layer_height_compact">Compact</string>
     <string name="settings_layer_height_standard">Standard</string>
@@ -1808,7 +1810,6 @@
     <string name="selection_cut_cur">Cut to Current Layer</string>
     <string name="selection_copy_cut">Copy / Cut</string>
     <string name="selection_complete_close">Close Curve</string>
-    <string name="selection_complete_sel">Done Selection</string>
     <string name="selection_undo_point">Undo Point</string>
     <string name="selection_discard">Discard</string>
     <string name="selection_current_layer">Current Layer</string>
@@ -1822,7 +1823,6 @@
     <string name="selection_collapse">Collapse</string>
     <string name="selection_count_points">%d pts</string>
     <string name="selection_count_segments">%d segs</string>
-    <string name="selection_count_vertices">%d vertices</string>
     <string name="selection_submode_freehand">Freehand</string>
     <string name="selection_submode_polyline">Polyline</string>
     <string name="selection_submode_hybrid">Hybrid</string>

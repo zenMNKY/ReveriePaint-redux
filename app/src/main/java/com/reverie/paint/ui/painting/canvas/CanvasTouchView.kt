@@ -231,9 +231,6 @@ class CanvasTouchView(context: Context) : View(context) {
     /** 旋转进入 90° 倍数吸附区时回调 (视觉反馈: 高亮角度 HUD), 参数为当前吸附后角度 */
     var onRotationSnap: ((rotation: Float) -> Unit)? = null
     var onTextRequested: ((x: Float, y: Float) -> Unit)? = null
-    var onPolyPoint: ((Offset) -> Unit)? = null
-    var onPolyPopPoint: (() -> Unit)? = null
-    internal var isPolyPointPendingOnTouch = false
     internal var shapeCreatedOnCurrentTouch = false
     internal var gradientCreatedOnCurrentTouch = false
     var onCropRect: ((Rect?) -> Unit)? = null

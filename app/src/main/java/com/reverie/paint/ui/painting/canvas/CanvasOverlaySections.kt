@@ -216,79 +216,6 @@ internal fun DrawScope.drawCropOverlay(
     )
 }
 
-internal fun DrawScope.drawPolygonToolOverlay(
-    vm: PaintViewModel,
-    bmpW: Int,
-    bmpH: Int,
-    polyPoints: List<Offset>,
-    currentScale: Float,
-    animFraction: Float,
-) {
-    if (polyPoints.isEmpty()) return
-    val scX = if (vm.docWidth > 0) bmpW.toFloat() / vm.docWidth else 1f
-    val scY = if (vm.docHeight > 0) bmpH.toFloat() / vm.docHeight else 1f
-    val mappedPts = polyPoints.map { Offset(it.x * scX - bmpW / 2f, it.y * scY - bmpH / 2f) }
-    val polyPath = Path()
-    polyPath.moveTo(mappedPts[0].x, mappedPts[0].y)
-    for (i in 1 until mappedPts.size) {
-        polyPath.lineTo(mappedPts[i].x, mappedPts[i].y)
-    }
-
-    val strokeW = 1.0.dp.toPx() / currentScale
-    val blackStrokeW = 1.5.dp.toPx() / currentScale
-    val dashInterval = 3.5.dp.toPx() / currentScale
-    val antPhase = animFraction * (dashInterval * 2)
-    val drawPathTarget = if (mappedPts.size >= 3) {
-        Path().apply {
-            addPath(polyPath)
-            close()
-        }
-    } else {
-        polyPath
-    }
-    val blackAlpha = if (mappedPts.size >= 3) 0.85f else 0.75f
-    drawPath(
-        path = drawPathTarget,
-        color = Color.Black.copy(alpha = blackAlpha),
-        style = Stroke(
-            width = blackStrokeW,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashInterval, dashInterval), phase = antPhase),
-        ),
-    )
-    drawPath(
-        path = drawPathTarget,
-        color = Color.White,
-        style = Stroke(
-            width = strokeW,
-            pathEffect = PathEffect.dashPathEffect(
-                floatArrayOf(dashInterval, dashInterval),
-                phase = antPhase + dashInterval,
-            ),
-        ),
-    )
-
-    mappedPts.forEachIndexed { idx, pt ->
-        if (idx == 0) {
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.6f),
-                radius = 8.5.dp.toPx() / currentScale,
-                center = pt,
-                style = Stroke(width = 2.8.dp.toPx() / currentScale),
-            )
-            drawCircle(
-                color = Morandi.accent,
-                radius = 8.dp.toPx() / currentScale,
-                center = pt,
-                style = Stroke(width = 2.dp.toPx() / currentScale),
-            )
-            drawCircle(color = Color.White, radius = 3.5.dp.toPx() / currentScale, center = pt)
-        } else {
-            drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = 4.dp.toPx() / currentScale, center = pt)
-            drawCircle(color = Color.White, radius = 2.5.dp.toPx() / currentScale, center = pt)
-        }
-    }
-}
-
 internal fun DrawScope.drawLiveShapePreview(
     vm: PaintViewModel,
     tool: Tool,
@@ -832,7 +759,6 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     tool: Tool,
     bmpW: Int,
     bmpH: Int,
-    polyPoints: List<Offset>,
     liveShapeStart: State<Offset?>,
     liveShapeEnd: State<Offset?>,
     liveSelectionPath: State<Path?>,
@@ -848,11 +774,11 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     val livePath = liveSelectionPath.value
     val isSelecting = livePath != null ||
         ((tool == Tool.SELECT_RECT || tool == Tool.SELECT_ELLIPSE) && liveShapeStart.value != null) ||
-        (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) ||
-        (tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty())
+        ((tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.isNotEmpty())
     val isTransform = (tool == Tool.TRANSFORM)
     val isSelectionTool = tool.group == ToolGroup.SELECTION
-    val shouldShowZebra = isSelectionTool && !isTransform && !vm.transientTransformSelectionPending && (vm.hasSelection || isSelecting)
+    val shouldShowZebra = isSelectionTool && !isTransform && !vm.transientTransformSelectionPending &&
+        (vm.hasSelection || isSelecting) && vm.showSelectionZebra
 
     val invScale = 1f / currentScale
     val rad = Math.toRadians(-rotationDeg.toDouble())
@@ -894,7 +820,6 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
             tool = tool,
             bmpW = bmpW,
             bmpH = bmpH,
-            polyPoints = polyPoints,
             liveShapeStart = liveShapeStart,
             liveShapeEnd = liveShapeEnd,
             livePath = livePath,
@@ -927,7 +852,7 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     )
 
     val multiPts = vm.lassoMultiPoints
-    if (multiPts.isNotEmpty() && livePath == null && tool == Tool.LASSO) {
+    if (multiPts.isNotEmpty() && livePath == null && (tool == Tool.LASSO || tool == Tool.PATH)) {
         drawMultiLassoOverlay(
             vm = vm,
             bmpW = bmpW,
@@ -949,7 +874,6 @@ private fun DrawScope.drawSelectionZebraMask(
     tool: Tool,
     bmpW: Int,
     bmpH: Int,
-    polyPoints: List<Offset>,
     liveShapeStart: State<Offset?>,
     liveShapeEnd: State<Offset?>,
     livePath: Path?,
@@ -1044,21 +968,12 @@ private fun DrawScope.drawSelectionZebraMask(
                 cache.inProgressClosedPath.close()
                 applyClosedPathPreview(cache.inProgressClosedPath)
             }
-            tool == Tool.LASSO && vm.lassoMultiPoints.size >= 3 -> {
+            (tool == Tool.LASSO || tool == Tool.PATH) && vm.lassoMultiPoints.size >= 3 -> {
                 val pts = vm.lassoMultiPoints
                 cache.inProgressClosedPath.reset()
                 cache.inProgressClosedPath.moveTo(pts[0].first * scX - halfW, pts[0].second * scY - halfH)
                 for (i in 1 until pts.size) {
                     cache.inProgressClosedPath.lineTo(pts[i].first * scX - halfW, pts[i].second * scY - halfH)
-                }
-                cache.inProgressClosedPath.close()
-                applyClosedPathPreview(cache.inProgressClosedPath)
-            }
-            tool == Tool.SELECT_POLYGON && polyPoints.size >= 3 -> {
-                cache.inProgressClosedPath.reset()
-                cache.inProgressClosedPath.moveTo(polyPoints[0].x * scX - halfW, polyPoints[0].y * scY - halfH)
-                for (i in 1 until polyPoints.size) {
-                    cache.inProgressClosedPath.lineTo(polyPoints[i].x * scX - halfW, polyPoints[i].y * scY - halfH)
                 }
                 cache.inProgressClosedPath.close()
                 applyClosedPathPreview(cache.inProgressClosedPath)
