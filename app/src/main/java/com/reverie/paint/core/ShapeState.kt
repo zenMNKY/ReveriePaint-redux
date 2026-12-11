@@ -75,9 +75,10 @@ class ShapeState {
     var isCreatingNewNode: Boolean = false
 
     /**
-     * Path tool (Tool.PATH) capture: the finished bezier node anchors are
-     * committed as a selection (polygon through the node positions)
-     * instead of stamping a stroked shape.
+     * Path tool (Tool.PATH) capture: the finished bezier capture is
+     * committed as a selection following the drawn curve (cubic
+     * segments through the node control handles), instead of stamping
+     * a stroked shape.
      */
     var commitAsPathSelection = false
 

@@ -169,4 +169,58 @@ class ShapeModelsTest {
         assertEquals(0f, ShapeGeometry.cornerRadiusFromLocalPoint(tl, br, Point2D(80f, 80f)), 0.01f)
         assertEquals(60f, ShapeGeometry.cornerRadiusFromLocalPoint(tl, br, Point2D(250f, 250f)), 0.01f)
     }
+
+    @Test
+    fun `flatten bezier path keeps anchor vertices in order`() {
+        val nodes = listOf(
+            ShapeNode(Point2D(0f, 0f)),
+            ShapeNode(Point2D(10f, 0f)),
+            ShapeNode(Point2D(10f, 10f)),
+        )
+        val pts = ShapeGeometry.flattenBezierPath(nodes, closed = false, samplesPerSegment = 4)
+        assertEquals(nodes[0].pos, pts.first())
+        assertEquals(nodes[2].pos, pts.last())
+        for (n in nodes) {
+            assertTrue(pts.contains(n.pos))
+        }
+    }
+
+    @Test
+    fun `flatten bezier path with default handles stays on anchor segments`() {
+        val nodes = listOf(
+            ShapeNode(Point2D(0f, 0f)),
+            ShapeNode(Point2D(10f, 0f)),
+            ShapeNode(Point2D(10f, 10f)),
+        )
+        val pts = ShapeGeometry.flattenBezierPath(nodes, closed = false, samplesPerSegment = 8)
+        for (p in pts) {
+            val onFirstSegment = abs(p.y) < 0.0001f && p.x in 0f..10f
+            val onSecondSegment = abs(p.x - 10f) < 0.0001f && p.y in 0f..10f
+            assertTrue(onFirstSegment || onSecondSegment)
+        }
+    }
+
+    @Test
+    fun `flatten bezier path follows control handles`() {
+        val a = ShapeNode(Point2D(0f, 0f), cpIn = Point2D(0f, 0f), cpOut = Point2D(5f, -5f))
+        val b = ShapeNode(Point2D(10f, 0f), cpIn = Point2D(5f, -5f), cpOut = Point2D(10f, 0f))
+        val pts = ShapeGeometry.flattenBezierPath(listOf(a, b), closed = false, samplesPerSegment = 8)
+        assertTrue(pts.any { it.y < 0f })
+    }
+
+    @Test
+    fun `flatten bezier path closed adds the closing segment`() {
+        val nodes = listOf(
+            ShapeNode(Point2D(0f, 0f)),
+            ShapeNode(Point2D(10f, 0f)),
+            ShapeNode(Point2D(0f, 10f)),
+        )
+        val openPts = ShapeGeometry.flattenBezierPath(nodes, closed = false, samplesPerSegment = 4)
+        val closedPts = ShapeGeometry.flattenBezierPath(nodes, closed = true, samplesPerSegment = 4)
+        assertTrue(closedPts.size > openPts.size)
+        assertEquals(nodes[0].pos, closedPts.first())
+        for (n in nodes) {
+            assertTrue(closedPts.contains(n.pos))
+        }
+    }
 }

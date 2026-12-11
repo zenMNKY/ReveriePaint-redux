@@ -979,11 +979,12 @@ internal fun PaintViewModel.commitActiveShape() {
     if (!ensureCollabLayerEditable()) return
 
     if (state.commitAsPathSelection) {
-        // Path tool: the finished bezier node anchors are committed as a
-        // selection (polygon through the node positions) instead of a
-        // stamped shape.
+        // Path tool: the finished bezier capture is committed as a
+        // selection following the drawn curve (cubic segments through the
+        // node control handles), not a stamped shape.
         if (state.nodes.size >= 3) {
-            val pts = state.nodes.map { it.pos.x.toInt() to it.pos.y.toInt() }
+            val pts = ShapeGeometry.flattenBezierPath(state.nodes, state.closed)
+                .map { it.x.toInt() to it.y.toInt() }
             lassoSelect(pts)
         } else {
             showActionToast(R.string.toast_selection_points_min, R.drawable.ic_lasso)

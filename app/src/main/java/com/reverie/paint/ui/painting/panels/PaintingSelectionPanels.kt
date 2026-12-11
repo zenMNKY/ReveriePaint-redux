@@ -209,6 +209,27 @@ internal fun SelectionFloatPanel(
                 }
             }
 
+            // Path tool (Bezier capture): undo point / close controls,
+            // mirroring the Bezier shape tool options (ShapeToolPanel).
+            if (tool == Tool.PATH) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (vm.shapeState.nodes.isNotEmpty()) {
+                        ToolFloatChip(
+                            label = stringResource(R.string.selection_undo_point),
+                            onClick = { vm.undoShapeNode() },
+                        )
+                    }
+                    ToolFloatChip(
+                        label = stringResource(R.string.shape_close),
+                        selected = vm.shapeState.closed,
+                        onClick = { vm.shapeState.closed = !vm.shapeState.closed },
+                    )
+                }
+            }
+
             // Expandable Modifiers Drawer for Magic Wand / Similar Color / Path (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
             if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR || tool == Tool.PATH)) {
                 val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
@@ -405,9 +426,3 @@ internal fun SelectionActionItem(
         onClick = onClick,
     )
 }
-
-
-
-/** Catmull-Rom spline through the anchor points - Krita's path tool draws
- * Bézier curves through the clicked anchors; this produces an equivalent
- * smooth curve used to commit a path selection */

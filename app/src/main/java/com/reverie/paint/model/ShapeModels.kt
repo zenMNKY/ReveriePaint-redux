@@ -325,4 +325,57 @@ object ShapeGeometry {
         val projY = a.y + t * dy
         return hypot(p.x - projX, p.y - projY)
     }
+
+    /**
+     * Flatten a Bézier capture (nodes with cpIn/cpOut control handles) into
+     * polyline points that sample every cubic segment, so a path selection
+     * follows the curve drawn during capture. When [closed] is true the
+     * closing segment (last.cpOut -> first.cpIn -> first.pos) is included.
+     */
+    fun flattenBezierPath(
+        nodes: List<ShapeNode>,
+        closed: Boolean,
+        samplesPerSegment: Int = 16,
+    ): List<Point2D> {
+        val out = ArrayList<Point2D>()
+        if (nodes.isEmpty()) return out
+        out.add(nodes[0].pos)
+        val segCount = if (closed) nodes.size else nodes.size - 1
+        val n = samplesPerSegment.coerceAtLeast(2)
+        for (i in 0 until segCount) {
+            val a = nodes[i]
+            val b = nodes[(i + 1) % nodes.size]
+            for (k in 1 until n) {
+                val t = k / n.toFloat()
+                out.add(cubicBezierPoint(a.pos, a.cpOut, b.cpIn, b.pos, t))
+            }
+            if (i + 1 < nodes.size) {
+                out.add(b.pos)
+            }
+        }
+        return out
+    }
+
+    /**
+     * Evaluate a cubic Bézier segment at parameter [t] (0f..1f), where
+     * [c1] is the outgoing control (prev.cpOut) and [c2] the incoming
+     * control (next.cpIn).
+     */
+    private fun cubicBezierPoint(
+        p0: Point2D,
+        c1: Point2D,
+        c2: Point2D,
+        p1: Point2D,
+        t: Float,
+    ): Point2D {
+        val u = 1f - t
+        val w0 = u * u * u
+        val w1 = 3f * u * u * t
+        val w2 = 3f * u * t * t
+        val w3 = t * t * t
+        return Point2D(
+            w0 * p0.x + w1 * c1.x + w2 * c2.x + w3 * p1.x,
+            w0 * p0.y + w1 * c1.y + w2 * c2.y + w3 * p1.y,
+        )
+    }
 }
