@@ -162,6 +162,48 @@ internal fun StylusSettingsSubPage(
                 onBack = onBack,
             )
 
+            // 1. 全局压力曲线
+            SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
+            SettingGroup {
+                SettingCardBox(shape = settingGroupShape(0, 1)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SettingIcon(icon = Icons.Rounded.Timeline, tint = colors.icon)
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.stylus_curve_mapping),
+                                    color = colors.text,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.stylus_curve_mapping_desc),
+                                    color = colors.subText,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        // 紧凑只读曲线卡片 (零垂直滚动冲突，点击唤起微调弹窗)
+                        CompactPressureCurveCard(
+                            points = vm.pressureControlPoints,
+                            presetIndex = vm.pressureCurvePreset,
+                            onSelectPreset = { vm.updatePressureCurvePreset(it) },
+                            onOpenEditDialog = { showPressureCurveDialog = true },
+                            onOpenHelpDialog = { showHelpDialog = true },
+                        )
+                    }
+                }
+            }
+
             // 1. 触控与笔画预测
             SettingCategoryTitle(stringResource(R.string.stylus_category_touch_prediction))
             SettingGroup {
@@ -320,48 +362,6 @@ internal fun StylusSettingsSubPage(
                             sliderFraction = vm.stylusAudioVolume,
                             shape = settingGroupShape(2, audioTotal),
                             onValueChange = { vm.updateStylusAudioVolume(it) },
-                        )
-                    }
-                }
-            }
-
-            // 3. 全局压力曲线
-            SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
-            SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, 1)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SettingIcon(icon = Icons.Rounded.Timeline, tint = colors.icon)
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.stylus_curve_mapping),
-                                    color = colors.text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.stylus_curve_mapping_desc),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // 紧凑只读曲线卡片 (零垂直滚动冲突，点击唤起微调弹窗)
-                        CompactPressureCurveCard(
-                            points = vm.pressureControlPoints,
-                            presetIndex = vm.pressureCurvePreset,
-                            onSelectPreset = { vm.updatePressureCurvePreset(it) },
-                            onOpenEditDialog = { showPressureCurveDialog = true },
-                            onOpenHelpDialog = { showHelpDialog = true },
                         )
                     }
                 }

@@ -190,7 +190,7 @@ fun QuickColorWindow(
 
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
-        if (isCollapsed) CircleShape else corners.shape(20.dp)
+        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
     }
 
     // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
