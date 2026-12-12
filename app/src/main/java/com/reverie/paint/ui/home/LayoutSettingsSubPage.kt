@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
+import androidx.compose.material.icons.rounded.AlignHorizontalRight
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Height
@@ -41,6 +42,7 @@ import com.reverie.paint.core.updateFloatingUiEnabled
 import com.reverie.paint.core.updateFloatingUiScale
 import com.reverie.paint.core.updateLayerRowHeight
 import com.reverie.paint.core.updateLeftHandMode
+import com.reverie.paint.core.updateTopBarRightInLeftHand
 import com.reverie.paint.core.updatePaintingUiScale
 import com.reverie.paint.core.updatePopupPanelOpacity
 import com.reverie.paint.core.updateQuickSliderHeight
@@ -280,7 +282,7 @@ internal fun LayoutSettingsSubPage(
                         64 to stringResource(R.string.settings_layer_height_spacious),
                     ),
                     selected = vm.layerRowHeightDp,
-                    shape = settingGroupShape(0, 3),
+                    shape = settingGroupShape(0, 4),
                     onSelect = { vm.updateLayerRowHeight(it) },
                 )
 
@@ -289,8 +291,19 @@ internal fun LayoutSettingsSubPage(
                     title = stringResource(R.string.theme_left_hand_mode_title),
                     summary = stringResource(R.string.theme_left_hand_mode_desc),
                     checked = vm.leftHandMode,
-                    shape = settingGroupShape(1, 3),
+                    shape = settingGroupShape(1, 4),
                     onCheckedChange = { vm.updateLeftHandMode(it) },
+                )
+
+                // 仅左手模式下可用: 其余时候置灰 (右手模式顶栏本来就在右侧)
+                SettingSwitchGroupItem(
+                    icon = Icons.Rounded.AlignHorizontalRight,
+                    title = stringResource(R.string.theme_top_bar_right_title),
+                    summary = stringResource(R.string.theme_top_bar_right_desc),
+                    checked = vm.topBarRightInLeftHand,
+                    enabled = vm.leftHandMode,
+                    shape = settingGroupShape(2, 4),
+                    onCheckedChange = { vm.updateTopBarRightInLeftHand(it) },
                 )
 
                 SettingSliderGroupItem(
@@ -299,7 +312,7 @@ internal fun LayoutSettingsSubPage(
                     summary = stringResource(R.string.theme_selection_mask_opacity_desc),
                     valueText = "${(vm.selectionMaskOpacity * 100).roundToInt()}%",
                     sliderFraction = ((vm.selectionMaskOpacity - 0.10f) / (0.90f - 0.10f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(2, 3),
+                    shape = settingGroupShape(3, 4),
                     onValueChange = { fraction ->
                         val newOpacity = (0.10f + fraction * 0.80f).coerceIn(0.10f, 0.90f)
                         vm.updateSelectionMaskOpacity(newOpacity)
