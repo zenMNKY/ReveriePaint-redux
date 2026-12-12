@@ -425,6 +425,13 @@ fun QuickActionWindow(
                                         onClick = { onTriggerAction(actionId) },
                                     )
                                 }
+                                // 配置齿轮始终是最后一个按钮 (底部)
+                                item {
+                                    QuickActionGearButton(
+                                        uiScale = uiScale,
+                                        onClick = { showEditDialog = true },
+                                    )
+                                }
                             }
                         }
                     }
@@ -468,6 +475,13 @@ fun QuickActionWindow(
                                         showLabel = config.showLabels,
                                         uiScale = uiScale,
                                         onClick = { onTriggerAction(actionId) },
+                                    )
+                                }
+                                // 配置齿轮始终是最后一个按钮 (底部)
+                                item {
+                                    QuickActionGearButton(
+                                        uiScale = uiScale,
+                                        onClick = { showEditDialog = true },
                                     )
                                 }
                             }
@@ -514,22 +528,6 @@ fun QuickActionWindow(
                                                 .background(Morandi.subText),
                                         )
                                     }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size((26f * uiScale).dp)
-                                            .clip(CircleShape)
-                                            .background(Morandi.panelHi.copy(alpha = 0.72f))
-                                            .clickable { showEditDialog = true },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_settings),
-                                            contentDescription = stringResource(R.string.quick_action_edit),
-                                            tint = Morandi.subText,
-                                            modifier = Modifier.size((14f * uiScale).dp),
-                                        )
-                                    }
                                 }
 
                                 Box(
@@ -566,6 +564,13 @@ fun QuickActionWindow(
                                             )
                                         }
                                     }
+                                }
+                                // 配置齿轮始终是最后一个按钮 (底部)
+                                item {
+                                    QuickActionGearButton(
+                                        uiScale = uiScale,
+                                        onClick = { showEditDialog = true },
+                                    )
                                 }
                             }
                         }
@@ -653,6 +658,35 @@ fun QuickActionWindow(
                 showEditDialog = false
                 vm.persistQuickActionsState()
             },
+        )
+    }
+}
+
+/**
+ * 快捷操作列表末尾的配置齿轮 (点击打开自定义操作编辑对话框)
+ */
+@Composable
+private fun QuickActionGearButton(
+    uiScale: Float,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size((36f * uiScale).dp)
+            .pressScale(source, pressedScale = 0.90f)
+            .clip(Theme.cornerShape((10f * uiScale).dp))
+            .background(Morandi.panelHi.copy(alpha = 0.65f))
+            .clickable(interactionSource = source, indication = null) {
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_settings),
+            contentDescription = stringResource(R.string.quick_action_edit),
+            tint = Morandi.icon,
+            modifier = Modifier.size((16f * uiScale).dp),
         )
     }
 }
