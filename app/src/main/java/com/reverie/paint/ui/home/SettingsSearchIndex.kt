@@ -65,6 +65,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.panel_dock_reset, null, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.settings_layer_row_height, null, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.theme_left_hand_mode_title, R.string.theme_left_hand_mode_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
+    e(R.string.theme_top_bar_right_title, R.string.theme_top_bar_right_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.theme_selection_mask_opacity_title, R.string.theme_selection_mask_opacity_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
 
     // 手写笔

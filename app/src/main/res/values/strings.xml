@@ -3256,7 +3256,7 @@
     <string name="theme_left_hand_mode_title">Left-Handed Mode</string>
     <string name="theme_left_hand_mode_desc">Move the tool rail and sliders to the right side of the screen for left-handed drawing</string>
     <string name="theme_top_bar_right_title">Top bar at right</string>
-    <string name="theme_top_bar_right_desc">Keep the top bar on the right side of the screen in left-handed mode</string>
+    <string name="theme_top_bar_right_desc">Keep the top bar at the right side of the screen in left-handed mode</string>
     <string name="theme_category_layout">Interface Layout</string>
     <string name="theme_layout_docked">Default Docked Layout</string>
     <string name="theme_layout_docked_desc">Classic docked layout with tool rails and sliders anchored to screen edges</string>
