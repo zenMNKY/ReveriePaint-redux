@@ -7,6 +7,7 @@ package com.reverie.paint.core.backup
 import android.content.Context
 import android.content.SharedPreferences
 import android.system.Os
+import com.reverie.paint.core.FontManager
 import com.reverie.paint.core.brushstore.AtomicFiles
 import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.ResourceDirs
@@ -67,6 +68,7 @@ object LocalBackupEngine {
         val createIgnoreLargeCanvasWarning: Boolean? = null,
         val customCanvasPresetsJson: String? = null,
         val referenceMetadataJson: String? = null,
+        val fontStateJson: String? = null,
     )
 
     data class ExtraRestorePayload(
@@ -208,6 +210,10 @@ object LocalBackupEngine {
             },
             projectsDir = File(context.filesDir, "projects"),
         )
+        // 字体清单与字体分组 (在 font_manager_prefs 里, 不在 paint_prefs), 随「参考图与字体」类别一并备份
+        val fontStateJson = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
+            FontManager.exportBackupState(context)
+        } else null
         createBackup(
             filesDir = context.filesDir,
             prefsMap = prefs.all,
@@ -221,6 +227,7 @@ object LocalBackupEngine {
                 createIgnoreLargeCanvasWarning = ignoreLarge,
                 customCanvasPresetsJson = customPresetsJson,
                 referenceMetadataJson = refMetaJson,
+                fontStateJson = fontStateJson,
             ),
         )
     }
@@ -315,7 +322,7 @@ object LocalBackupEngine {
         val totalItems = projectFiles.size + autosaveFiles.size + autosaveHistoryFiles.size +
             brushPresets.size + brushTips.size + brushPatterns.size + brushThumbFiles.size +
             customBgFiles.size + customIconFiles.size + referenceFiles.size + fontFiles.size +
-            models3dFiles.size + timelapseFiles.size + 4
+            models3dFiles.size + timelapseFiles.size + 5
         var processed = 0
 
         val projRoot = File(filesDir, "projects")
@@ -545,6 +552,13 @@ object LocalBackupEngine {
                     zip.write(it.toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
                 }
+                extraInputs.fontStateJson?.takeIf { it.isNotBlank() }?.let {
+                    zip.putNextEntry(ZipEntry(FONT_STATE_ENTRY))
+                    zip.write(it.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                    processed++
+                    onProgress(processed, totalItems, "字体清单与分组")
+                }
             }
 
             // 9. 写入延时摄影帧 (TIMELAPSE)
@@ -674,6 +688,7 @@ object LocalBackupEngine {
                     }
                 }
             },
+            fontStateApplier = { json -> FontManager.importBackupState(context, json) },
         )
     }
 
@@ -685,6 +700,7 @@ object LocalBackupEngine {
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
         groupsApplier: ((String) -> Unit)? = null,
         extraApplier: ((ExtraRestorePayload) -> Unit)? = null,
+        fontStateApplier: ((String) -> Unit)? = null,
         // Android 使用同目录 POSIX rename 原子替换。注入点让 JVM 测试使用宿主文件系统的原子移动，
         // 并能验证替换失败；应用调用方沿用默认实现，不允许退回「删旧文件再拷贝」。
         replaceFile: (File, File) -> Unit = { source, target -> Os.rename(source.path, target.path) },
@@ -722,6 +738,7 @@ object LocalBackupEngine {
         var pendingCreatePrefsJson: String? = null
         var pendingRefMetaJson: String? = null
         var pendingFontMetaJson: String? = null
+        var pendingFontStateJson: String? = null
 
         var expectedTotal = 0
         val expectedChecksums = HashMap<String, String>()
@@ -964,6 +981,11 @@ object LocalBackupEngine {
                             .onFailure { errors.add("读取字体列表失败: ${it.message}") }
                     }
 
+                    name == FONT_STATE_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        runCatching { pendingFontStateJson = String(readEntryBytes(zip), Charsets.UTF_8) }
+                            .onFailure { errors.add("恢复字体清单失败: ${it.message}") }
+                    }
+
                     name.startsWith("data/references/project_references/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         val rel = name.removePrefix("data/references/project_references/")
                         if (rel.isNotEmpty() && !entry.isDirectory) {
@@ -1035,6 +1057,9 @@ object LocalBackupEngine {
         }
 
         prefApplier?.invoke(pendingPrefsJson, pendingPalettesJson, pendingShortcutsJson)
+
+        // 字体文件都落盘之后再登记清单与分组
+        pendingFontStateJson?.let { json -> runCatching { fontStateApplier?.invoke(json) } }
 
         // 合并创作统计
         pendingCreationStatsJson?.let { incStats ->
