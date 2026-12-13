@@ -552,7 +552,7 @@ fun QuickActionWindow(
                                 modifier = Modifier.heightIn(max = maxListLengthDp),
                                 verticalArrangement = Arrangement.spacedBy(itemGap),
                             ) {
-                                itemsIndexed(chunks, key = { idx, row -> "${idx}_${row.firstOrNull().orEmpty()}" }) { _, rowActions ->
+                                itemsIndexed(chunks, key = { idx, row -> "${idx}_${row.firstOrNull().orEmpty()}" }) { idx, rowActions ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(itemGap)) {
                                         rowActions.forEach { actionId ->
                                             QuickActionButton(
@@ -563,14 +563,23 @@ fun QuickActionWindow(
                                                 onClick = { onTriggerAction(actionId) },
                                             )
                                         }
+                                        // 配置齿轮始终是最后一个按钮: 最后一行有空格就占空格, 满行时不出现在这里 (另起一行)
+                                        if (idx == chunks.lastIndex && rowActions.size < cols) {
+                                            QuickActionGearButton(
+                                                uiScale = uiScale,
+                                                onClick = { showEditDialog = true },
+                                            )
+                                        }
                                     }
                                 }
-                                // 配置齿轮始终是最后一个按钮 (底部)
-                                item {
-                                    QuickActionGearButton(
-                                        uiScale = uiScale,
-                                        onClick = { showEditDialog = true },
-                                    )
+                                // 最后一行满行 (或没有任何动作) 时, 配置齿轮另起一行并仍排在最后
+                                if (chunks.isEmpty() || chunks.last().size == cols) {
+                                    item {
+                                        QuickActionGearButton(
+                                            uiScale = uiScale,
+                                            onClick = { showEditDialog = true },
+                                        )
+                                    }
                                 }
                             }
                         }
