@@ -43,6 +43,21 @@ PERSISTED_WRITE_RE = re.compile(
 PERSISTED_CONST_RE = re.compile(r"\bconst\s+val\s+(\w*KEY\w*)\s*(?::\s*String)?\s*=\s*\"([^\"]+)\"")
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
+# Keys shipped by upstream (plugin system / pressure smoothing landed before
+# this gate existed upstream). Four are dynamic-key prefixes composing real
+# persisted keys (plugin KV entries, plugin params, net-job entries, SAF file
+# keys); renaming any of them orphans already-stored user/plugin data, and
+# pressureSmoothing is already present in shipped prefs and old backups.
+# The diff-based check grandfathers keys that pre-date the base ref, so this
+# list only matters when such keys are re-introduced by a merge/rebase.
+LEGACY_PERSISTED_KEYS = {
+    "plugin_store_",
+    "plugin_params_",
+    "net:",
+    "reverie.plugin.file.",
+    "pressureSmoothing",
+}
+
 
 @dataclass
 class Finding:
@@ -279,6 +294,8 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
         keys += PERSISTED_WRITE_RE.findall(line)
         keys += [value for _name, value in PERSISTED_CONST_RE.findall(line)]
         for key in keys:
+            if key in LEGACY_PERSISTED_KEYS:
+                continue
             if not KEY_RE.fullmatch(key) or key.endswith("_") or "__" in key or len(key) > 64:
                 findings.append(Finding(current, 0, f"new persisted key is not snake_case: '{key}'"))
     return findings, True
