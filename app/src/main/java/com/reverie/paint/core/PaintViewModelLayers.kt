@@ -276,6 +276,7 @@ internal fun PaintViewModel.notifyLayerChanged(
     contentChanged: Boolean = true,
 ) {
     if (contentChanged) {
+        com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
         isModified = true
         hasPendingMajorOp = true
         triggerTimelapseCapture(isChanged = true)
@@ -590,6 +591,15 @@ internal fun PaintViewModel.removeSelectedLayers() {
         if (active3DLayers.containsKey(layer.id)) {
             active3DLayers = active3DLayers - layer.id
         }
+        if (activeTextLayers.containsKey(layer.id)) {
+            activeTextLayers = activeTextLayers - layer.id
+            if (editingTextLayerId == layer.id) {
+                editingTextLayerId = null
+                editingTextItemId = null
+                isTypographyEditing = false
+                typographySnapGuides = emptyList()
+            }
+        }
     }
     val undoLabel = appContext.getString(R.string.layer_batch_delete_undo)
     Breadcrumbs.record("Layer", "Batch remove layers: ${targetIds.size}")
@@ -614,6 +624,21 @@ internal fun PaintViewModel.removeSelectedLayers() {
     }
 }
 
+internal fun findCoreLayerIndexById(layerId: Long): Int {
+    val count = ReverieCoreBridge.layerCount()
+    for (idx in 0 until count) {
+        if (ReverieCoreBridge.layerId(idx) == layerId) return idx
+    }
+    return -1
+}
+
+internal fun PaintViewModel.selectLayerById(layerId: Long) {
+    val idx = layers.indexOfFirst { it.id == layerId }
+    if (idx >= 0) {
+        setCurrentLayer(idx)
+    }
+}
+
 internal fun PaintViewModel.setCurrentLayer(i: Int) {
     Breadcrumbs.record("Layer", "Set current layer: $i")
     val prevIdx = currentLayerIndex
@@ -625,11 +650,21 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
     }
     // 选中索引会写进工程 (selectedLayerIndex), 所以记一笔"只差它没落盘": 不触发自动保存,
     // 但软件切后台时的静默保存会顺带存上。同一个图层重复点击不算变化。
-    if (changed) selectionDirty = true
+    if (changed) {
+        selectionDirty = true
+        com.reverie.paint.core.plugin.PluginEvents.post("layer.activeChanged", i.toString())
+    }
 
     val newLayer = layers.getOrNull(i)
+    val targetLayerId = newLayer?.id
 
-    if (changed && isTypographyEditing && editingTextLayerId != null && newLayer?.id != editingTextLayerId) {
+    if (com.reverie.paint.model.TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(
+            isTypographyEditing = isTypographyEditing,
+            editingTextLayerId = editingTextLayerId,
+            targetLayerId = targetLayerId,
+            layerSwitched = changed,
+        )
+    ) {
         if (typographyConfig.text.isNotBlank()) {
             commitTypographyToCanvas()
         } else {
@@ -650,7 +685,8 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
     syncTextLayerToolLockState()
     // 纯选中: 不改内容, 不标脏、不拉自动保存引信 (见 notifyLayerChanged 注释)
     runLayerCore(after = { notifyLayerChanged(forceThumbs = false, contentChanged = false) }) {
-        ReverieCoreBridge.setCurrentLayer(i)
+        val coreIdx = if (targetLayerId != null) findCoreLayerIndexById(targetLayerId).takeIf { it >= 0 } ?: i else i
+        ReverieCoreBridge.setCurrentLayer(coreIdx)
     }
 }
 
@@ -688,6 +724,17 @@ internal fun PaintViewModel.toggleLayerVisible(i: Int) {
         if (idx == i) item.copy(visible = target) else item
     }
     layerRevision++
+
+    if (!target && isTypographyEditing && editingTextLayerId != null) {
+        val editIdx = layers.indexOfFirst { it.id == editingTextLayerId }
+        if (editIdx >= 0 && isLayerEffectivelyHidden(editIdx)) {
+            if (typographyConfig.text.isNotBlank()) {
+                commitTypographyToCanvas()
+            } else {
+                cancelTypographyEditing()
+            }
+        }
+    }
 
     // Record the TARGET visibility so replay sets it directly
 
@@ -808,6 +855,7 @@ internal fun PaintViewModel.copyLayer(i: Int) {
             val newLayer = layers.getOrNull(currentLayerIndex)
             if (newLayer != null) {
                 activeTextLayers = activeTextLayers + (newLayer.id to srcTextState.map { it.copy(id = java.util.UUID.randomUUID().toString()) })
+                syncTextLayerToolLockState()
             }
         }
     }) {
@@ -961,6 +1009,13 @@ internal fun PaintViewModel.setLayerLocked(
 ) {
     if (!ensureCollabLayerLockToggleAllowed(i)) return
     val cur = layers.getOrNull(i)
+    if (locked && isTypographyEditing && cur != null && editingTextLayerId == cur.id) {
+        if (typographyConfig.text.isNotBlank()) {
+            commitTypographyToCanvas()
+        } else {
+            cancelTypographyEditing()
+        }
+    }
     val clearedPerm = if (!locked && collab.isActive && cur != null &&
         cur.collabPermission == LayerCollabPermission.LOCKED.code
     ) {
@@ -1703,6 +1758,7 @@ internal fun PaintViewModel.selectionFromLayer(i: Int, mode: Int = 0) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = has && ov != null
+        com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
         notifyLayerChanged()
         if (hasSelection) {
             val msgRes = when (mode) {
@@ -1728,7 +1784,10 @@ internal fun PaintViewModel.clearSelection() {
     hasSelection = false
     selectionOverlayBitmap = null
     selectionOutlinePath = null
-    runCore(render = false, after = ::notifyLayerChanged) {
+    runCore(render = false, after = {
+        com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
+        notifyLayerChanged()
+    }) {
         ReverieCoreBridge.clearSelection()
     }
 }

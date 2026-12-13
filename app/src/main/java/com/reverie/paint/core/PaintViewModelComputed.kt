@@ -282,7 +282,7 @@ internal val PaintViewModel.vivoPencilModel: com.reverie.paint.core.stylus.VivoP
 
 /**
  * 判定当前笔刷的保真度分级 (带 O(1) 状态缓存，防热路径每帧线性扫描)。
- * 遵循 docs/WET-INK-EXPERIMENT.md 历史教训，杜绝图像笔尖替换跳变与软硬边突变：
+ * 遵循 docs/canvas/WET-INK-EXPERIMENT.md 历史教训，杜绝图像笔尖替换跳变与软硬边突变：
  * - NONE: 印章/喷溅/特效/网格/双重蒙版/涂抹，以及严重低透明度或极端散布；
  * - TIER_2: 铅笔/速写，或启用材质纹理、喷枪/软笔尖、中低流量笔刷（仅绘制微细笔锋导引，防 Overdraw 加深）；
  * - TIER_1: 基础线稿/勾线/纯色墨水/圆笔/平头 (高保真全量放行，支持完整空窗回填)。
@@ -370,7 +370,11 @@ internal val PaintViewModel.isCurrentBrushPredictionEligible: Boolean
         // 4. 笔刷预设与分组检查：排除天然带纹理、特殊印章或水彩混合类材质笔刷
         val preset = brushPresets.firstOrNull { it.index == brushPresetIndex }
         val grp = preset?.group?.ifEmpty { null } ?: inferBrushGroup(preset?.name ?: "")
-        val excludedGroups = setOf("铅笔", "水彩", "混合", "绘画", "纹理与排线", "印章与喷溅", "特效与滤镜", "速写", "形状")
+        val excludedGroups = setOf(
+            BrushGroupIds.PENCIL, BrushGroupIds.WATERCOLOR, BrushGroupIds.BLEND,
+            BrushGroupIds.PAINT, BrushGroupIds.TEXTURE, BrushGroupIds.STAMP,
+            BrushGroupIds.FX, BrushGroupIds.SKETCH, BrushGroupIds.SHAPE,
+        )
         if (excludedGroups.contains(grp)) return false
 
         val name = preset?.name ?: ""

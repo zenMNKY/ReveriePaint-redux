@@ -7,8 +7,11 @@ package com.reverie.paint.core.backup
 import android.content.Context
 import android.content.SharedPreferences
 import android.system.Os
+import androidx.annotation.StringRes
+import com.reverie.paint.R
 import com.reverie.paint.core.FontManager
 import com.reverie.paint.core.brushstore.AtomicFiles
+import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.model.BackupPreferenceKeys
@@ -60,8 +63,24 @@ object LocalBackupEngine {
     data class CategoryEstimate(
         val count: Int,
         val totalBytes: Long,
-        val description: String,
+        @param:StringRes val descRes: Int,
+        val descArgs: Array<out Any> = emptyArray(),
     )
+
+    /** 备份进度/错误文案的解析器：core 只产生资源 id 与参数，由有 Context 的调用侧渲染。 */
+    fun interface BackupText {
+        fun format(@StringRes resId: Int, args: Array<out Any>): String
+    }
+
+    private val FALLBACK_TEXT = BackupText { resId, args ->
+        // JVM 单测没有 Context：给资源 id 一个稳定的英文兜底，文件类文案保持可断言
+        when (resId) {
+            R.string.backup_restore_copy_name -> "${args.firstOrNull()?.toString().orEmpty()} (Restored)"
+            R.string.backup_restore_copy_name_indexed ->
+                "${args.getOrNull(0)?.toString().orEmpty()} (Restored ${args.getOrNull(1)?.toString().orEmpty()})"
+            else -> "backup#$resId"
+        }
+    }
 
     data class ExtraBackupInputs(
         val fontsMetaJson: String? = null,
@@ -105,14 +124,14 @@ object LocalBackupEngine {
             BackupCategory.PROJECTS -> {
                 val dir = File(filesDir, "projects")
                 val files = scanFiles(dir) { it.name.endsWith(".revp", ignoreCase = true) }
-                CategoryEstimate(files.size, files.sumOf { it.length() }, "${files.size} 个画作工程")
+                CategoryEstimate(files.size, files.sumOf { it.length() }, R.string.backup_est_projects, arrayOf(files.size))
             }
             BackupCategory.AUTOSAVE -> {
                 val autoFiles = scanFiles(File(filesDir, "autosave")) { it.name.endsWith(".revp", ignoreCase = true) }
                 val historyFiles = scanFiles(File(filesDir, "autosave_history"))
                 val totalCount = autoFiles.size + historyFiles.count { it.name.endsWith(".revp", ignoreCase = true) }
                 val totalBytes = autoFiles.sumOf { it.length() } + historyFiles.sumOf { it.length() }
-                CategoryEstimate(totalCount, totalBytes, "$totalCount 个自动保存草稿")
+                CategoryEstimate(totalCount, totalBytes, R.string.backup_est_autosave, arrayOf(totalCount))
             }
             BackupCategory.BRUSHES -> {
                 val builtinPresets = BrushBackupMerge.collectBuiltinPresetNames(filesDir)
@@ -139,7 +158,8 @@ object LocalBackupEngine {
                 CategoryEstimate(
                     presets.size + tips.size + patterns.size + thumbs.size,
                     totalBytes,
-                    "${presets.size} 个预设, ${tips.size + patterns.size} 个笔尖纹理",
+                    R.string.backup_est_brushes,
+                    arrayOf(presets.size, tips.size + patterns.size),
                 )
             }
             BackupCategory.PALETTES -> {
@@ -147,7 +167,7 @@ object LocalBackupEngine {
                 val count = runCatching { JSONArray(json).length() }.getOrDefault(0)
                 val bytes = json.toByteArray(Charsets.UTF_8).size.toLong() +
                     ((prefsMap["recentColors"] as? String)?.toByteArray(Charsets.UTF_8)?.size ?: 0)
-                CategoryEstimate(count, bytes, "$count 个自定义色板")
+                CategoryEstimate(count, bytes, R.string.backup_est_palettes, arrayOf(count))
             }
             BackupCategory.SETTINGS_LAYOUT -> {
                 val bgFiles = scanFiles(File(filesDir, "custom_bg"))
@@ -156,14 +176,14 @@ object LocalBackupEngine {
                 val totalBytes = bgFiles.sumOf { it.length() } +
                     iconFiles.sumOf { it.length() } +
                     (statsFile?.length() ?: 0L)
-                CategoryEstimate(prefsMap.size, totalBytes, "通用偏好、UI布局、壁纸与统计")
+                CategoryEstimate(prefsMap.size, totalBytes, R.string.backup_est_settings)
             }
             BackupCategory.SHORTCUTS_STYLUS -> {
                 // 快捷键表自 v1.7 起是制表符纯文本 (旧备份可能是 JSON), 解析器两种都认
                 val count = com.reverie.paint.model
                     .decodeShortcutBindings(prefsMap["shortcut_bindings"] as? String).size +
                     prefsMap.keys.count(BackupPreferenceKeys::isStylus)
-                CategoryEstimate(count, 0L, "$count 组快捷键与按键绑定")
+                CategoryEstimate(count, 0L, R.string.backup_est_shortcuts, arrayOf(count))
             }
             BackupCategory.REFERENCES_FONTS -> {
                 val refs = scanFiles(File(filesDir, "project_references")) + scanFiles(File(filesDir, "ref_images"))
@@ -173,12 +193,13 @@ object LocalBackupEngine {
                 CategoryEstimate(
                     refs.size + fonts.size + models3d.size,
                     totalBytes,
-                    "${refs.size} 个参考图, ${fonts.size} 个字体, ${models3d.size} 个3D模型",
+                    R.string.backup_est_references,
+                    arrayOf(refs.size, fonts.size, models3d.size),
                 )
             }
             BackupCategory.TIMELAPSE -> {
                 val frames = scanFiles(File(filesDir, "timelapse"))
-                CategoryEstimate(frames.size, frames.sumOf { it.length() }, "${frames.size} 帧延时摄影缓存")
+                CategoryEstimate(frames.size, frames.sumOf { it.length() }, R.string.backup_est_timelapse, arrayOf(frames.size))
             }
         }
     }
@@ -222,6 +243,7 @@ object LocalBackupEngine {
             outputStream = outputStream,
             appVersion = appVersion,
             onProgress = onProgress,
+            text = { id, args -> context.getString(id, *args) },
             extraInputs = ExtraBackupInputs(
                 fontsMetaJson = fontMetaJson,
                 createIgnoreLargeCanvasWarning = ignoreLarge,
@@ -241,6 +263,7 @@ object LocalBackupEngine {
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
         groupsMap: Map<String, *> = emptyMap<String, Any>(),
         extraInputs: ExtraBackupInputs = ExtraBackupInputs(),
+        text: BackupText = FALLBACK_TEXT,
     ) {
         val projectFiles = if (selectedCategories.contains(BackupCategory.PROJECTS)) {
             scanFiles(File(filesDir, "projects")) { it.name.endsWith(".revp", ignoreCase = true) }
@@ -405,7 +428,7 @@ object LocalBackupEngine {
             zip.write(manifestJson)
             zip.closeEntry()
             processed++
-            onProgress(processed, totalItems, "清单与配置")
+            onProgress(processed, totalItems, text.format(R.string.backup_stage_manifest, emptyArray()))
 
             // 2. 写入偏好设置与个性化资产 (SETTINGS_LAYOUT)
             if (selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT)) {
@@ -557,7 +580,7 @@ object LocalBackupEngine {
                     zip.write(it.toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
                     processed++
-                    onProgress(processed, totalItems, "字体清单与分组")
+                    onProgress(processed, totalItems, text.format(R.string.backup_stage_font_state, emptyArray()))
                 }
             }
 
@@ -574,9 +597,13 @@ object LocalBackupEngine {
     }
 
     fun inspectBackup(context: Context, inputStream: InputStream): BackupInspectionResult =
-        inspectBackup(context.filesDir, inputStream)
+        inspectBackup(context.filesDir, inputStream) { id, args -> context.getString(id, *args) }
 
-    fun inspectBackup(filesDir: File, inputStream: InputStream): BackupInspectionResult {
+    fun inspectBackup(
+        filesDir: File,
+        inputStream: InputStream,
+        text: BackupText = FALLBACK_TEXT,
+    ): BackupInspectionResult {
         var manifest: BackupManifest? = null
 
         ZipInputStream(inputStream.buffered()).use { zip ->
@@ -592,7 +619,7 @@ object LocalBackupEngine {
             }
         }
 
-        val parsedManifest = manifest ?: throw IllegalArgumentException("非法的 ReveriePaint 备份文件: 缺少 manifest.json")
+        val parsedManifest = manifest ?: throw IllegalArgumentException(text.format(R.string.backup_error_invalid_manifest, emptyArray()))
 
         val localProjectsDir = File(filesDir, "projects")
         val projectConflicts = parsedManifest.projects
@@ -629,6 +656,7 @@ object LocalBackupEngine {
             inputStream = inputStream,
             options = options,
             onProgress = onProgress,
+            text = { id, args -> context.getString(id, *args) },
             groupsApplier = { json ->
                 val puts = BrushBackupMerge.mergeGroupsPrefs({ k -> runCatching { groups.getString(k, null) }.getOrNull() }, json)
                 if (puts.isNotEmpty()) {
@@ -704,6 +732,7 @@ object LocalBackupEngine {
         // Android 使用同目录 POSIX rename 原子替换。注入点让 JVM 测试使用宿主文件系统的原子移动，
         // 并能验证替换失败；应用调用方沿用默认实现，不允许退回「删旧文件再拷贝」。
         replaceFile: (File, File) -> Unit = { source, target -> Os.rename(source.path, target.path) },
+        text: BackupText = FALLBACK_TEXT,
     ): RestoreOutcome {
         var restoredProjects = 0
         var restoredAutosaves = 0
@@ -769,25 +798,25 @@ object LocalBackupEngine {
 
                 when {
                     name == PREFERENCES_ENTRY && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
-                        onProgress(index, expectedTotal, "偏好设置")
+                        onProgress(index, expectedTotal, text.format(R.string.backup_stage_preferences, emptyArray()))
                         runCatching {
                             pendingPrefsJson = String(readEntryBytes(zip), Charsets.UTF_8)
                             restoredPreferences = true
-                        }.onFailure { errors.add("恢复偏好设置失败: ${it.message}") }
+                        }.onFailure { errors.add(text.format(R.string.backup_error_restore_prefs, arrayOf(it.message ?: ""))) }
                     }
 
                     name == CREATION_STATS_ENTRY && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
-                        onProgress(index, expectedTotal, "创作统计")
+                        onProgress(index, expectedTotal, text.format(R.string.backup_stage_stats, emptyArray()))
                         runCatching {
                             pendingCreationStatsJson = String(readEntryBytes(zip), Charsets.UTF_8)
-                        }.onFailure { errors.add("读取创作统计失败: ${it.message}") }
+                        }.onFailure { errors.add(text.format(R.string.backup_error_read_stats, arrayOf(it.message ?: ""))) }
                     }
 
                     name == CREATE_PREFS_ENTRY && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
-                        onProgress(index, expectedTotal, "画布创建预设")
+                        onProgress(index, expectedTotal, text.format(R.string.backup_stage_canvas_presets, emptyArray()))
                         runCatching {
                             pendingCreatePrefsJson = String(readEntryBytes(zip), Charsets.UTF_8)
-                        }.onFailure { errors.add("读取画布预设失败: ${it.message}") }
+                        }.onFailure { errors.add(text.format(R.string.backup_error_read_canvas_presets, arrayOf(it.message ?: ""))) }
                     }
 
                     name.startsWith("data/settings/custom_bg/") && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
@@ -813,34 +842,34 @@ object LocalBackupEngine {
                     }
 
                     name == PALETTES_ENTRY && options.selectedCategories.contains(BackupCategory.PALETTES) -> {
-                        onProgress(index, expectedTotal, "自定义色板")
+                        onProgress(index, expectedTotal, text.format(R.string.backup_stage_palettes, emptyArray()))
                         runCatching {
                             pendingPalettesJson = String(readEntryBytes(zip), Charsets.UTF_8)
                             restoredPalettes = true
-                        }.onFailure { errors.add("恢复色板失败: ${it.message}") }
+                        }.onFailure { errors.add(text.format(R.string.backup_error_restore_palettes, arrayOf(it.message ?: ""))) }
                     }
 
                     name == SHORTCUTS_ENTRY && options.selectedCategories.contains(BackupCategory.SHORTCUTS_STYLUS) -> {
-                        onProgress(index, expectedTotal, "快捷键与手写笔")
+                        onProgress(index, expectedTotal, text.format(R.string.backup_stage_shortcuts, emptyArray()))
                         runCatching {
                             pendingShortcutsJson = String(readEntryBytes(zip), Charsets.UTF_8)
                             restoredShortcuts = true
-                        }.onFailure { errors.add("恢复快捷键失败: ${it.message}") }
+                        }.onFailure { errors.add(text.format(R.string.backup_error_restore_shortcuts, arrayOf(it.message ?: ""))) }
                     }
 
                     name == BRUSH_IDENTITY_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         runCatching { pendingIdentityJson = String(readEntryBytes(zip), Charsets.UTF_8) }
-                            .onFailure { errors.add("读取笔刷 id 表失败: ${it.message}") }
+                            .onFailure { errors.add(text.format(R.string.backup_error_read_brush_ids, arrayOf(it.message ?: ""))) }
                     }
 
                     name == BRUSH_GROUPS_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         runCatching { pendingGroupsJson = String(readEntryBytes(zip), Charsets.UTF_8) }
-                            .onFailure { errors.add("读取笔刷分组失败: ${it.message}") }
+                            .onFailure { errors.add(text.format(R.string.backup_error_read_brush_groups, arrayOf(it.message ?: ""))) }
                     }
 
                     name == BRUSH_OVERRIDES_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         runCatching { pendingOverridesJson = String(readEntryBytes(zip), Charsets.UTF_8) }
-                            .onFailure { errors.add("读取笔刷覆盖参数失败: ${it.message}") }
+                            .onFailure { errors.add(text.format(R.string.backup_error_read_brush_overrides, arrayOf(it.message ?: ""))) }
                     }
 
                     name.startsWith("data/projects/") && options.selectedCategories.contains(BackupCategory.PROJECTS) -> {
@@ -850,7 +879,13 @@ object LocalBackupEngine {
                             val target = File(File(filesDir, "projects"), rel)
                             safeValidatePath(filesDir, target)
                             val existed = target.exists()
-                            val dest = resolveTarget(target, options.projectConflictResolution)
+                            val dest = resolveTarget(target, options.projectConflictResolution) { stem, index ->
+                                if (index == 1) {
+                                    text.format(R.string.backup_restore_copy_name, arrayOf(stem))
+                                } else {
+                                    text.format(R.string.backup_restore_copy_name_indexed, arrayOf(stem, index))
+                                }
+                            }
                             if (dest == null) {
                                 skippedProjects++
                             } else {
@@ -860,7 +895,7 @@ object LocalBackupEngine {
                                     if (existed && dest != target) copiedProjects++
                                 } catch (c: ChecksumMismatchException) {
                                     checksumMismatches++
-                                    errors.add(c.message ?: "校验失败: $rel")
+                                    errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(rel)))
                                 }
                             }
                         }
@@ -877,7 +912,7 @@ object LocalBackupEngine {
                                 restoredAutosaves++
                             } catch (c: ChecksumMismatchException) {
                                 checksumMismatches++
-                                errors.add(c.message ?: "校验失败: $rel")
+                                errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(rel)))
                             }
                         }
                     }
@@ -895,7 +930,7 @@ object LocalBackupEngine {
                                     val merged = mergeAutosaveHistoryMeta(curMeta, incMeta)
                                     target.parentFile?.mkdirs()
                                     AtomicFiles.writeText(target, merged)
-                                }.onFailure { errors.add("恢复自动保存历史索引失败: ${it.message}") }
+                                }.onFailure { errors.add(text.format(R.string.backup_error_restore_autosave_index, arrayOf(it.message ?: ""))) }
                             } else {
                                 writeEntryToFile(zip, target, replaceFile, expectedSha)
                                 if (rel.endsWith(".revp", ignoreCase = true)) {
@@ -912,7 +947,13 @@ object LocalBackupEngine {
                             val target = File(ResourceDirs.presets(filesDir), fileName)
                             safeValidatePath(filesDir, target)
                             val existed = target.exists()
-                            val dest = resolveTarget(target, options.brushConflictResolution)
+                            val dest = resolveTarget(target, options.brushConflictResolution) { stem, index ->
+                                if (index == 1) {
+                                    text.format(R.string.backup_restore_copy_name, arrayOf(stem))
+                                } else {
+                                    text.format(R.string.backup_restore_copy_name_indexed, arrayOf(stem, index))
+                                }
+                            }
                             if (dest == null) {
                                 skippedBrushes++
                             } else {
@@ -922,7 +963,7 @@ object LocalBackupEngine {
                                     if (existed && dest != target) copiedBrushes++
                                 } catch (c: ChecksumMismatchException) {
                                     checksumMismatches++
-                                    errors.add(c.message ?: "校验失败: $fileName")
+                                    errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(fileName)))
                                 }
                             }
                         }
@@ -937,7 +978,7 @@ object LocalBackupEngine {
                                 writeEntryToFile(zip, target, replaceFile, expectedSha)
                             } catch (c: ChecksumMismatchException) {
                                 checksumMismatches++
-                                errors.add(c.message ?: "校验失败: $fileName")
+                                errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(fileName)))
                             }
                         }
                     }
@@ -951,7 +992,7 @@ object LocalBackupEngine {
                                 writeEntryToFile(zip, target, replaceFile, expectedSha)
                             } catch (c: ChecksumMismatchException) {
                                 checksumMismatches++
-                                errors.add(c.message ?: "校验失败: $fileName")
+                                errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(fileName)))
                             }
                         }
                     }
@@ -966,24 +1007,24 @@ object LocalBackupEngine {
                                 restoredBrushThumbs++
                             } catch (c: ChecksumMismatchException) {
                                 checksumMismatches++
-                                errors.add(c.message ?: "校验失败: $fileName")
+                                errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(fileName)))
                             }
                         }
                     }
 
                     name == REFERENCE_META_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         runCatching { pendingRefMetaJson = String(readEntryBytes(zip), Charsets.UTF_8) }
-                            .onFailure { errors.add("读取参考图元数据失败: ${it.message}") }
+                            .onFailure { errors.add(text.format(R.string.backup_error_read_reference_meta, arrayOf(it.message ?: ""))) }
                     }
 
                     name == FONT_META_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         runCatching { pendingFontMetaJson = String(readEntryBytes(zip), Charsets.UTF_8) }
-                            .onFailure { errors.add("读取字体列表失败: ${it.message}") }
+                            .onFailure { errors.add(text.format(R.string.backup_error_read_fonts, arrayOf(it.message ?: ""))) }
                     }
 
                     name == FONT_STATE_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         runCatching { pendingFontStateJson = String(readEntryBytes(zip), Charsets.UTF_8) }
-                            .onFailure { errors.add("恢复字体清单失败: ${it.message}") }
+                            .onFailure { errors.add(text.format(R.string.backup_error_read_font_state, arrayOf(it.message ?: ""))) }
                     }
 
                     name.startsWith("data/references/project_references/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
@@ -1035,7 +1076,7 @@ object LocalBackupEngine {
                                 restored3dModels++
                             } catch (c: ChecksumMismatchException) {
                                 checksumMismatches++
-                                errors.add(c.message ?: "校验失败: $rel")
+                                errors.add(c.message ?: text.format(R.string.backup_error_verify, arrayOf(rel)))
                             }
                         }
                     }
@@ -1069,7 +1110,7 @@ object LocalBackupEngine {
                 val merged = BackupDataMerge.mergeCreationStatsJson(existing, incStats)
                 AtomicFiles.writeText(statsFile, merged)
                 restoredCreationStats = true
-            }.onFailure { errors.add("恢复创作统计失败: ${it.message}") }
+            }.onFailure { errors.add(text.format(R.string.backup_error_restore_stats, arrayOf(it.message ?: ""))) }
         }
 
         // 解析画布创建偏好并转交 extraApplier
@@ -1084,7 +1125,7 @@ object LocalBackupEngine {
                 if (obj.has("presets_json")) {
                     parsedCustomCanvasPresets = obj.getString("presets_json")
                 }
-            }.onFailure { errors.add("解析画布预设失败: ${it.message}") }
+            }.onFailure { errors.add(text.format(R.string.backup_error_parse_canvas_presets, arrayOf(it.message ?: ""))) }
         }
         if (pendingFontMetaJson != null || parsedIgnoreLarge != null || parsedCustomCanvasPresets != null || pendingRefMetaJson != null) {
             runCatching {
@@ -1096,7 +1137,7 @@ object LocalBackupEngine {
                         referenceMetadataJson = pendingRefMetaJson,
                     ),
                 )
-            }.onFailure { errors.add("恢复附加元数据失败: ${it.message}") }
+            }.onFailure { errors.add(text.format(R.string.backup_error_restore_extra, arrayOf(it.message ?: ""))) }
         }
 
         // 预设文件落盘后合并 identity 与 overrides.json
@@ -1113,7 +1154,7 @@ object LocalBackupEngine {
                 if (merge.added > 0) AtomicFiles.writeText(file, merge.json)
                 restoredIdentities = merge.added
                 skippedIdentities = merge.skipped
-            }.onFailure { errors.add("恢复笔刷 id 表失败: ${it.message}") }
+            }.onFailure { errors.add(text.format(R.string.backup_error_restore_brush_ids, arrayOf(it.message ?: ""))) }
         }
         pendingOverridesJson?.let { json ->
             runCatching {
@@ -1123,14 +1164,14 @@ object LocalBackupEngine {
                 val (mergedJson, count) = BrushBackupMerge.mergeOverridesJson(existing, json, overwriteOverrides)
                 if (count > 0) AtomicFiles.writeText(file, mergedJson)
                 restoredBrushOverrides = count
-            }.onFailure { errors.add("恢复笔刷调参覆盖失败: ${it.message}") }
+            }.onFailure { errors.add(text.format(R.string.backup_error_restore_brush_overrides, arrayOf(it.message ?: ""))) }
         }
         var restoredGroups = false
         pendingGroupsJson?.let { json ->
             runCatching {
                 groupsApplier?.invoke(json)
                 restoredGroups = groupsApplier != null
-            }.onFailure { errors.add("恢复笔刷分组失败: ${it.message}") }
+            }.onFailure { errors.add(text.format(R.string.backup_error_restore_brush_groups, arrayOf(it.message ?: ""))) }
         }
 
         return RestoreOutcome(
@@ -1197,7 +1238,13 @@ object LocalBackupEngine {
         return out.toString()
     }
 
-    fun resolveTarget(target: File, resolution: ConflictResolution): File? {
+    fun resolveTarget(
+        target: File,
+        resolution: ConflictResolution,
+        copyName: (stem: String, index: Int) -> String = { stem, index ->
+            if (index == 1) "$stem (Restored)" else "$stem (Restored $index)"
+        },
+    ): File? {
         if (!target.exists()) return target
         return when (resolution) {
             ConflictResolution.OVERWRITE -> target
@@ -1208,10 +1255,10 @@ object LocalBackupEngine {
                 val dot = name.lastIndexOf('.')
                 val stem = if (dot > 0) name.substring(0, dot) else name
                 val ext = if (dot > 0) name.substring(dot) else ""
-                var copy = File(dir, "$stem (备份恢复)$ext")
-                var counter = 1
+                var copy = File(dir, copyName(stem, 1) + ext)
+                var counter = 2
                 while (copy.exists()) {
-                    copy = File(dir, "$stem (备份恢复 $counter)$ext")
+                    copy = File(dir, copyName(stem, counter) + ext)
                     counter++
                 }
                 copy
@@ -1223,7 +1270,7 @@ object LocalBackupEngine {
         val baseCanonical = baseDir.canonicalPath
         val targetCanonical = target.canonicalPath
         if (!targetCanonical.startsWith(baseCanonical + File.separator) && targetCanonical != baseCanonical) {
-            throw SecurityException("非法的备份路径解压位置: $targetCanonical")
+            throw SecurityException("Illegal backup extraction path: $targetCanonical")
         }
     }
 
@@ -1255,9 +1302,9 @@ object LocalBackupEngine {
         replaceFile: (File, File) -> Unit,
         expectedSha256: String? = null,
     ) {
-        val parent = target.absoluteFile.parentFile ?: throw IOException("备份目标没有父目录")
-        if (!parent.isDirectory && !parent.mkdirs()) throw IOException("无法创建备份恢复目录: $parent")
-        if (target.isDirectory) throw IOException("备份目标是目录: $target")
+        val parent = target.absoluteFile.parentFile ?: throw IOException("Backup target has no parent directory")
+        if (!parent.isDirectory && !parent.mkdirs()) throw IOException("Cannot create backup restore directory: $parent")
+        if (target.isDirectory) throw IOException("Backup target is a directory: $target")
         val staged = File.createTempFile(".restore-", ".tmp", parent)
         try {
             val digest = if (!expectedSha256.isNullOrBlank()) MessageDigest.getInstance("SHA-256") else null
@@ -1277,7 +1324,7 @@ object LocalBackupEngine {
             if (digest != null && !expectedSha256.isNullOrBlank()) {
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
                 if (!actual.equals(expectedSha256, ignoreCase = true)) {
-                    throw ChecksumMismatchException("文件完整性校验失败 (${target.name})")
+                    throw ChecksumMismatchException("File integrity check failed (${target.name})")
                 }
             }
             replaceFile(staged, target)
@@ -1375,7 +1422,12 @@ object LocalBackupEngine {
                 "float" -> out[key] = item.getDouble("v").toFloat()
                 "str" -> out[key] = item.getString("v").let { v ->
                     // 常用/最近/快捷栏（按 id）并集而不是覆盖，免得冲掉本机刚整理的
-                    if (BrushBackupMerge.isMainIdKey(key)) BrushBackupMerge.mergeIdsValue(key, existingString(key), v) else v
+                    if (BrushBackupMerge.isMainIdKey(key)) {
+                        BrushBackupMerge.mergeIdsValue(key, existingString(key), v)
+                    } else {
+                        // 旧备份里的分类选择可能还是中文显示名
+                        BrushGroupIdMigration.canonicalizeMainValue(key, v)
+                    }
                 }
             }
         }

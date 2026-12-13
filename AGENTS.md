@@ -23,7 +23,7 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 | Krita source | `~/Projects/krita-source` (branch `reverie-android`); patches in `patches/krita/` |
 | License | GPL-3.0 (C++ files must carry an SPDX header) |
 
-Current version: `versionCode` 77 / `versionName` 1.12.1 (see `app/build.gradle.kts`).
+Current version: `versionCode` 81 / `versionName` 1.13.0 (see `app/build.gradle.kts`).
 
 Gradle property flags:
 
@@ -59,6 +59,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./scripts/check_jni_symbols.sh       # JNI symbol gate: every ABI's precompiled .so must cover all external fun declared in Kotlin
 ./scripts/check_native_symbols.sh    # closure ABI gate: undefined symbols in .so files must resolve within the closure or the Android platform libraries
 ./scripts/check_architecture.sh     # architecture guardrail: dependency direction, JNI boundary encapsulation, C++ SPDX headers
+./scripts/check_i18n.sh              # i18n gate: no CJK literals in non-ui/ Kotlin (whitelist in scripts/i18n_cjk_whitelist.txt) / bilingual string keys and placeholders consistent / new persisted keys must be snake_case
 ./scripts/check_krita_sync.sh       # Krita upstream sync gate
 ./scripts/build_native.sh [--abi armeabi-v7a]  # full native rebuild; --abi armeabi-v7a rebuilds the 32-bit C++ and refreshes the 32-bit closure
 ./scripts/refresh-prebuilt-jni.sh   # strip the latest native build outputs and refresh the prebuilt libreverie_jni.so / libreverie_core.so
@@ -67,7 +68,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./scripts/symbolize_crash.sh <crash>
 ```
 
-**Mandatory verification after changes**: run at least `compileDebugKotlin` after Kotlin changes; run `testDebugUnitTest` after changes to `model/` or pure-logic code; after adding/removing `external fun` declarations in `ReverieCoreBridge.kt` or changing C++, you must run `check_jni_symbols.sh` and refresh the precompiled libs for the affected ABI (otherwise the installed APK crashes with UnsatisfiedLinkError on first call of a new method); after refreshing/replacing any precompiled `.so`, you must also run `check_native_symbols.sh` (it checks .so cross-dependencies, ensuring the closure is complete with no dangling symbols). See `docs/INCIDENT-1.6.2-CRASHES.md`.
+**Mandatory verification after changes**: run at least `compileDebugKotlin` after Kotlin changes; run `testDebugUnitTest` after changes to `model/` or pure-logic code; after adding/removing `external fun` declarations in `ReverieCoreBridge.kt` or changing C++, you must run `check_jni_symbols.sh` and refresh the precompiled libs for the affected ABI (otherwise the installed APK crashes with UnsatisfiedLinkError on first call of a new method); after refreshing/replacing any precompiled `.so`, you must also run `check_native_symbols.sh` (it checks .so cross-dependencies, ensuring the closure is complete with no dangling symbols). See `docs/incidents/INCIDENT-1.6.2-CRASHES.md`.
+
+**CI gate order** (`.github/workflows/development.yml`, runs on PRs and main): copy native libs -> JNI symbol coverage -> architecture gate -> i18n gate -> `testDebugUnitTest` -> `lintDebug` -> `assembleDebug`. **A new lint error (not in `lint-baseline.xml`) fails CI**, so run `lintDebug` locally after UI/resource changes.
 
 ## 3. Directory Structure
 
@@ -102,9 +105,10 @@ app/src/main/java/com/reverie/paint/     # formal (shared with debug) code
         ├── panels/                  # toolbar / tool properties / color picker / settings panel / selection popup
         ├── animation/ collab/ quickaction/ quickbrush/ quickcolor/ quicklayer/ quickoklch/ ...
 
-app/src/debug/              # debug-only source set: dev/perf-only code & copy (PerfHud, debug strings)
-app/src/release/           # release-only source set: same-signature empty implementations (not shipped in the official package)
-                            # see docs/RENDER-OPTIMIZATION.md §6.2
+app/src/debug/              # debug-only source set: dev/profiling-only code & copy
+                            #   java/.../perf/PerfHud.kt (performance HUD + settings entry), res/values{,-zh-rCN}/strings.xml (not shipped in the official package)
+app/src/release/           # release-only source set: same-signature empty implementations of the above (not shipped in the official package)
+                            # see docs/architecture/RENDER-OPTIMIZATION.md §6.2
 
 app/src/main/cpp/            # C++ engine (split by domain, mirrors the Kotlin side)
 ├── ReverieCore.h            # engine main header (SPDX GPL-3.0 required)
@@ -126,7 +130,7 @@ app/src/main/cpp/            # C++ engine (split by domain, mirrors the Kotlin s
 
 Other directories:
 res/       # localization resources: values{,-zh-rCN,-ja,-zh-rTW,-cat} (see §6)
-docs/       # development docs; research conclusions & experiment records go in docs/<TOPIC>.md
+docs/       # classified technical & community docs (master index docs/README.md; subdirs by topic: community / plugin / architecture / canvas / animation / stylus / collab-sync / incidents / plans); research conclusions & experiment records go in the matching category subdir
 patches/    # Krita patch set (patches/krita/*.patch and the maintenance README)
 scripts/    # build_native.sh / copy_jni_libs.sh / check_*_symbols.sh / check_architecture.sh / check_krita_sync.sh
             #   plus: refresh-prebuilt-jni.sh, collect_armv7_libs.sh, archive_symbols.sh,
@@ -138,6 +142,7 @@ art/        # icon assets
 collab/    # EasyTier relay worker (P2P collaboration)
 telemetry/ # crash telemetry worker
 tests/native/ # C++ native engine tests (see §8)
+.agents/skills/  # in-repo AI skills (e.g. reverie-plugin-dev/SKILL.md for plugin authoring)
 .github/    # CI workflows (development.yml, release.yml, collab-worker.yml,
             #   mirrorchyan_release.yml, mirrorchyan_release_note.yml, issue-bot.yml, auto-labeler.yml)
 ```
@@ -149,6 +154,7 @@ tests/native/ # C++ native engine tests (see §8)
 - `check_jni_symbols.sh`: JNI symbol gate (per ABI).
 - `check_native_symbols.sh`: closure ABI gate (.so cross-dependencies resolve within the closure or Android platform libs).
 - `check_architecture.sh`: enforces the unidirectional dependency rule (model must not import core/ui; core must not import ui), the JNI boundary (external fun only in ReverieCoreBridge.kt), and SPDX GPL headers on all .cpp/.h under app/src/main/cpp.
+- `check_i18n.sh`: i18n gate (no CJK literals in non-ui/ Kotlin, whitelist in `scripts/i18n_cjk_whitelist.txt`; bilingual string keys/placeholders consistent; new persisted keys snake_case).
 - `check_krita_sync.sh`: Krita upstream sync gate.
 - `refresh-prebuilt-jni.sh`: strip the latest native build outputs (llvm-strip) and refresh prebuilt `libreverie_jni.so` / `libreverie_core.so` into `third_party/android-native-libs/` and `app/src/main/jniLibs/<abi>/`.
 - `collect_armv7_libs.sh`: refresh the 32-bit (armeabi-v7a) precompiled closure.
@@ -215,6 +221,7 @@ When adding or modifying features, minimize the impact on other parts (hard requ
 - Files are split by domain: new features are added to existing domain files; only new independent domains create `ReverieCore<Domain>.cpp` and update `ReverieCoreInternal.h`.
 - Naming: Krita-style classes/functions (camelCase methods, `m_` member prefix); JNI function names follow `Java_com_reverie_paint_core_ReverieCoreBridge_<name>`.
 - The JNI boundary uniformly uses the utility functions in `reverie_jni_common.h` for string/bitmap/exception conversion; the JNI layer only does parameter transport; business logic lives in ReverieCore.
+- JNI strings must go through `reverieJstringToStd` / `reverieStdToJstring` / `reverieQStringToJstring` in `reverie_jni_common.h` (UTF-16 path); **never** `GetStringUTFChars` / `NewStringUTF` — modified UTF-8 splits supplementary-plane characters (emoji in layer/brush names, paths) into CESU-8 surrogate pairs and corrupts them.
 - Memory: bitmaps returned from JNI are reused on the Kotlin side (double buffering); the C++ side must not hold long-term Android Bitmap references.
 
 ### Krita engine source modification & patch management (allowed and encouraged)
@@ -266,8 +273,10 @@ Conventional Commits, format:
 
 ## 11. Documentation Standards
 
-- Research conclusions and experiment records go into `docs/<TOPIC>.md` (e.g., `FILTER-LAYER-RESEARCH.md`); rollback experiments must be documented when discovered.
-- There is no `docs/PROGRESS.md` in the current tree; milestone updates are recorded via `docs/<TOPIC>.md` files.
+- `docs/README.md` is the master index: when adding or moving docs, keep the matching category directory (`community` / `plugin` / `architecture` / `canvas` / `animation` / `stylus` / `collab-sync` / `incidents` / `plans`) in sync.
+- For plugin development/packaging, follow `docs/plugin/` and the in-repo skill `.agents/skills/reverie-plugin-dev/SKILL.md`.
+- Research conclusions and experiment records go into the matching category subdir (e.g., `docs/canvas/FILTER-LAYER-RESEARCH.md`); rollback experiments must be documented when discovered.
+- There is no `docs/PROGRESS.md` in the current tree; milestone updates are recorded via the categorized `docs/` topic files.
 - `README.md` targets users/builders; keep build instructions and script behavior in sync (build process changes must update README).
 
 ## 12. Security & Secrets
@@ -315,3 +324,10 @@ When the user issues an intent to "release a new version", "publish", "cut a rel
 - **Update the GitHub Release body**: after CI finishes creating the release, run `./scripts/build_release_notes.sh vX.Y.Z > /tmp/release_notes_vX.Y.Z.md` to generate bilingual text containing `## English` and `## 简体中文`, then run `gh release edit vX.Y.Z --notes-file /tmp/release_notes_vX.Y.Z.md` to add the full update notes (automatically triggers MirrorChyan mirroring and log sync).
 - **Summarize the result**: report the new version number, the Release link, and the APK artifact size.
 
+## 14. GitHub Collaboration & CI Conventions
+
+- **Confirm before externally visible actions**: without an explicit user instruction, do not comment on issues/PRs, close issues, or delete contributor branches. `Closes #N` in a commit message auto-closes the issue after push; use `Refs #N` when unconfirmed.
+- **PR merge method**: always merge commits (`gh pr merge <N> --merge`), never squash/rebase, preserving contributor history.
+- **CI and repo settings are shared configuration**: explain before changing `.github/workflows/*`, Actions policies, branch protection, or secrets.
+- **`pull_request_target` needs an event-policy allowlist**: since 2026-12-02 GitHub blocks `pull_request_target` Actions runs on public repos by default; a blocked run shows as `startup_failure` with a misleading "workflow file issue" message in `gh run view` (the real reason is on the web run page). The workflow must be allowlisted in Settings -> Actions -> Policies; the allowlist is per-event, so include every other event the workflow uses (e.g. `issues`) or they stop too.
+- **CI gates**: PRs and main both run `development.yml` (copy native libs -> JNI symbol coverage -> architecture gate -> i18n gate -> unit tests -> `lintDebug` -> `assembleDebug`); confirm these are green before merging, and if red on pre-existing main problems, fix main first.

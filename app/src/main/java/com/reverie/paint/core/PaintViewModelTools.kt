@@ -103,6 +103,7 @@ internal fun PaintViewModel.touchStart(
         safePressure
     }
     val effPressure = computeEffectivePressure(inputPressure)
+    smoothedMappedPressure = effPressure
     lastStrokeEffectivePressure = effPressure
     smoothedStrokePressure = effPressure
     val strokeColor = brushColor
@@ -193,7 +194,7 @@ internal fun PaintViewModel.touchStart(
         val eraserState = toolBrushStates["eraser"]
         val defaultEraserIdx = brushPresets.firstOrNull { it.name == "a)_Eraser_Circle" }?.index
             ?: brushPresets.firstOrNull { it.name == "Eraser_circle" }?.index
-            ?: brushPresets.firstOrNull { it.group == "橡皮擦" }?.index
+            ?: brushPresets.firstOrNull { it.group == BrushGroupIds.ERASER }?.index
             ?: -1
         // #136 A / v5 S3：先按 id 解析，解析不到才退回旧名字/默认橡皮
         eraserPresetIdx = ToolPresetMemory.resolve(
@@ -208,7 +209,7 @@ internal fun PaintViewModel.touchStart(
                 put(
                     "eraser",
                     PaintViewModel.ToolBrushState(
-                        category = "橡皮擦",
+                        category = BrushGroupIds.ERASER,
                         presetIndex = eraserPresetIdx,
                         presetId = eraserId,
                     ),
@@ -278,6 +279,7 @@ internal fun PaintViewModel.touchStart(
         } catch (_: UnsatisfiedLinkError) {
             ReverieCoreBridge.touchStrokeStart(x.toDouble(), y.toDouble(), effPressure)
         }
+        com.reverie.paint.core.plugin.PluginStrokeEvents.postStart(x, y, effPressure.toFloat())
         // s12-F1: 引擎现在打开的就是这一笔; 镜像批带笔画号, 引擎拒绝不属于本笔的点
         ReverieCoreBridge.setMirrorStrokeSeq(mirrorSeq)
         engineMirrorSeq = mirrorSeq
@@ -357,7 +359,14 @@ internal fun PaintViewModel.touchMove(
     } else {
         safePressure
     }
-    val effPressure = computeEffectivePressure(inputPressure)
+    val rawEffPressure = computeEffectivePressure(inputPressure)
+    val effPressure = com.reverie.paint.model.PressureSmoothingMath.step(
+        previous = smoothedMappedPressure,
+        target = rawEffPressure,
+        strength = pressureSmoothing,
+        dtMs = dt,
+    )
+    smoothedMappedPressure = effPressure
     lastStrokeEffectivePressure = effPressure
 
     lastStrokeTimeMs = now
@@ -624,6 +633,8 @@ internal fun PaintViewModel.touchEnd(
             drainPendingStrokeBatchOnRenderThread()
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
+            // 插件笔画事件旁路: 必须排在渲染线程同一条 FIFO 里, 否则 UI 线程先发的 END 会早于 start/move
+            com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
             // 收尾点已全部交给引擎: 松开前缓冲, 接下来的帧照常失效主画布追平。
             realInkSink?.onStrokeCommitted(strokeSeq)
             engineMirrorSeq = 0
@@ -644,6 +655,8 @@ internal fun PaintViewModel.touchEnd(
             drainPendingStrokeBatchOnRenderThread()
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
+            // 插件笔画事件旁路: 必须排在渲染线程同一条 FIFO 里, 否则 UI 线程先发的 END 会早于 start/move
+            com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
             // 收尾点已全部交给引擎: 松开前缓冲, 接下来的帧照常失效主画布追平。
             realInkSink?.onStrokeCommitted(strokeSeq)
             engineMirrorSeq = 0
@@ -687,6 +700,8 @@ internal fun PaintViewModel.touchCancel() {
         refreshLayerThumbs()
     }) {
         ReverieCoreBridge.touchStrokeCancel()
+        // 取消的笔画也要给插件一个结束事件, 否则插件侧永远停在 start 状态
+        com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
         engineMirrorSeq = 0
         if (hadOverride) {
             val engineRestored = com.reverie.paint.core.brushstore.BrushApply.endOverride()
@@ -1058,27 +1073,33 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
 
         val defaultBrushIdx = brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" }?.index
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_Opacity" }?.index
-            ?: brushPresets.firstOrNull { it.group == "基础" && !it.name.startsWith("a)_Eraser", ignoreCase = true) && !it.name.contains("Eraser", ignoreCase = true) }?.index
-            ?: brushPresets.firstOrNull { it.group != "橡皮擦" && !it.name.startsWith("a)_Eraser", ignoreCase = true) && !it.name.contains("Eraser", ignoreCase = true) }?.index
+            ?: brushPresets.firstOrNull {
+                it.group == BrushGroupIds.BASIC && !it.name.startsWith("a)_Eraser", ignoreCase = true) &&
+                    !it.name.contains("Eraser", ignoreCase = true)
+            }?.index
+            ?: brushPresets.firstOrNull {
+                it.group != BrushGroupIds.ERASER && !it.name.startsWith("a)_Eraser", ignoreCase = true) &&
+                    !it.name.contains("Eraser", ignoreCase = true)
+            }?.index
             ?: brushPresets.firstOrNull()?.index
             ?: -1
 
         val defaultEraserIdx = brushPresets.firstOrNull { it.name == "a)_Eraser_Circle" }?.index
             ?: brushPresets.firstOrNull { it.name == "Eraser_circle" }?.index
-            ?: brushPresets.firstOrNull { it.group == "橡皮擦" }?.index
+            ?: brushPresets.firstOrNull { it.group == BrushGroupIds.ERASER }?.index
             ?: brushPresets.firstOrNull()?.index
             ?: -1
 
         val defaultSmudgeIdx = brushPresets.firstOrNull { it.name == "k)_Blender_Basic" }?.index
-            ?: brushPresets.firstOrNull { it.group == "混合" }?.index
+            ?: brushPresets.firstOrNull { it.group == BrushGroupIds.BLEND }?.index
             ?: brushPresets.firstOrNull()?.index
             ?: -1
 
         if (state == null) {
             val cat = when {
-                isEraserTool -> "橡皮擦"
-                isSmudgeTool -> "混合"
-                else -> "基础"
+                isEraserTool -> BrushGroupIds.ERASER
+                isSmudgeTool -> BrushGroupIds.BLEND
+                else -> BrushGroupIds.BASIC
             }
             val defaultIdx = when {
                 isEraserTool -> defaultEraserIdx
@@ -1104,7 +1125,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         var resolved = ToolPresetMemory.resolve(state.presetId, state.presetIndex, brushPresets)
         if (isBrushTool && resolved != null) {
             // Self-healing: if brush tool mistakenly inherited an eraser preset, revert to default drawing brush
-            val isEraser = resolved.group == "橡皮擦" || resolved.name.startsWith("a)_Eraser") ||
+            val isEraser = resolved.group == BrushGroupIds.ERASER || resolved.name.startsWith("a)_Eraser") ||
                 resolved.name.equals("Eraser_circle", ignoreCase = true)
             if (isEraser) {
                 // 没有可用的默认画笔时保持原样（与旧行为一致），不要解析成 null 丢掉选择
@@ -1830,6 +1851,7 @@ internal fun PaintViewModel.undo(
     onHistoryActionTriggered(fromPanel)
     val restoreTransformSel = transientTransformSelectionPending || canUndoTransformSelection
     if (isQuickShapeEditing) { cancelQuickShape(); return }
+    if (isTypographyEditing) { cancelTypographyEditing(); return }
     if (customUndoHook?.invoke() == true) {
         return
     }

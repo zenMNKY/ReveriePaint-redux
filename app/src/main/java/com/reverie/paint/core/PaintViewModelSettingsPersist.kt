@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.R
 import android.os.Build
 import com.reverie.paint.core.stylus.StylusAudioType
 import com.reverie.paint.model.*
@@ -180,6 +181,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck(appContext)
         // Toolbar choices must restore even when no brush parameter cache has been saved yet.
         loadPinnedTools()
+        refreshInstalledPlugins()
         loadCustomToolIcons()
         anim.manualKeyframes = prefs.getBoolean(ANIMATION_MANUAL_KEYFRAMES_PREF, false)
         // 性能标尺: 设置项(仅 debug 构建有该入口, 见 PerfHud)或 setprop 任一为真即为开。
@@ -466,6 +468,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         speedSimulatedPressureEnabled = prefs.getBoolean("speedSimulatedPressureEnabled", false)
         speedPressureInfluence = prefs.getFloat("speedPressureInfluence", 0.7f).coerceIn(0.05f, 1.0f)
         speedPressureFingerOnly = prefs.getBoolean("speedPressureFingerOnly", true)
+        pressureSmoothing = prefs.getFloat("pressureSmoothing", 0f).coerceIn(0f, 1f)
         stylusDriver?.syncSettings()
 
         autoSaveEnabled = prefs.getBoolean("autoSaveEnabled", true)
@@ -504,7 +507,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             val legacyProfile = com.reverie.paint.model.AuthorProfile.fromJson(authorJson)
             val defaultPreset = com.reverie.paint.model.AuthorProfilePreset(
                 id = "default",
-                name = "默认档案",
+                name = getString(R.string.author_profile_default),
                 profile = legacyProfile,
             )
             authorProfilePresets = listOf(defaultPreset)
@@ -540,7 +543,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         colorHarmonySubTab = prefs.getInt("colorHarmonySubTab", 0)
 
         // 笔刷面板持久化恢复
-        brushPanelSelectedCategory = prefs.getString("brush_panel_category", "全部") ?: "全部"
+        brushPanelSelectedCategory = canonicalBrushGroupId(
+            prefs.getString("brush_panel_category", BrushGroupIds.ALL) ?: BrushGroupIds.ALL,
+        )
         brushCategoryScrollIndex = prefs.getInt("brush_cat_scroll_idx", 0)
         brushCategoryScrollOffset = prefs.getInt("brush_cat_scroll_offset", 0)
         brushPresetScrollIndex = prefs.getInt("brush_preset_scroll_idx", 0)
@@ -554,9 +559,10 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
                 val map = mutableMapOf<String, Pair<Int, Int>>()
                 val keys = catScrollJson.keys()
                 while (keys.hasNext()) {
-                    val key = keys.next()
-                    val arr = catScrollJson.getJSONArray(key)
-                    map[key] = Pair(arr.getInt(0), arr.getInt(1))
+                    val rawKey = keys.next()
+                    val key = canonicalBrushGroupId(rawKey)
+                    val arr = catScrollJson.getJSONArray(rawKey)
+                    if (!map.containsKey(key)) map[key] = Pair(arr.getInt(0), arr.getInt(1))
                 }
                 categoryPresetScrollMap = map
             } catch (_: Exception) {}
@@ -667,7 +673,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val actionIds = if (!actionsRaw.isNullOrBlank()) {
             actionsRaw.split(",")
                 .map { it.trim() }
-                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isSupportedActionId(it) }
+                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isPersistedActionIdAllowed(it) }
                 .distinct()
         } else {
             defaultActionIds
@@ -778,6 +784,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         initAnchorSlotActive(quickLayerAnchors, isLand, quickLayerWindowX, quickLayerWindowY)
         quickLayerCollapsed = prefs.getBoolean("quick_layer_collapsed", false)
         quickLayerPinned = prefs.getBoolean("quick_layer_pinned", true)
+
+        // 插件快捷悬浮小窗持久化恢复 (方向标记 isLandscapeMode 已在上方确定)
+        restorePluginWindowState()
 
         loadToolOptions()
         applyCurrentTheme()

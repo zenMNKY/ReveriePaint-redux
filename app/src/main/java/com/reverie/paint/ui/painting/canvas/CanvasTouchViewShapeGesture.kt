@@ -528,7 +528,8 @@ internal fun CanvasTouchView.hitTestTextHandle(
     }
 
     // 3. 文本框内部拖拽平移
-    if (localPos.x in (left - hitDist)..(right + hitDist) && localPos.y in (top - hitDist)..(bottom + hitDist)) {
+    val moveMargin = TextLayerHitPolicy.activeTextBoxMoveMarginDocPx(density, currentScale)
+    if (localPos.x in (left - moveMargin)..(right + moveMargin) && localPos.y in (top - moveMargin)..(bottom + moveMargin)) {
         return -10
     }
 
@@ -542,7 +543,8 @@ internal fun CanvasTouchView.hitTestText(
     currentScale: Float,
     brushOpacity: Double = 1.0,
 ): Boolean {
-    val hitDist = (28f * density) / maxOf(0.01f, currentScale)
+    if (cfg.text.isBlank()) return false
+    val hitDist = TextLayerHitPolicy.textHitMarginDocPx(density, currentScale)
     val paint = TypographyEngine.createTextPaint(cfg, brushOpacity)
     val targetW = TypographyEngine.resolveTargetWidth(cfg)
     val layout = TypographyEngine.createLayout(cfg, paint, targetW)
@@ -570,24 +572,16 @@ internal fun CanvasTouchView.findHitText(
     currentScale: Float,
 ): Pair<PaintViewModel.LayerUiState, TypographyConfig>? {
     val v = vm ?: return null
-    val curLayer = v.layers.getOrNull(v.currentLayerIndex)
-
-    // 1. 优先检测当前选中的图层 (若是文字图层)
-    if (curLayer != null && curLayer.visible && !curLayer.locked) {
-        val items = v.activeTextLayers[curLayer.id]
-        if (items != null) {
-            for (cfg in items.asReversed()) {
-                if (hitTestText(cfg, docPos, density, currentScale, v.brushOpacity)) {
-                    return curLayer to cfg
-                }
-            }
-        }
-    }
-
-    // 2. 从上至下扫描其他可见且未锁定的文字图层
-    for (layer in v.layers.asReversed()) {
-        if (layer.id == curLayer?.id) continue
-        if (!layer.visible || layer.locked) continue
+    val candidateIndices = TextLayerHitPolicy.candidateLayerIndicesForHitTest(
+        layerCount = v.layers.size,
+        currentLayerIndex = v.currentLayerIndex,
+        isCurrentLayerText = v.isCurrentLayerText,
+        isTextLayerAt = { idx -> v.activeTextLayers.containsKey(v.layers[idx].id) },
+        isLockedAt = { idx -> v.layers[idx].locked },
+        isEffectivelyHiddenAt = { idx -> v.isLayerEffectivelyHidden(idx) },
+    )
+    for (idx in candidateIndices) {
+        val layer = v.layers[idx]
         val items = v.activeTextLayers[layer.id] ?: continue
         for (cfg in items.asReversed()) {
             if (hitTestText(cfg, docPos, density, currentScale, v.brushOpacity)) {
@@ -763,9 +757,17 @@ internal fun CanvasTouchView.handleTextUp(
         textPendingNewOnTap = false
         if (shouldCreate) {
             val curLayer = v.layers.getOrNull(v.currentLayerIndex)
-            val targetLayerId = if (curLayer != null && v.activeTextLayers.containsKey(curLayer.id)) {
-                curLayer.id
-            } else null
+            val canAppendToCurrentTextLayer = curLayer != null &&
+                v.activeTextLayers.containsKey(curLayer.id) &&
+                !curLayer.locked &&
+                !v.isLayerEffectivelyHidden(curLayer.index)
+            if (curLayer != null && v.activeTextLayers.containsKey(curLayer.id) && !canAppendToCurrentTextLayer) {
+                activeTextHandle = -1
+                textDraggedDuringGesture = false
+                textDragStartDocPos = Offset.Zero
+                return
+            }
+            val targetLayerId = if (canAppendToCurrentTextLayer) curLayer!!.id else null
 
             v.startNewTextItem(targetLayerId, textTouchDownDocPos)
             textDragStartDocPos = textTouchDownDocPos

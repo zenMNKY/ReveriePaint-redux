@@ -145,18 +145,18 @@ fun BrushPanel(
     val hiddenBuiltInGroups = com.reverie.paint.core.BrushGroupAliases.hidden
     val rawCategories = remember(vm.brushPresets, vm.customBrushGroups, hiddenBuiltInGroups) {
         val groupsFromPresets = vm.brushPresets.map { it.group }
-            .filter { it.isNotBlank() && it !in listOf("全部", "常用", "最近") && it !in hiddenBuiltInGroups }
+            .filter { it.isNotBlank() && it !in BrushGroupIds.PINNED && it !in hiddenBuiltInGroups }
             .distinct()
         val baseGroups = if (groupsFromPresets.isEmpty()) {
-            com.reverie.paint.core.BUILT_IN_BRUSH_GROUPS.filter { it !in listOf("全部", "常用", "最近") }
+            com.reverie.paint.core.BUILT_IN_BRUSH_GROUPS.filter { it !in BrushGroupIds.PINNED }
         } else {
             groupsFromPresets
         }
-        listOf("全部", "常用", "最近") + baseGroups +
-            vm.customBrushGroups.filter { g -> g !in listOf("全部", "常用", "最近") && g !in baseGroups }
+        BrushGroupIds.PINNED + baseGroups +
+            vm.customBrushGroups.filter { g -> g !in BrushGroupIds.PINNED && g !in baseGroups }
     }
     val categories = remember(rawCategories, vm.categoryOrder) {
-        val pinned = listOf("全部", "常用", "最近")
+        val pinned = BrushGroupIds.PINNED
         val restRaw = rawCategories.filter { !pinned.contains(it) }
         if (vm.categoryOrder.isEmpty()) {
             (pinned + restRaw).distinct()
@@ -241,12 +241,12 @@ fun BrushPanel(
     val currentActivePreset = remember(vm.brushPresetIndex, vm.brushPresets) {
         vm.brushPresets.getOrNull(vm.brushPresetIndex) ?: vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }
     }
-    val activePresetCategory = currentActivePreset?.group?.ifBlank { "全部" } ?: "全部"
+    val activePresetCategory = currentActivePreset?.group?.ifBlank { BrushGroupIds.ALL } ?: BrushGroupIds.ALL
 
     val locateCurrentPreset: () -> Unit = {
         val preset = currentActivePreset
         if (preset != null) {
-            val targetCat = preset.group.ifBlank { "全部" }
+            val targetCat = preset.group.ifBlank { BrushGroupIds.ALL }
             if (selectedCategory != targetCat) {
                 selectedCategory = targetCat
                 vm.updateBrushPanelCategory(targetCat)
@@ -261,9 +261,9 @@ fun BrushPanel(
             }
             scope.launch {
                 val targetList = when (targetCat) {
-                    "全部" -> vm.brushPresets
-                    "常用" -> vm.brushPresets.filter { vm.isFavoriteBrush(it.id) }
-                    "最近" -> vm.recentBrushIds.mapNotNull { id -> vm.brushPresets.firstOrNull { it.id == id } }
+                    BrushGroupIds.ALL -> vm.brushPresets
+                    BrushGroupIds.FAVORITE -> vm.brushPresets.filter { vm.isFavoriteBrush(it.id) }
+                    BrushGroupIds.RECENT -> vm.recentBrushIds.mapNotNull { id -> vm.brushPresets.firstOrNull { it.id == id } }
                     else -> vm.brushPresets.filter { it.group == targetCat }
                 }
                 val itemIdx = targetList.indexOfFirst { it.index == preset.index }
@@ -364,7 +364,7 @@ fun BrushPanel(
     val density = LocalDensity.current
     val baseStartOffsetPx = remember(density) { with(density) { 48.dp.roundToPx() } }
     val haptic = LocalHapticFeedback.current
-    val pinnedCategories = remember { listOf("全部", "常用", "最近") }
+    val pinnedCategories = remember { BrushGroupIds.PINNED }
     val maxScrollSpeed = with(density) { 12.dp.toPx() }
     val autoScrollThreshold = with(density) { 40.dp.toPx() }
 
@@ -619,9 +619,9 @@ fun BrushPanel(
                     is BrushView.List -> {
                         val filtered = remember(selectedCategory, vm.brushPresets, vm.favoriteBrushIds, vm.recentBrushIds, searchQuery) {
                             val baseList = when (selectedCategory) {
-                                "全部" -> vm.brushPresets
-                                "常用" -> vm.brushPresets.filter { vm.isFavoriteBrush(it.id) }
-                                "最近" -> vm.recentBrushIds.mapNotNull { id ->
+                                BrushGroupIds.ALL -> vm.brushPresets
+                                BrushGroupIds.FAVORITE -> vm.brushPresets.filter { vm.isFavoriteBrush(it.id) }
+                                BrushGroupIds.RECENT -> vm.recentBrushIds.mapNotNull { id ->
                                     vm.brushPresets.firstOrNull { it.id == id }
                                 }
                                 else -> vm.brushPresets.filter { it.group == selectedCategory }
@@ -634,7 +634,8 @@ fun BrushPanel(
                                         preset.name,
                                         preset.group,
                                         searchQuery,
-                                        brushCategoryDisplayName(context, preset.group)
+                                        brushCategoryDisplayName(context, preset.group),
+                                        BrushPresetTranslations.translation(context, preset.name),
                                     )
                                 }
                             }
@@ -668,8 +669,8 @@ fun BrushPanel(
                                             }
                                             val sel = cat == selectedCategory
                                             val iconRes = when (cat) {
-                                                "常用" -> R.drawable.ic_star
-                                                "最近" -> R.drawable.ic_clock
+                                                BrushGroupIds.FAVORITE -> R.drawable.ic_star
+                                                BrushGroupIds.RECENT -> R.drawable.ic_clock
                                                 else -> null
                                             }
                                             val canDrag = cat !in pinnedCategories
@@ -795,8 +796,8 @@ fun BrushPanel(
                                                     )
                                                 }
                                                 }
-                                                val isSpecialCat = cat in setOf("全部", "常用", "最近")
-                                                val isBuiltInCat = isSpecialCat // 内置分组现在也可以重命名 / 删除 (见 BrushGroupAliases)
+                                                val isSpecialCat = cat in BrushGroupIds.PINNED.toSet()
+                                                val isBuiltInCat = isSpecialCat // 内置分组现在也可以重命名 / 删除 (见 BrushGroupAliases), 仅置顶入口例外
                                                 val catIndexInList = categories.indexOf(cat)
                                                 CategoryDropdownMenu(
                                                     expanded = categoryMenuTarget == cat,
@@ -847,7 +848,8 @@ fun BrushPanel(
                                                     preset.name,
                                                     preset.group,
                                                     searchQuery,
-                                                    brushCategoryDisplayName(context, preset.group)
+                                                    brushCategoryDisplayName(context, preset.group),
+                                                    BrushPresetTranslations.translation(context, preset.name),
                                                 )
                                             }
                                         }
@@ -1056,8 +1058,8 @@ fun BrushPanel(
                                                         highlighted = showCategoryOverflowMenu,
                                                         onClick = { showCategoryOverflowMenu = true },
                                                     )
-                                                    val isSpecialCat = selectedCategory in setOf("全部", "常用", "最近")
-                                                    val isBuiltInCat = isSpecialCat
+                                                    val isSpecialCat = selectedCategory in BrushGroupIds.PINNED.toSet()
+                                                    val isBuiltInCat = isSpecialCat // 内置分组现在也可以重命名 / 删除 (见 BrushGroupAliases), 仅置顶入口例外
                                                     val catIndexInList = categories.indexOf(selectedCategory)
                                                     CategoryDropdownMenu(
                                                         expanded = showCategoryOverflowMenu,
@@ -1111,7 +1113,7 @@ fun BrushPanel(
                                                     )
                                                 }
                                             } else if (searchQuery.isNotBlank()) {
-                                                if (selectedCategory != "全部" && allCategoryMatches.isNotEmpty()) {
+                                                if (selectedCategory != BrushGroupIds.ALL && allCategoryMatches.isNotEmpty()) {
                                                     Column(
                                                         horizontalAlignment = Alignment.CenterHorizontally,
                                                         verticalArrangement = Arrangement.Center
@@ -1138,8 +1140,8 @@ fun BrushPanel(
                                                                 .clip(Theme.cornerShape(6.dp))
                                                                 .background(Morandi.accent.copy(alpha = 0.12f))
                                                                 .clickable {
-                                                                    selectedCategory = "全部"
-                                                                    vm.updateBrushPanelCategory("全部")
+                                                                    selectedCategory = BrushGroupIds.ALL
+                                                                    vm.updateBrushPanelCategory(BrushGroupIds.ALL)
                                                                 }
                                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                         )
@@ -1205,8 +1207,8 @@ fun BrushPanel(
                                                     Icon(
                                                         painter = painterResource(
                                                             when (selectedCategory) {
-                                                                "常用" -> R.drawable.ic_star
-                                                                "最近" -> R.drawable.ic_clock
+                                                                BrushGroupIds.FAVORITE -> R.drawable.ic_star
+                                                                BrushGroupIds.RECENT -> R.drawable.ic_clock
                                                                 else -> R.drawable.ic_brush
                                                             }
                                                         ),
@@ -1217,8 +1219,8 @@ fun BrushPanel(
                                                     Spacer(Modifier.height(8.dp))
                                                     Text(
                                                         when (selectedCategory) {
-                                                            "常用" -> stringResource(R.string.brush_empty_fav_title)
-                                                            "最近" -> stringResource(R.string.brush_empty_recent_title)
+                                                            BrushGroupIds.FAVORITE -> stringResource(R.string.brush_empty_fav_title)
+                                                            BrushGroupIds.RECENT -> stringResource(R.string.brush_empty_recent_title)
                                                             else -> stringResource(R.string.brush_empty_category_title)
                                                         },
                                                         color = Morandi.subText,
@@ -1227,8 +1229,8 @@ fun BrushPanel(
                                                     Spacer(Modifier.height(2.dp))
                                                     Text(
                                                         when (selectedCategory) {
-                                                            "常用" -> stringResource(R.string.brush_empty_fav_desc)
-                                                            "最近" -> stringResource(R.string.brush_empty_recent_desc)
+                                                            BrushGroupIds.FAVORITE -> stringResource(R.string.brush_empty_fav_desc)
+                                                            BrushGroupIds.RECENT -> stringResource(R.string.brush_empty_recent_desc)
                                                             else -> stringResource(R.string.brush_empty_category_desc)
                                                         },
                                                         color = Morandi.subText.copy(alpha = 0.6f),
@@ -1284,7 +1286,7 @@ fun BrushPanel(
                                                                 val handle = if (isDraggingThis) pinnableContainer?.pin() else null
                                                                 onDispose { handle?.release() }
                                                             }
-                                                            val canReorder = !isBatchMode && !isSearchActive && selectedCategory != "最近"
+                                                            val canReorder = !isBatchMode && !isSearchActive && selectedCategory != BrushGroupIds.RECENT
 
                                                             val itemGesture = if (canReorder) {
                                                                 Modifier.reorderDragGesture(
@@ -1484,8 +1486,8 @@ fun BrushPanel(
                                                                 val handle = if (isDraggingThis) pinnableContainer?.pin() else null
                                                                 onDispose { handle?.release() }
                                                             }
-                                                            val canReorder = !isBatchMode && !isSearchActive && selectedCategory != "最近"
-                                                            val subtitleText = if (isSearchActive && searchQuery.isNotBlank() && selectedCategory == "全部") {
+                                                            val canReorder = !isBatchMode && !isSearchActive && selectedCategory != BrushGroupIds.RECENT
+                                                            val subtitleText = if (isSearchActive && searchQuery.isNotBlank() && selectedCategory == BrushGroupIds.ALL) {
                                                                 brushCategoryDisplayName(context, preset.group)
                                                             } else null
 
@@ -1717,7 +1719,7 @@ fun BrushPanel(
 
                                     Spacer(Modifier.width(8.dp))
 
-                                    val isAlreadyLocated = selectedCategory == activePresetCategory && activePresetCategory != "全部"
+                                    val isAlreadyLocated = selectedCategory == activePresetCategory && activePresetCategory != BrushGroupIds.ALL
                                     Box(
                                         modifier = Modifier
                                             .size(28.dp)
@@ -1845,7 +1847,7 @@ fun BrushPanel(
     if (showNewBrushDialog) {
         TextInputGuard(vm)
         NewBrushPresetDialog(
-            groups = categories.filter { it !in listOf("全部", "常用", "最近") },
+            groups = categories.filter { it !in BrushGroupIds.PINNED },
             onDismiss = { showNewBrushDialog = false },
             onCreate = { name, group ->
                 vm.createNewBrushPreset(name = name, group = group)
@@ -1871,7 +1873,7 @@ fun BrushPanel(
     if (showNewGroupDialog) {
         TextInputGuard(vm)
         NewBrushGroupDialog(
-            existing = categories.filter { it !in listOf("全部", "常用", "最近") },
+            existing = categories.filter { it !in BrushGroupIds.PINNED },
             onDismiss = { showNewGroupDialog = false },
             onCreate = { name ->
                 if (vm.createBrushGroup(name)) {
@@ -1999,7 +2001,7 @@ fun BrushPanel(
                     stringResource(R.string.common_delete),
                     onClick = {
                         vm.deleteBrushGroup(grp, deletePresets = (customCount > 0 && deleteGroupWithPresets))
-                        if (selectedCategory == grp) selectedCategory = "全部"
+                        if (selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
                         groupPendingDelete = null
                     },
                     containerColor = Morandi.error,
@@ -2044,7 +2046,7 @@ fun BrushPanel(
     if (showBatchMoveDialog) {
         MoveBrushGroupDialog(
             presetName = stringResource(R.string.brush_batch_selected_count, selectedPresets.size),
-            groups = categories.filter { it !in listOf("全部", "常用", "最近") },
+            groups = categories.filter { it !in BrushGroupIds.PINNED },
             onDismiss = { showBatchMoveDialog = false },
             onMove = { g ->
                 vm.moveBrushPresetsBatch(selectedPresets.toList(), g)
@@ -2066,7 +2068,7 @@ fun BrushPanel(
     if (movePresetName != null) {
         MoveBrushGroupDialog(
             presetName = movePresetName!!,
-            groups = categories.filter { it !in listOf("全部", "常用", "最近") },
+            groups = categories.filter { it !in BrushGroupIds.PINNED },
             onDismiss = { movePresetName = null },
             onMove = { g ->
                 vm.moveBrushToGroup(movePresetName!!, g)

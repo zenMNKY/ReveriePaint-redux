@@ -313,7 +313,7 @@ class PaintViewModel : ViewModel() {
     var brushStudioOpen by mutableStateOf(false)
 
     // Brush panel persistence state
-    var brushPanelSelectedCategory by mutableStateOf("全部")
+    var brushPanelSelectedCategory by mutableStateOf(BrushGroupIds.ALL)
     var brushPanelDetailIndex by mutableStateOf<Int?>(null)
     var brushCategoryScrollIndex: Int = 0
     var brushCategoryScrollOffset: Int = 0
@@ -374,7 +374,7 @@ class PaintViewModel : ViewModel() {
          * 预设稳定身份 (BrushIdentity.id)。#136 A / v5 S3：工具槽以 presetId 为身份存储。
          */
         val presetId: String = "",
-        val category: String = "全部",
+        val category: String = BrushGroupIds.ALL,
         val categoryScrollIndex: Int = 0,
         val categoryScrollOffset: Int = 0,
         val presetScrollIndex: Int = 0,
@@ -394,8 +394,24 @@ class PaintViewModel : ViewModel() {
     var customToolIcons by mutableStateOf<Map<String, com.reverie.paint.model.CustomToolIcon>>(emptyMap())
         internal set
 
-    var currentToolId by mutableStateOf("brush")
-        internal set
+    /**
+     * 当前宿主工具 id (取值集合见 [com.reverie.paint.model.Tool]; 插件工具恒为 "plugin", 具体哪一个由
+     * activePluginToolKey 记录)。
+     *
+     * setter 是 **tool.changed 事件的唯一发出点**: 工具栏 / 快捷键 / 工具键长按临时切换与回切 / 插件工具
+     * 选中与退出 / 进入文本图层 / 粘贴后进变换 / 文档载入恢复 —— 全部 8 处直接赋值都落在这里,
+     * 改成带副作用的 setter 就不可能漏掉任何一条切工具路径 (见 core/plugin/PluginHostGesture.kt)。
+     * 写入语义与 `by mutableStateOf` 完全一致: 同值写入直接早退 (结构相等策略下本来也不会触发重组)。
+     */
+    private var currentToolIdState by mutableStateOf("brush")
+
+    var currentToolId: String
+        get() = currentToolIdState
+        internal set(value) {
+            if (currentToolIdState == value) return
+            currentToolIdState = value
+            com.reverie.paint.core.plugin.notifyPluginToolChanged(value)
+        }
 
     /** 橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除 */
     var isEraserMode by mutableStateOf(false)
@@ -555,6 +571,12 @@ class PaintViewModel : ViewModel() {
     internal val referenceAnchors = QuickWindowAnchorSlots()
     internal val countdownAnchors = QuickWindowAnchorSlots()
 
+    // 插件悬浮小窗仍走横竖屏独立坐标槽位 (尚未迁移到边缘锚点)
+    internal var pluginWindowX_land: Float = -1f
+    internal var pluginWindowY_land: Float = -1f
+    internal var pluginWindowX_port: Float = -1f
+    internal var pluginWindowY_port: Float = -1f
+
     // Quick Actions Tool Window State (快捷操作浮窗)
     var quickActionWindowOpen by mutableStateOf(false)
     var quickActionWindowWasOpen = false
@@ -576,6 +598,14 @@ class PaintViewModel : ViewModel() {
     var countdownDeadlineElapsedMs by mutableLongStateOf(0L)
     var countdownRunning by mutableStateOf(false)
     internal var countdownJob: Job? = null
+
+    // Plugin floating tool window state (插件快捷悬浮小窗)
+    var pluginWindowOpen by mutableStateOf(false)
+    var pluginWindowWasOpen = false
+    var pluginWindowX by mutableFloatStateOf(-1f)
+    var pluginWindowY by mutableFloatStateOf(-1f)
+    var pluginWindowWidth by mutableFloatStateOf(0f)
+    var pluginWindowHeight by mutableFloatStateOf(0f)
 
     // Quick Brush Tool Window State (快捷笔刷浮窗)
     var quickBrushWindowOpen by mutableStateOf(false)
@@ -1013,7 +1043,7 @@ class PaintViewModel : ViewModel() {
 
     /**
      * 笔刷低延迟前向预测保真度分级 (Fidelity Tiering)
-     * 严格依据 docs/WET-INK-EXPERIMENT.md 历史教训，避免图像笔尖替换跳变与粗劣生硬假线：
+     * 严格依据 docs/canvas/WET-INK-EXPERIMENT.md 历史教训，避免图像笔尖替换跳变与粗劣生硬假线：
      * - NONE: 严禁放行 (印章/喷溅/特效/网格/形状/色彩混合等，保持纯裸管线)
      * - TIER_1: 高保真基础 (勾线/圆笔/墨水/平头/标准线稿，透明度对齐真墨全量放行)
      * - TIER_2: 精细拟合 (铅笔/速写/低流量及未知笔刷，发丝级导引线)
@@ -1065,6 +1095,8 @@ class PaintViewModel : ViewModel() {
             androidx.compose.ui.geometry.Offset(1f, 1f),
         ),
     )
+    var pressureSmoothing by mutableFloatStateOf(0f)
+    internal var smoothedMappedPressure: Double = 1.0
 
     // 速度模拟压感 (Issue #225)
     var speedSimulatedPressureEnabled by mutableStateOf(false)
@@ -1278,14 +1310,14 @@ class PaintViewModel : ViewModel() {
     var userPalettes by mutableStateOf<List<ColorPaletteItem>>(
         listOf(
             ColorPaletteItem(
-                "builtin_basic", "基本色",
+                "builtin_basic", "Basic",
                 listOf(
                     "#000000", "#FFFFFF", "#FEEBD0", "#FFF000", "#FFA500", "#FF4500", "#E60000", "#990000",
                     "#99CC00", "#339900", "#009944", "#00A0E9", "#0068B7", "#1D2088", "#601986", "#4A225D"
                 )
             ),
             ColorPaletteItem(
-                "builtin_morandi", "莫兰迪",
+                "builtin_morandi", "Morandi",
                 listOf(
                     "#B8A18F", "#9C8578", "#827065", "#A0A59A", "#8B958D", "#737F79", "#A1A0B0", "#838294",
                     "#978D7E", "#847A6B", "#6F6659", "#B49F82", "#A18A6C", "#8B7457", "#9C7C7C", "#806363"
@@ -1604,6 +1636,7 @@ class PaintViewModel : ViewModel() {
         if (collab.isActive) {
             leaveCollabRoom(synchronousNativeStop = true)
         }
+        resetPluginRuntimeState()
         renderThread?.quitSafely()
         unregisterMemoryPressureCallbacks()
         renderThread = null
@@ -1776,7 +1809,8 @@ class PaintViewModel : ViewModel() {
             // 连续盖印反而失真，走后方硬拦截。橡皮擦不参与 (挖除语义无法用叠加表达)。
             // tip 不可解码 (如 GIH 动画笔尖) 时渲染侧回落 TIER_2 发丝线。
             if (toolId == "brush" && !isDottedStampFamily(presetName) &&
-                (grp == "水彩" || grp == "纹理与排线" || grp == "绘画" ||
+                (grp == BrushGroupIds.WATERCOLOR || grp == BrushGroupIds.TEXTURE ||
+                    grp == BrushGroupIds.PAINT ||
                     presetName.contains("Water", ignoreCase = true) ||
                     presetName.contains("Wet", ignoreCase = true))
             ) {
@@ -1789,7 +1823,10 @@ class PaintViewModel : ViewModel() {
             // 水彩/湿墨类真机实测: 假线 (纯色/固定宽) 与真墨 (纹理/混色/低流量) 形状颜色流量全对不上,
             // "错误的早期反馈"比"无预览"更伤跟手感 (同 WET-INK-EXPERIMENT.md 的替换跳变教训),
             // 故恢复硬拦截, 保持纯真墨管线。保真预览需像素级湿墨方案, 不在此路径。
-            val hardExcludedGroups = setOf("印章与喷溅", "特效与滤镜", "形状", "水彩", "混合")
+            val hardExcludedGroups = setOf(
+                BrushGroupIds.STAMP, BrushGroupIds.FX, BrushGroupIds.SHAPE,
+                BrushGroupIds.WATERCOLOR, BrushGroupIds.BLEND,
+            )
             if (hardExcludedGroups.contains(grp)) return PredictionFidelityTier.NONE
 
             if (presetName.contains("Stamp", ignoreCase = true) ||
@@ -1810,11 +1847,11 @@ class PaintViewModel : ViewModel() {
             }
 
             // 4. TIER_1 严格白名单准入 (仅基础纯色勾线、圆笔、墨水、标记笔，全段空窗回填)
-            val isWhitelistedGroup = grp == "基础" || grp == "勾线" || grp == "马克笔"
+            val isWhitelistedGroup = grp == BrushGroupIds.BASIC || grp == BrushGroupIds.INK ||
+                grp == BrushGroupIds.MARKER
             val isTextureActive = textureEnabled
             val isLowFlowOrOpacity = (flow > 0.0 && flow < 0.60) || opacity < 0.60
-            val isSoftOrAirbrush = grp == "喷枪" ||
-                presetName.contains("Airbrush", ignoreCase = true) ||
+            val isSoftOrAirbrush = presetName.contains("Airbrush", ignoreCase = true) ||
                 presetName.contains("Soft", ignoreCase = true) ||
                 presetName.contains("Fuzzy", ignoreCase = true) ||
                 presetName.contains("Blur", ignoreCase = true)
@@ -1948,6 +1985,16 @@ class PaintViewModel : ViewModel() {
             }
         }
         pendingCoreOps.decrementPositive()
+        if (n > 0) {
+            // 插件笔画事件旁路: 每批只取最后一个采样点 (PluginStrokeEvents 内部再做 32ms 节流)
+            val strokeEvtBase = (n - 1) * STROKE_SAMPLE_STRIDE
+            com.reverie.paint.core.plugin.PluginStrokeEvents.post(
+                com.reverie.paint.core.plugin.PluginStrokeEvents.TYPE_MOVE,
+                strokeDrainCoords[strokeEvtBase],
+                strokeDrainCoords[strokeEvtBase + 1],
+                strokeDrainCoords[strokeEvtBase + 2],
+            )
+        }
         val tKritaStartNs = android.os.SystemClock.elapsedRealtimeNanos()
         val painted = n > 0 && try {
             ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)
@@ -2281,36 +2328,6 @@ class PaintViewModel : ViewModel() {
     internal var lastThumbRefreshNs = 0L
     internal var pendingThumbLayerIds: MutableSet<Long>? = null
     internal var pendingThumbRefreshAll: Boolean = false
-    val blendModes =
-        listOf(
-            "normal" to "正常",
-            "erase" to "擦除",
-            "darken" to "变暗",
-            "multiply" to "正片叠底",
-            "burn" to "颜色加深",
-            "linear_burn" to "线性加深",
-            "lighten" to "变亮",
-            "screen" to "滤色",
-            "dodge" to "颜色减淡",
-            "linear_dodge" to "线性减淡",
-            "add" to "增加",
-            "luminosity_sai" to "发光 (SAI)",
-            "glow" to "发光",
-            "overlay" to "叠加",
-            "soft_light" to "柔光",
-            "hard_light" to "强光",
-            "vivid_light" to "亮光",
-            "pin_light" to "点光",
-            "linear light" to "线性光",
-            "difference" to "差值",
-            "exclusion" to "排除",
-            "subtract" to "减去",
-            "divide" to "划分",
-            "hue" to "色相",
-            "saturation" to "饱和度",
-            "color" to "颜色",
-            "value" to "明度",
-        )
     var pickerCurrentLayerOnly by mutableStateOf(false)
     var isFilterAdjustActive by mutableStateOf(false)
 

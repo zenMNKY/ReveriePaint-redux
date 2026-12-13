@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.BrushPresetInfo
+import com.reverie.paint.core.BrushGroupIds
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.applyTool
 import com.reverie.paint.core.selectBrushPreset
@@ -79,6 +80,7 @@ import com.reverie.paint.core.getOrderedFavoriteBrushes
 import com.reverie.paint.core.fitQuickBrushInsideHost
 import com.reverie.paint.core.persistQuickBrushState
 import com.reverie.paint.core.reapplyQuickBrushAnchor
+import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 
 private data class QuickBrushCollapseTransition(
     val originX: Float,
@@ -438,6 +440,9 @@ fun QuickBrushWindow(
                                 contentPadding = PaddingValues(vertical = (2f * uiScale).dp),
                             ) {
                                 items(favoritePresets, key = { it.name }) { preset ->
+                                    val groupLabel = brushCategoryDisplayName(
+                                        preset.group.ifBlank { BrushGroupIds.FAVORITE },
+                                    )
                                     QuickBrushItem(
                                         preset = preset,
                                         isSelected = vm.currentToolId == Tool.BRUSH.id && preset.index == vm.brushPresetIndex,
@@ -451,7 +456,7 @@ fun QuickBrushWindow(
                                         },
                                         onLongClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            toastText = "${preset.group.ifBlank { "常用" }} · ${preset.name}"
+                                            toastText = "$groupLabel · ${preset.name}"
                                             toastRevision++
                                         },
                                     )
@@ -525,6 +530,9 @@ fun QuickBrushWindow(
                                 contentPadding = PaddingValues(horizontal = (2f * uiScale).dp),
                             ) {
                                 items(favoritePresets, key = { it.name }) { preset ->
+                                    val groupLabel = brushCategoryDisplayName(
+                                        preset.group.ifBlank { BrushGroupIds.FAVORITE },
+                                    )
                                     QuickBrushItem(
                                         preset = preset,
                                         isSelected = vm.currentToolId == Tool.BRUSH.id && preset.index == vm.brushPresetIndex,
@@ -538,7 +546,7 @@ fun QuickBrushWindow(
                                         },
                                         onLongClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            toastText = "${preset.group.ifBlank { "常用" }} · ${preset.name}"
+                                            toastText = "$groupLabel · ${preset.name}"
                                             toastRevision++
                                         },
                                     )
