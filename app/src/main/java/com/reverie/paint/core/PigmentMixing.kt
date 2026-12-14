@@ -44,6 +44,14 @@ object PigmentMixing {
     /** 0 calls, 1 mixed, 2 other colour format, 3 other blend mode, 4 locked channel. */
     fun stat(which: Int): Long = if (loaded && available) PigmentNative.nativeStat(which) else 0L
 
+    /** Format and blend mode names of the first blend that was not mixed. */
+    fun rejected(): String {
+        fun unpack(v: Long) = (0 until 8).map { ((v shr (8 * it)) and 0xff).toInt() }
+            .takeWhile { it != 0 }.map { it.toChar() }.joinToString("")
+        if (stat(2) + stat(3) == 0L) return ""
+        return "\nformat: ${unpack(stat(5))}, blend: ${unpack(stat(6))}"
+    }
+
     private fun apply() {
         available = loaded && PigmentNative.nativeSetEnabled(enabled)
     }

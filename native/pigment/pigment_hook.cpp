@@ -50,6 +50,17 @@ std::mutex gMutex;
 
 enum Kind { BAD_FORMAT, BAD_MODE, OVER, COPY };
 
+// Names seen on the first rejected blend, up to 8 ASCII characters packed into
+// a number so they can be read through nativeStat (5 = format, 6 = blend mode).
+std::atomic<long long> gSeenFormat{0}, gSeenMode{0};
+
+long long pack(const QtArray &text) {
+    unsigned long long out = 0;
+    for (int i = 0; i < 8 && i < text.size && text.ptr; ++i)
+        out |= (unsigned long long)(text.ptr[i] & 0x7f) << (8 * i);
+    return (long long)out;
+}
+
 Kind classify(const void *op) {
     static const void *ops[64];
     static Kind kinds[64];
@@ -65,11 +76,16 @@ Kind classify(const void *op) {
     // Any 8-bit RGBA colour space, whatever its profile. String references
     // returned here are read once per op and deliberately not released.
     const void *space = gSpace(op);
-    if (space && equals(gSpaceId(space), u"RGBA", 4)) {
-        QtArray id = gId(op);
+    QtArray id = gId(op);
+    QtArray format = space ? gSpaceId(space) : QtArray{nullptr, u"none", 4};
+    if (equals(format, u"RGBA", 4) || equals(format, u"RGBA8", 5)) {
         if (equals(id, u"normal", 6)) kind = OVER;
         else if (equals(id, u"copy", 4)) kind = COPY;
         else kind = BAD_MODE;
+    }
+    if ((kind == BAD_FORMAT || kind == BAD_MODE) && gSeenFormat.load() == 0) {
+        gSeenMode = pack(id);
+        gSeenFormat = pack(format);
     }
     if (count < 64) { ops[count] = op; kinds[count] = kind; ++count; }
     return kind;
@@ -261,5 +277,7 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetEnabled(JNIEnv *, jclass, jbo
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeStat(JNIEnv *, jclass, jint which) {
+    if (which == 5) return (jlong)gSeenFormat.load();
+    if (which == 6) return (jlong)gSeenMode.load();
     return which >= 0 && which < STATS ? (jlong)gStats[which].load() : 0;
 }

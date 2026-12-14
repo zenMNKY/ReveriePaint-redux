@@ -341,7 +341,7 @@ internal fun ColorTabContent(
                             com.reverie.paint.core.PigmentMixing.stat(2),
                             com.reverie.paint.core.PigmentMixing.stat(3),
                             com.reverie.paint.core.PigmentMixing.stat(4),
-                        )
+                        ) + com.reverie.paint.core.PigmentMixing.rejected()
                     } else {
                         stringResource(R.string.brush_studio_smudge_pigment_unavailable)
                     },
