@@ -2061,6 +2061,9 @@
     <string name="brush_studio_color_darken">Darken</string>
     <string name="brush_studio_smudge_smear_alpha">Smear Alpha</string>
     <string name="brush_studio_smudge_overlay_mode">Sample All Layers (Overlay)</string>
+    <string name="brush_studio_smudge_pigment">Pigment Mixing</string>
+    <string name="brush_studio_smudge_pigment_status">All Color Smudge brushes. Pigment blends so far: %1$d</string>
+    <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_new_engine">Use New Smudge Engine</string>
     <string name="brush_studio_smudge_radius">Smudge Radius</string>
     <string name="brush_studio_paint_thickness">Paint Thickness</string>

@@ -87,3 +87,6 @@ if [ "$SKIP_JNI" = "1" ]; then
 else
 	echo "现在可以直接 ./gradlew assembleDebug 或 assembleRelease 构建"
 fi
+
+# Pigment mixing hook (compiled here; the other libraries are prebuilt)
+bash "$REPO_ROOT/scripts/build_pigment.sh"

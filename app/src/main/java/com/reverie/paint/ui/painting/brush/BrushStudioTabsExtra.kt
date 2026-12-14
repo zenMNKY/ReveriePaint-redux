@@ -328,6 +328,21 @@ internal fun ColorTabContent(
                     onSelect = { vm.updateBrushSmudgeMode(it) },
                 )
 
+                val pigmentContext = androidx.compose.ui.platform.LocalContext.current
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_pigment),
+                    checked = com.reverie.paint.core.PigmentMixing.enabled,
+                    textMain = textMain,
+                    subtitle = if (com.reverie.paint.core.PigmentMixing.available) {
+                        stringResource(
+                            R.string.brush_studio_smudge_pigment_status,
+                            com.reverie.paint.core.PigmentMixing.blendCount(),
+                        )
+                    } else {
+                        stringResource(R.string.brush_studio_smudge_pigment_unavailable)
+                    },
+                ) { com.reverie.paint.core.PigmentMixing.update(pigmentContext, it) }
+
                 StudioSwitchItem(
                     label = stringResource(R.string.brush_studio_smudge_smear_alpha),
                     checked = vm.brushSmudgeSmearAlpha,

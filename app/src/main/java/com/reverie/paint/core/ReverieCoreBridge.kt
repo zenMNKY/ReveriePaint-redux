@@ -83,6 +83,7 @@ object ReverieCoreBridge {
         initQtAndroid()
         System.loadLibrary("reverie_jni")
         mainActivity?.let { act ->
+            PigmentMixing.onEngineLoaded(act)
             CrashHandler.init(act)
             val swapDir = java.io.File(act.cacheDir, "swap").apply { mkdirs() }
             try {
