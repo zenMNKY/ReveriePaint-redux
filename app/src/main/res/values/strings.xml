@@ -2062,7 +2062,7 @@
     <string name="brush_studio_smudge_smear_alpha">Smear Alpha</string>
     <string name="brush_studio_smudge_overlay_mode">Sample All Layers (Overlay)</string>
     <string name="brush_studio_smudge_pigment">Pigment Mixing</string>
-    <string name="brush_studio_smudge_pigment_status">All Color Smudge brushes. Pigment blends so far: %1$d</string>
+    <string name="brush_studio_smudge_pigment_status">All Color Smudge brushes. Calls %1$d, mixed %2$d, other format %3$d, other mode %4$d, locked %5$d</string>
     <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_new_engine">Use New Smudge Engine</string>
     <string name="brush_studio_smudge_radius">Smudge Radius</string>

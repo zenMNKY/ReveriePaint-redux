@@ -5,7 +5,7 @@ package com.reverie.paint.core;
 final class PigmentNative {
     static native boolean nativeSetEnabled(boolean enabled);
 
-    static native long nativeBlendCount();
+    static native long nativeStat(int which);
 
     private PigmentNative() {}
 }

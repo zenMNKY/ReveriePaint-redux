@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 /** Pigment mixing switch for the Color Smudge engine (test version: one setting for all brushes). */
 object PigmentMixing {
     private const val PREFS = "pigment_mixing"
-    private const val KEY = "enabled"
+    private const val KEY = "enabled_v2"
 
     var enabled by mutableStateOf(false)
         private set
@@ -41,7 +41,8 @@ object PigmentMixing {
         apply()
     }
 
-    fun blendCount(): Long = if (loaded && available) PigmentNative.nativeBlendCount() else 0L
+    /** 0 calls, 1 mixed, 2 other colour format, 3 other blend mode, 4 locked channel. */
+    fun stat(which: Int): Long = if (loaded && available) PigmentNative.nativeStat(which) else 0L
 
     private fun apply() {
         available = loaded && PigmentNative.nativeSetEnabled(enabled)

@@ -34,21 +34,21 @@ using CompositeFn = void (*)(const void *self, uint8_t *dst, int dstStride,
                              int rows, int cols, float opacity, const QtArray &flags);
 using IdFn = QtArray (*)(const void *);
 using SpaceFn = const void *(*)(const void *);
-using RegistryFn = void *(*)();
-using Rgb8Fn = const void *(*)(void *, const void *);
+using SpaceIdFn = QtArray (*)(const void *);
 
 CompositeFn gOriginal = nullptr;
 IdFn gId = nullptr;
 SpaceFn gSpace = nullptr;
-RegistryFn gRegistry = nullptr;
-Rgb8Fn gRgb8 = nullptr;
+SpaceIdFn gSpaceId = nullptr;
 
 std::atomic<bool> gEnabled{false};
 std::atomic<bool> gInstalled{false};
-std::atomic<long long> gBlends{0};
+// Shown in Brush Studio, to see on the device where a blend call ends up.
+enum Stat { CALLS, MIXED, OTHER_FORMAT, OTHER_MODE, LOCKED, STATS };
+std::atomic<long long> gStats[STATS];
 std::mutex gMutex;
 
-enum Kind { OTHER = 0, OVER = 1, COPY = 2 };
+enum Kind { BAD_FORMAT, BAD_MODE, OVER, COPY };
 
 Kind classify(const void *op) {
     static const void *ops[64];
@@ -58,16 +58,18 @@ Kind classify(const void *op) {
     for (int i = 0; i < count; ++i)
         if (ops[i] == op) return kinds[i];
 
-    Kind kind = OTHER;
-    void *registry = gRegistry();
-    if (registry && gSpace(op) == gRgb8(registry, nullptr)) {
-        // id() is read once per op; its string reference is deliberately not released.
+    auto equals = [](const QtArray &a, const char16_t *s, int n) {
+        return a.size == n && a.ptr && std::memcmp(a.ptr, s, n * 2) == 0;
+    };
+    Kind kind = BAD_FORMAT;
+    // Any 8-bit RGBA colour space, whatever its profile. String references
+    // returned here are read once per op and deliberately not released.
+    const void *space = gSpace(op);
+    if (space && equals(gSpaceId(space), u"RGBA", 4)) {
         QtArray id = gId(op);
-        auto is = [&](const char16_t *s, int n) {
-            return id.size == n && id.ptr && std::memcmp(id.ptr, s, n * 2) == 0;
-        };
-        if (is(u"normal", 6)) kind = OVER;
-        else if (is(u"copy", 4)) kind = COPY;
+        if (equals(id, u"normal", 6)) kind = OVER;
+        else if (equals(id, u"copy", 4)) kind = COPY;
+        else kind = BAD_MODE;
     }
     if (count < 64) { ops[count] = op; kinds[count] = kind; ++count; }
     return kind;
@@ -136,15 +138,31 @@ void blendRect(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, int s
     }
 }
 
+// Qt 6 QBitArray: byte 0 counts the unused bits of the last byte.
+bool allChannels(const QtArray &flags) {
+    if (flags.size == 0) return true;
+    const uint8_t *bytes = (const uint8_t *)flags.ptr;
+    const long long bits = (flags.size - 1) * 8 - bytes[0];
+    for (long long i = 0; i < bits; ++i)
+        if (!(bytes[1 + i / 8] & (1 << (i % 8)))) return false;
+    return true;
+}
+
 void hookedComposite(const void *self, uint8_t *dst, int dstStride,
                      const uint8_t *src, int srcStride,
                      const uint8_t *mask, int maskStride,
                      int rows, int cols, float opacity, const QtArray &flags) {
-    // Channel locks (non-empty flags) are left to Krita.
-    if (gEnabled.load(std::memory_order_relaxed) && flags.size == 0 && dst && src) {
-        Kind kind = classify(self);
-        if (kind != OTHER) {
-            gBlends.fetch_add(1, std::memory_order_relaxed);
+    gStats[CALLS].fetch_add(1, std::memory_order_relaxed);
+    if (gEnabled.load(std::memory_order_relaxed) && dst && src) {
+        const Kind kind = classify(self);
+        if (kind == BAD_FORMAT) {
+            gStats[OTHER_FORMAT].fetch_add(1, std::memory_order_relaxed);
+        } else if (kind == BAD_MODE) {
+            gStats[OTHER_MODE].fetch_add(1, std::memory_order_relaxed);
+        } else if (!allChannels(flags)) {
+            gStats[LOCKED].fetch_add(1, std::memory_order_relaxed);
+        } else {
+            gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
             blendRect(kind, dst, dstStride, src, srcStride, mask, maskStride,
                       rows, cols, pigment::clamp01(opacity));
             return;
@@ -215,9 +233,8 @@ bool install() {
     gOriginal = (CompositeFn)dlsym(lib, SYM_COMPOSITE);
     gId = (IdFn)dlsym(lib, "_ZNK13KoCompositeOp2idEv");
     gSpace = (SpaceFn)dlsym(lib, "_ZNK13KoCompositeOp10colorSpaceEv");
-    gRegistry = (RegistryFn)dlsym(lib, "_ZN20KoColorSpaceRegistry8instanceEv");
-    gRgb8 = (Rgb8Fn)dlsym(lib, "_ZN20KoColorSpaceRegistry4rgb8EPK14KoColorProfile");
-    if (!gOriginal || !gId || !gSpace || !gRegistry || !gRgb8) { LOGI("symbol missing"); return false; }
+    gSpaceId = (SpaceIdFn)dlsym(lib, "_ZNK12KoColorSpace2idEv");
+    if (!gOriginal || !gId || !gSpace || !gSpaceId) { LOGI("symbol missing"); return false; }
 
     Search search{nullptr};
     dl_iterate_phdr(findSlot, &search);
@@ -243,6 +260,6 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetEnabled(JNIEnv *, jclass, jbo
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_reverie_paint_core_PigmentNative_nativeBlendCount(JNIEnv *, jclass) {
-    return (jlong)gBlends.load();
+Java_com_reverie_paint_core_PigmentNative_nativeStat(JNIEnv *, jclass, jint which) {
+    return which >= 0 && which < STATS ? (jlong)gStats[which].load() : 0;
 }
