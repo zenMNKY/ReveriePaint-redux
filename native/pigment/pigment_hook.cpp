@@ -48,7 +48,8 @@ enum Stat { CALLS, MIXED, OTHER_FORMAT, OTHER_MODE, LOCKED, STATS };
 std::atomic<long long> gStats[STATS];
 std::mutex gMutex;
 
-enum Kind { BAD_FORMAT, BAD_MODE, OVER, COPY };
+// The *16 kinds are the same blends on 16 bits per channel.
+enum Kind { BAD_FORMAT, BAD_MODE, OVER, COPY, OVER16, COPY16 };
 
 // Names seen on the first rejected blend, up to 8 ASCII characters packed into
 // a number so they can be read through nativeStat (5 = format, 6 = blend mode).
@@ -78,9 +79,11 @@ Kind classify(const void *op) {
     const void *space = gSpace(op);
     QtArray id = gId(op);
     QtArray format = space ? gSpaceId(space) : QtArray{nullptr, u"none", 4};
-    if (equals(format, u"RGBA", 4) || equals(format, u"RGBA8", 5)) {
-        if (equals(id, u"normal", 6)) kind = OVER;
-        else if (equals(id, u"copy", 4)) kind = COPY;
+    const bool bits8 = equals(format, u"RGBA", 4) || equals(format, u"RGBA8", 5);
+    const bool bits16 = equals(format, u"RGBA16", 6);
+    if (bits8 || bits16) {
+        if (equals(id, u"normal", 6)) kind = bits16 ? OVER16 : OVER;
+        else if (equals(id, u"copy", 4)) kind = bits16 ? COPY16 : COPY;
         else kind = BAD_MODE;
     }
     if ((kind == BAD_FORMAT || kind == BAD_MODE) && gSeenFormat.load() == 0) {
@@ -91,40 +94,52 @@ Kind classify(const void *op) {
     return kind;
 }
 
+template <typename T> constexpr float MAX = (float)(T)~(T)0;
+
+template <typename T> inline uint64_t keyOf(const T *p) {
+    return (uint64_t)p[0] | ((uint64_t)p[1] << 16) | ((uint64_t)p[2] << 32);
+}
+
 // Converting sRGB to a spectrum is the slow part, so remember recent colours.
-const pigment::State &stateOf(const uint8_t *bgr) {
-    struct Entry { uint32_t key = 0xffffffffu; pigment::State state; };
-    static thread_local Entry cache[1024];
-    uint32_t key = bgr[0] | (bgr[1] << 8) | (bgr[2] << 16);
-    Entry &e = cache[(key * 2654435761u) >> 22];
+template <typename T> const pigment::State &stateOf(const T *bgr) {
+    struct Entry { uint64_t key = ~0ull; pigment::State state; };
+    static thread_local Entry cache[4096];
+    const uint64_t key = keyOf(bgr);
+    Entry &e = cache[(key * 0x9E3779B97F4A7C15ull) >> 52];
     if (e.key != key) {
         e.key = key;
-        e.state = pigment::encode(bgr[2] / 255.f, bgr[1] / 255.f, bgr[0] / 255.f);
+        e.state = pigment::encode(bgr[2] / MAX<T>, bgr[1] / MAX<T>, bgr[0] / MAX<T>);
     }
     return e.state;
 }
 
-inline uint8_t byteOf(float v) { return (uint8_t)(pigment::clamp01(v) * 255.f + 0.5f); }
+template <typename T> inline T channelOf(float v) {
+    return (T)(pigment::clamp01(v) * MAX<T> + 0.5f);
+}
 
-// Pixels are 8-bit BGRA with straight alpha. A source stride of 0 means one
-// colour used for the whole rectangle.
-void blendRect(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
+// Pixels are BGRA with straight alpha, 8 or 16 bits per channel; the mask is
+// always 8-bit and strides are in bytes. A source stride of 0 means one colour
+// used for the whole rectangle.
+template <typename T>
+void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
                const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
     const int srcStep = srcStride == 0 ? 0 : 4;
-    uint32_t lastDst = 0, lastSrc = 0;
+    // Colours closer than a quarter of an 8-bit step are averaged directly.
+    const int close = sizeof(T) == 2 ? 64 : 0;
+    uint64_t lastDst = ~0ull, lastSrc = ~0ull;
     float lastT = -1.f;
-    uint8_t lastOut[3] = {0, 0, 0};
+    T lastOut[3] = {0, 0, 0};
 
     for (int y = 0; y < rows; ++y) {
-        uint8_t *d = dst + (ptrdiff_t)y * dstStride;
-        const uint8_t *s = src + (ptrdiff_t)y * srcStride;
+        T *d = (T *)(dst + (ptrdiff_t)y * dstStride);
+        const T *s = (const T *)(src + (ptrdiff_t)y * srcStride);
         const uint8_t *m = mask ? mask + (ptrdiff_t)y * maskStride : nullptr;
         for (int x = 0; x < cols; ++x, d += 4, s += srcStep) {
             float f = opacity * (m ? m[x] / 255.f : 1.f);
             if (f <= 0.f) continue;
-            float sa = s[3] / 255.f, da = d[3] / 255.f;
+            float sa = s[3] / MAX<T>, da = d[3] / MAX<T>;
             float outA, t;
-            if (kind == OVER) {
+            if (over) {
                 float a = sa * f;
                 if (a <= 0.f) continue;
                 outA = a + da * (1.f - a);
@@ -135,21 +150,28 @@ void blendRect(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, int s
                 t = sa * f / outA;
             }
             t = pigment::clamp01(t);
-            if (t >= 0.998f) {
+            const int db = (int)s[0] - d[0], dg = (int)s[1] - d[1], dr = (int)s[2] - d[2];
+            if (t >= 0.9999f) {
                 d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
-            } else if (t > 0.002f && (d[0] != s[0] || d[1] != s[1] || d[2] != s[2])) {
-                uint32_t dk = d[0] | (d[1] << 8) | (d[2] << 16);
-                uint32_t sk = s[0] | (s[1] << 8) | (s[2] << 16);
+            } else if (db >= -close && db <= close && dg >= -close && dg <= close &&
+                       dr >= -close && dr <= close) {
+                d[0] = (T)(d[0] + db * t + 0.5f);
+                d[1] = (T)(d[1] + dg * t + 0.5f);
+                d[2] = (T)(d[2] + dr * t + 0.5f);
+            } else {
+                const uint64_t dk = keyOf(d), sk = keyOf(s);
                 if (dk != lastDst || sk != lastSrc || t != lastT) {
                     float rgb[3];
                     pigment::State a = stateOf(d); // copy: the next lookup may reuse the slot
                     pigment::mix(a, stateOf(s), t, rgb);
-                    lastOut[0] = byteOf(rgb[2]); lastOut[1] = byteOf(rgb[1]); lastOut[2] = byteOf(rgb[0]);
+                    lastOut[0] = channelOf<T>(rgb[2]);
+                    lastOut[1] = channelOf<T>(rgb[1]);
+                    lastOut[2] = channelOf<T>(rgb[0]);
                     lastDst = dk; lastSrc = sk; lastT = t;
                 }
                 d[0] = lastOut[0]; d[1] = lastOut[1]; d[2] = lastOut[2];
             }
-            d[3] = byteOf(outA);
+            d[3] = channelOf<T>(outA);
         }
     }
 }
@@ -179,8 +201,9 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
             gStats[LOCKED].fetch_add(1, std::memory_order_relaxed);
         } else {
             gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
-            blendRect(kind, dst, dstStride, src, srcStride, mask, maskStride,
-                      rows, cols, pigment::clamp01(opacity));
+            const auto blend = kind >= OVER16 ? &blendRect<uint16_t> : &blendRect<uint8_t>;
+            blend(kind == OVER || kind == OVER16, dst, dstStride, src, srcStride, mask,
+                  maskStride, rows, cols, pigment::clamp01(opacity));
             return;
         }
     }
