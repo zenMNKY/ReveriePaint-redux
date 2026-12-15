@@ -329,23 +329,61 @@ internal fun ColorTabContent(
                 )
 
                 val pigmentContext = androidx.compose.ui.platform.LocalContext.current
+                val pigmentBrushId = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }?.id
                 StudioSwitchItem(
                     label = stringResource(R.string.brush_studio_smudge_pigment),
-                    checked = com.reverie.paint.core.PigmentMixing.enabled,
+                    checked = com.reverie.paint.core.PigmentMixing.isEnabled(pigmentBrushId),
                     textMain = textMain,
-                    subtitle = if (com.reverie.paint.core.PigmentMixing.available) {
-                        stringResource(
-                            R.string.brush_studio_smudge_pigment_status,
-                            com.reverie.paint.core.PigmentMixing.stat(0),
-                            com.reverie.paint.core.PigmentMixing.stat(1),
-                            com.reverie.paint.core.PigmentMixing.stat(2),
-                            com.reverie.paint.core.PigmentMixing.stat(3),
-                            com.reverie.paint.core.PigmentMixing.stat(4),
-                        ) + com.reverie.paint.core.PigmentMixing.rejected()
-                    } else {
-                        stringResource(R.string.brush_studio_smudge_pigment_unavailable)
-                    },
-                ) { com.reverie.paint.core.PigmentMixing.update(pigmentContext, it) }
+                    subtitle = stringResource(
+                        if (com.reverie.paint.core.PigmentMixing.available) {
+                            R.string.brush_studio_smudge_pigment_status
+                        } else {
+                            R.string.brush_studio_smudge_pigment_unavailable
+                        },
+                    ),
+                ) {
+                    if (pigmentBrushId != null) {
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
+                            s.copy(enabled = it)
+                        }
+                    }
+                }
+
+                val pigmentSettings = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId)
+                if (pigmentBrushId != null && pigmentSettings.enabled) {
+                    StudioSegmentedRow(
+                        label = stringResource(R.string.brush_studio_smudge_brightness),
+                        options = (0..4).map { it to it.toString() },
+                        selected = pigmentSettings.brightness,
+                        textMain = textMain,
+                        textSub = textSub,
+                        onSelect = { v ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(brightness = v) }
+                        },
+                    )
+                    StudioSegmentedRow(
+                        label = stringResource(R.string.brush_studio_smudge_pigment_strength),
+                        options = listOf(0 to "50%", 1 to "75%", 2 to "100%", 3 to "150%", 4 to "200%"),
+                        selected = pigmentSettings.pigment,
+                        textMain = textMain,
+                        textSub = textSub,
+                        onSelect = { v ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(pigment = v) }
+                        },
+                    )
+                    BrushDynamicCurveEditor(
+                        config = pigmentSettings.dynamics,
+                        onConfigChange = { c ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(dynamics = c) }
+                        },
+                        cardBg = cardBg,
+                        borderCol = borderCol,
+                        textMain = textMain,
+                        textSub = textSub,
+                        liveInput = vm.scratchpadLiveInput,
+                        title = stringResource(R.string.brush_studio_dyn_pigment),
+                    )
+                }
 
                 StudioSwitchItem(
                     label = stringResource(R.string.brush_studio_smudge_smear_alpha),

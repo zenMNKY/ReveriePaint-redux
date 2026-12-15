@@ -54,6 +54,7 @@ constexpr float CMF[3][BANDS] = {
 struct State {
     float ks[BANDS];
     float luminance;
+    float linearY; // luminance of the original colour in linear light
 };
 
 inline float clamp01(float v) { return std::min(1.0f, std::max(0.0f, v)); }
@@ -89,14 +90,19 @@ inline State encode(float sr, float sg, float sb) {
         x += CMF[0][i] * refl; y += CMF[1][i] * refl; z += CMF[2][i] * refl;
     }
     st.luminance = std::max(2.220446e-16f, y);
+    st.linearY = 0.2126f * lin[0] + 0.7152f * lin[1] + 0.0722f * lin[2];
     return st;
 }
 
 // Mixes two encoded colours; t = amount of b. Writes sRGB 0..1.
-inline void mix(const State &a, const State &b, float t, float out[3]) {
-    const float ca = (1.0f - t) * (1.0f - t) * a.luminance;
-    const float cb = t * t * b.luminance;
-    const float inv = 1.0f / (ca + cb);
+// tintA / tintB are the tinting strengths of the two paints (1 = normal).
+// brightness (0..1) moves the result's luminance towards the plain linear-light
+// average of the two colours, which lightens the dark middle of spectral mixes.
+inline void mix(const State &a, const State &b, float t, float out[3],
+                float tintA = 1.0f, float tintB = 1.0f, float brightness = 0.0f) {
+    const float ca = (1.0f - t) * (1.0f - t) * tintA * tintA * a.luminance;
+    const float cb = t * t * tintB * tintB * b.luminance;
+    const float inv = 1.0f / std::max(ca + cb, 1e-30f);
     float x = 0, y = 0, z = 0;
     for (int i = 0; i < BANDS; ++i) {
         const float ks = (a.ks[i] * ca + b.ks[i] * cb) * inv;
@@ -106,6 +112,14 @@ inline void mix(const State &a, const State &b, float t, float out[3]) {
     }
     float rgb[3];
     toRgb(x, y, z, rgb);
+    if (brightness > 0.0f) {
+        const float target = (1.0f - t) * a.linearY + t * b.linearY;
+        const float current = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2];
+        if (current > 1e-6f) {
+            const float gain = std::min(4.0f, std::max(1.0f, (current + brightness * (target - current)) / current));
+            for (int k = 0; k < 3; ++k) rgb[k] *= gain;
+        }
+    }
     for (int k = 0; k < 3; ++k) out[k] = toSrgb(clamp01(rgb[k]));
 }
 

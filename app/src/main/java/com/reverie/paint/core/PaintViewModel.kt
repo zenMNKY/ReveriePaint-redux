@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -1588,6 +1589,16 @@ class PaintViewModel : ViewModel() {
     init {
         currentInstance = this
         startRenderThread()
+        // Pigment mixing is saved per brush; follow whichever brush is current.
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow {
+                brushPresets.firstOrNull { it.index == brushPresetIndex }?.id
+            }.distinctUntilChanged().collect { PigmentMixing.selectBrush(it) }
+        }
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { brushColor }
+                .distinctUntilChanged().collect { PigmentMixing.setBrushColor(it) }
+        }
         // 前缓冲内容保留能力的后台探测 (十毫秒级), 进入画布前结论早已就绪。
         com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck()
     }
@@ -1996,6 +2007,7 @@ class PaintViewModel : ViewModel() {
             )
         }
         val tKritaStartNs = android.os.SystemClock.elapsedRealtimeNanos()
+        if (n > 0) PigmentMixing.onPressure(strokeDrainCoords[(n - 1) * STROKE_SAMPLE_STRIDE + 2])
         val painted = n > 0 && try {
             ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)
         } catch (_: Throwable) {
@@ -2046,6 +2058,7 @@ class PaintViewModel : ViewModel() {
                 lastDocY = strokeDrainCoords[(extra - 1) * STROKE_SAMPLE_STRIDE + 1]
                 lastSampleTime = strokeDrainTimes[extra - 1]
                 val tMergeStartNs = android.os.SystemClock.elapsedRealtimeNanos()
+                PigmentMixing.onPressure(strokeDrainCoords[(extra - 1) * STROKE_SAMPLE_STRIDE + 2])
                 try {
                     ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, extra)
                 } catch (_: Throwable) {

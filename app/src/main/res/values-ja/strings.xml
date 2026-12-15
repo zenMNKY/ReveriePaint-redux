@@ -4129,8 +4129,11 @@
     <string name="brush_studio_smudge_smear_alpha">アルファを混ぜる (Smear Alpha)</string>
     <string name="brush_studio_smudge_overlay_mode">全レイヤーを参照 (Overlay Mode)</string>
     <string name="brush_studio_smudge_pigment">顔料混色</string>
-    <string name="brush_studio_smudge_pigment_status">すべての混色ブラシに適用。呼出 %1$d、混色 %2$d、他形式 %3$d、他モード %4$d、ロック %5$d</string>
+    <string name="brush_studio_smudge_pigment_status">実際の顔料のように混色します。このブラシにのみ保存されます。</string>
     <string name="brush_studio_smudge_pigment_unavailable">このビルドでは使用できません</string>
+    <string name="brush_studio_smudge_brightness">明るさ</string>
+    <string name="brush_studio_smudge_pigment_strength">顔料</string>
+    <string name="brush_studio_dyn_pigment">顔料ダイナミクス</string>
     <string name="brush_studio_smudge_new_engine">新混色エンジン</string>
     <string name="brush_studio_smudge_radius">にじみサンプル半径</string>
     <string name="brush_studio_paint_thickness">絵具の厚み (Paint Thickness)</string>

@@ -42,6 +42,13 @@ SpaceFn gSpace = nullptr;
 SpaceIdFn gSpaceId = nullptr;
 
 std::atomic<bool> gEnabled{false};
+std::atomic<float> gBrightness{0.0f};   // 0..1, see pigment::mix
+std::atomic<float> gStrength{1.0f};     // tinting strength of the brush paint
+std::atomic<float> gPressure{1.0f};     // latest pen pressure, 0..1
+std::atomic<bool> gDynamics{false};     // strength follows the pressure curve
+std::atomic<uint32_t> gBrushRgb{0x01000000u}; // 0x00RRGGBB; bit 24 set = unknown
+float gCurve[33];                        // pressure curve, evenly spaced samples
+constexpr int CURVE_SAMPLES = 33;
 std::atomic<bool> gInstalled{false};
 // Shown in Brush Studio, to see on the device where a blend call ends up.
 enum Stat { CALLS, MIXED, OTHER_FORMAT, OTHER_MODE, LOCKED, STATS };
@@ -120,9 +127,34 @@ template <typename T> inline T channelOf(float v) {
 // Pixels are BGRA with straight alpha, 8 or 16 bits per channel; the mask is
 // always 8-bit and strides are in bytes. A source stride of 0 means one colour
 // used for the whole rectangle.
+// Tinting strength of the brush paint for this dab (pressure curve applied).
+float paintStrength() {
+    float s = gStrength.load(std::memory_order_relaxed);
+    if (gDynamics.load(std::memory_order_relaxed)) {
+        const float p = pigment::clamp01(gPressure.load(std::memory_order_relaxed)) * (CURVE_SAMPLES - 1);
+        const int i = std::min((int)p, CURVE_SAMPLES - 2);
+        s *= gCurve[i] + (gCurve[i + 1] - gCurve[i]) * (p - i);
+    }
+    return std::max(0.05f, s);
+}
+
+// A single-colour source that equals the brush colour is fresh paint from the
+// brush; anything else is paint already on the canvas.
+template <typename T>
+bool isBrushPaint(const T *s, int srcStride) {
+    const uint32_t brush = gBrushRgb.load(std::memory_order_relaxed);
+    if (srcStride != 0 || (brush >> 24) != 0) return false;
+    const int shift = sizeof(T) == 2 ? 8 : 0;
+    const int r = s[2] >> shift, g = s[1] >> shift, b = s[0] >> shift;
+    return std::abs(r - (int)((brush >> 16) & 255)) <= 2 && std::abs(g - (int)((brush >> 8) & 255)) <= 2 &&
+           std::abs(b - (int)(brush & 255)) <= 2;
+}
+
 template <typename T>
 void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
                const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
+    const float brightness = gBrightness.load(std::memory_order_relaxed);
+    const float srcTint = isBrushPaint((const T *)src, srcStride) ? paintStrength() : 1.0f;
     const int srcStep = srcStride == 0 ? 0 : 4;
     // Colours closer than a quarter of an 8-bit step are averaged directly.
     const int close = sizeof(T) == 2 ? 64 : 0;
@@ -163,7 +195,7 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
                 if (dk != lastDst || sk != lastSrc || t != lastT) {
                     float rgb[3];
                     pigment::State a = stateOf(d); // copy: the next lookup may reuse the slot
-                    pigment::mix(a, stateOf(s), t, rgb);
+                    pigment::mix(a, stateOf(s), t, rgb, 1.0f, srcTint, brightness);
                     lastOut[0] = channelOf<T>(rgb[2]);
                     lastOut[1] = channelOf<T>(rgb[1]);
                     lastOut[2] = channelOf<T>(rgb[0]);
@@ -292,10 +324,28 @@ bool install() {
 
 } // namespace
 
+// curve: null, or CURVE_SAMPLES floats of the pressure curve (0..1 scale factors).
+// rgb: current brush colour as 0xRRGGBB.
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_PigmentNative_nativeSetEnabled(JNIEnv *, jclass, jboolean enabled) {
+Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, jboolean enabled,
+                                                          jfloat brightness, jfloat strength,
+                                                          jfloatArray curve, jint rgb) {
+    gBrightness = brightness;
+    gStrength = strength;
+    gBrushRgb = (uint32_t)rgb & 0x00ffffffu;
+    if (curve) {
+        env->GetFloatArrayRegion(curve, 0, CURVE_SAMPLES, gCurve);
+        gDynamics = true;
+    } else {
+        gDynamics = false;
+    }
     gEnabled = enabled == JNI_TRUE;
     return install() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeSetPressure(JNIEnv *, jclass, jfloat pressure) {
+    gPressure.store(pressure, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT jlong JNICALL

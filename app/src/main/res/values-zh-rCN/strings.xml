@@ -2062,8 +2062,11 @@
     <string name="brush_studio_smudge_smear_alpha">涂抹透明通道 (Smear Alpha)</string>
     <string name="brush_studio_smudge_overlay_mode">采样全部图层 (Overlay Mode)</string>
     <string name="brush_studio_smudge_pigment">颜料混色</string>
-    <string name="brush_studio_smudge_pigment_status">作用于所有混色涂抹笔刷。调用 %1$d，混合 %2$d，其他格式 %3$d，其他模式 %4$d，通道锁定 %5$d</string>
+    <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色，仅对此笔刷生效并保存。</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
+    <string name="brush_studio_smudge_brightness">亮度</string>
+    <string name="brush_studio_smudge_pigment_strength">颜料浓度</string>
+    <string name="brush_studio_dyn_pigment">颜料浓度动态</string>
     <string name="brush_studio_smudge_new_engine">新版混色引擎</string>
     <string name="brush_studio_smudge_radius">涂抹采样半径</string>
     <string name="brush_studio_paint_thickness">颜料厚涂 (Paint Thickness)</string>
