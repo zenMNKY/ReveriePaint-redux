@@ -118,6 +118,10 @@ inline void mix(const State &a, const State &b, float t, float out[3],
         if (current > 1e-6f) {
             const float gain = std::min(4.0f, std::max(1.0f, (current + brightness * (target - current)) / current));
             for (int k = 0; k < 3; ++k) rgb[k] *= gain;
+            // Lighter mixes also get a little less saturated, as in Clip Studio's
+            // brightness correction.
+            const float grey = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2];
+            for (int k = 0; k < 3; ++k) rgb[k] += (grey - rgb[k]) * 0.10f * brightness;
         }
     }
     for (int k = 0; k < 3; ++k) out[k] = toSrgb(clamp01(rgb[k]));

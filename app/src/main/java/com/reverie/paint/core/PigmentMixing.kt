@@ -17,8 +17,8 @@ data class PigmentSettings(
     val enabled: Boolean = false,
     /** 0..4, index into [PigmentMixing.BRIGHTNESS_LEVELS]. */
     val brightness: Int = 0,
-    /** 0..4, index into [PigmentMixing.PIGMENT_LEVELS]. */
-    val pigment: Int = 2,
+    /** Tinting strength of the brush paint, 0.25..3 (1 = 100%). */
+    val intensity: Float = 1f,
     /** How pen pressure changes the pigment strength. */
     val dynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentStrength"),
 )
@@ -30,11 +30,14 @@ object PigmentMixing {
     private const val KEY_OLD_ENABLED = "brushes"
     private const val CURVE_SAMPLES = 33
 
-    /** Brightness steps: how far the result moves towards a plain linear-light average. */
-    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.1f, 0.25f, 0.45f, 0.7f)
+    /**
+     * Brightness steps: how far each blend moves towards a plain linear-light average.
+     * The lift is applied on every dab, so it builds up while smearing; keep the top step gentle.
+     */
+    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.07f, 0.15f, 0.27f, 0.4f)
 
-    /** Pigment (tinting strength) presets: 50%, 75%, 100%, 150%, 200%. */
-    val PIGMENT_LEVELS = floatArrayOf(0.5f, 0.75f, 1f, 1.5f, 2f)
+    /** The previous build saved five presets instead of a slider value. */
+    private val LEGACY_PIGMENT_LEVELS = floatArrayOf(0.5f, 0.75f, 1f, 1.5f, 2f)
 
     private var settings by mutableStateOf<Map<String, PigmentSettings>>(emptyMap())
     private var currentId: String? = null
@@ -124,7 +127,7 @@ object PigmentMixing {
         available = PigmentNative.nativeSetParams(
             s.enabled,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
-            PIGMENT_LEVELS[s.pigment.coerceIn(0, 4)],
+            s.intensity.coerceIn(0.25f, 3f),
             curve,
             brushRgb,
         )
@@ -133,7 +136,7 @@ object PigmentMixing {
     private fun encode(s: PigmentSettings) = JSONObject()
         .put("on", s.enabled)
         .put("brightness", s.brightness)
-        .put("pigment", s.pigment)
+        .put("intensity", s.intensity.toDouble())
         .put(
             "dyn",
             JSONObject()
@@ -148,12 +151,19 @@ object PigmentMixing {
                 ),
         )
 
+    private fun readIntensity(o: JSONObject): Float =
+        if (o.has("intensity")) {
+            o.optDouble("intensity", 1.0).toFloat()
+        } else {
+            LEGACY_PIGMENT_LEVELS[o.optInt("pigment", 2).coerceIn(0, 4)]
+        }
+
     private fun decode(o: JSONObject): PigmentSettings {
         val base = PigmentSettings()
         val d = o.optJSONObject("dyn") ?: return base.copy(
             enabled = o.optBoolean("on"),
             brightness = o.optInt("brightness", 0),
-            pigment = o.optInt("pigment", 2),
+            intensity = readIntensity(o),
         )
         val pts = d.optJSONArray("points")?.let { arr ->
             (0 until arr.length()).map { CurvePoint(arr.getJSONArray(it).getDouble(0).toFloat(), arr.getJSONArray(it).getDouble(1).toFloat()) }
@@ -161,7 +171,7 @@ object PigmentMixing {
         return base.copy(
             enabled = o.optBoolean("on"),
             brightness = o.optInt("brightness", 0),
-            pigment = o.optInt("pigment", 2),
+            intensity = readIntensity(o),
             dynamics = base.dynamics.copy(
                 enabled = d.optBoolean("on"),
                 sensorId = d.optString("sensor", base.dynamics.sensorId),

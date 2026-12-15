@@ -2061,12 +2061,12 @@
     <string name="brush_studio_color_darken">Darken</string>
     <string name="brush_studio_smudge_smear_alpha">Smear Alpha</string>
     <string name="brush_studio_smudge_overlay_mode">Sample All Layers (Overlay)</string>
-    <string name="brush_studio_smudge_pigment">Pigment Mixing</string>
+    <string name="brush_studio_smudge_pigment">Spectral</string>
     <string name="brush_studio_smudge_pigment_status">Mixes paint like real pigment. Saved for this brush only.</string>
     <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_brightness">Brightness</string>
-    <string name="brush_studio_smudge_pigment_strength">Pigment</string>
-    <string name="brush_studio_dyn_pigment">Pigment Dynamics</string>
+    <string name="brush_studio_smudge_intensity">Intensity</string>
+    <string name="brush_studio_dyn_pigment">Intensity Dynamics</string>
     <string name="brush_studio_smudge_new_engine">Use New Smudge Engine</string>
     <string name="brush_studio_smudge_radius">Smudge Radius</string>
     <string name="brush_studio_paint_thickness">Paint Thickness</string>

@@ -176,6 +176,202 @@ internal fun ColorTabContent(
         it.first.equals(vm.brushColorSourceType, ignoreCase = true)
     }?.second ?: R.string.brush_studio_color_src_plain
 
+    // 2. ColorSmudge 混色涂抹引擎全量参数
+    StudioGroupCard(stringResource(R.string.brush_studio_color_smudge_title)) {
+        StudioGated(studioGateReason(vm, ControlId.SMUDGE_LENGTH), textSub) {
+            Column {
+                StudioSegmentedRow(
+                    label = stringResource(R.string.brush_studio_smudge_mode),
+                    options = listOf(
+                        0 to stringResource(R.string.brush_studio_smudge_mode_smearing),
+                        1 to stringResource(R.string.brush_studio_smudge_mode_dulling),
+                    ),
+                    selected = vm.brushSmudgeMode,
+                    textMain = textMain,
+                    textSub = textSub,
+                    onSelect = { vm.updateBrushSmudgeMode(it) },
+                )
+
+                val pigmentContext = androidx.compose.ui.platform.LocalContext.current
+                val pigmentBrushId = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }?.id
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_pigment),
+                    checked = com.reverie.paint.core.PigmentMixing.isEnabled(pigmentBrushId),
+                    textMain = textMain,
+                    subtitle = stringResource(
+                        if (com.reverie.paint.core.PigmentMixing.available) {
+                            R.string.brush_studio_smudge_pigment_status
+                        } else {
+                            R.string.brush_studio_smudge_pigment_unavailable
+                        },
+                    ),
+                ) {
+                    if (pigmentBrushId != null) {
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
+                            s.copy(enabled = it)
+                        }
+                    }
+                }
+
+                val pigmentSettings = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId)
+                if (pigmentBrushId != null && pigmentSettings.enabled) {
+                    StudioSegmentedRow(
+                        label = stringResource(R.string.brush_studio_smudge_brightness),
+                        options = (0..4).map { it to it.toString() },
+                        selected = pigmentSettings.brightness,
+                        textMain = textMain,
+                        textSub = textSub,
+                        onSelect = { v ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(brightness = v) }
+                        },
+                    )
+                    StudioSliderItem(
+                        label = stringResource(R.string.brush_studio_smudge_intensity),
+                        value = pigmentSettings.intensity.toDouble(),
+                        min = 0.25,
+                        max = 3.0,
+                        isPercent = true,
+                        textMain = textMain,
+                        textSub = textSub,
+                    ) { v ->
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) {
+                            it.copy(intensity = v.toFloat())
+                        }
+                    }
+                    BrushDynamicCurveEditor(
+                        config = pigmentSettings.dynamics,
+                        onConfigChange = { c ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(dynamics = c) }
+                        },
+                        cardBg = cardBg,
+                        borderCol = borderCol,
+                        textMain = textMain,
+                        textSub = textSub,
+                        liveInput = vm.scratchpadLiveInput,
+                        title = stringResource(R.string.brush_studio_dyn_pigment),
+                    )
+                    StudioInnerDivider()
+                }
+
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_smear_alpha),
+                    checked = vm.brushSmudgeSmearAlpha,
+                    textMain = textMain,
+                ) { vm.updateBrushSmudgeSmearAlpha(it) }
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_overlay_mode),
+                    checked = vm.brushSmudgeOverlayMode,
+                    textMain = textMain,
+                ) { vm.updateBrushSmudgeOverlayMode(it) }
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_new_engine),
+                    checked = vm.brushSmudgeUseNewEngine,
+                    textMain = textMain,
+                ) { vm.updateBrushSmudgeUseNewEngine(it) }
+
+                StudioInnerDivider()
+
+                StudioSliderItem(
+                    label = stringResource(R.string.brush_studio_color_smudge_length),
+                    value = vm.brushSmudgeLength,
+                    min = 0.0,
+                    max = 1.0,
+                    isPercent = true,
+                    textMain = textMain,
+                    textSub = textSub,
+                ) { vm.updateBrushSmudgeLength(it) }
+                BrushDynamicCurveEditor(
+                    config = vm.getBrushDynamicOption("SmudgeRate"),
+                    onConfigChange = { vm.updateBrushDynamicOption(it) },
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    textMain = textMain,
+                    textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput,
+                    title = stringResource(R.string.brush_studio_dyn_smudge_length),
+                )
+
+                StudioInnerDivider()
+
+                StudioSliderItem(
+                    label = stringResource(R.string.brush_studio_color_rate),
+                    value = vm.brushColorRate,
+                    min = 0.0,
+                    max = 1.0,
+                    isPercent = true,
+                    textMain = textMain,
+                    textSub = textSub,
+                ) { vm.updateBrushColorRate(it) }
+                BrushDynamicCurveEditor(
+                    config = vm.getBrushDynamicOption("ColorRate"),
+                    onConfigChange = { vm.updateBrushDynamicOption(it) },
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    textMain = textMain,
+                    textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput,
+                    title = stringResource(R.string.brush_studio_dyn_color_rate),
+                )
+
+                StudioInnerDivider()
+
+                val radiusMax = if (vm.brushSmudgeUseNewEngine) 1.0 else 3.0
+                StudioSliderItem(
+                    label = stringResource(R.string.brush_studio_smudge_radius),
+                    value = vm.brushSmudgeRadius.coerceIn(0.0, radiusMax),
+                    min = 0.0,
+                    max = radiusMax,
+                    isPercent = true,
+                    textMain = textMain,
+                    textSub = textSub,
+                ) { vm.updateBrushSmudgeRadius(it) }
+                BrushDynamicCurveEditor(
+                    config = vm.getBrushDynamicOption("SmudgeRadius"),
+                    onConfigChange = { vm.updateBrushDynamicOption(it) },
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    textMain = textMain,
+                    textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput,
+                    title = stringResource(R.string.brush_studio_dyn_smudge_radius),
+                )
+
+                StudioInnerDivider()
+
+                StudioSliderItem(
+                    label = stringResource(R.string.brush_studio_paint_thickness),
+                    value = vm.brushPaintThickness,
+                    min = 0.0,
+                    max = 1.0,
+                    isPercent = true,
+                    textMain = textMain,
+                    textSub = textSub,
+                ) { vm.updateBrushPaintThickness(it) }
+                StudioSegmentedRow(
+                    label = stringResource(R.string.brush_studio_thickness_mode),
+                    options = listOf(
+                        2 to stringResource(R.string.brush_studio_thickness_overlay),
+                        1 to stringResource(R.string.brush_studio_thickness_overwrite),
+                    ),
+                    selected = vm.brushPaintThicknessMode,
+                    textMain = textMain,
+                    textSub = textSub,
+                    onSelect = { vm.updateBrushPaintThicknessMode(it) },
+                )
+                BrushDynamicCurveEditor(
+                    config = vm.getBrushDynamicOption("PaintThickness"),
+                    onConfigChange = { vm.updateBrushDynamicOption(it) },
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    textMain = textMain,
+                    textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput,
+                    title = stringResource(R.string.brush_studio_dyn_paint_thickness),
+                )
+            }
+        }
+    }
+
     // 1. 色彩来源、混色与抖动
     StudioGroupCard(stringResource(R.string.brush_studio_color_jitter_title)) {
         StudioSelectorRow(
@@ -310,198 +506,6 @@ internal fun ColorTabContent(
             liveInput = vm.scratchpadLiveInput,
             title = stringResource(R.string.brush_studio_dyn_val),
         )
-    }
-
-    // 2. ColorSmudge 混色涂抹引擎全量参数
-    StudioGroupCard(stringResource(R.string.brush_studio_color_smudge_title)) {
-        StudioGated(studioGateReason(vm, ControlId.SMUDGE_LENGTH), textSub) {
-            Column {
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_smudge_mode),
-                    options = listOf(
-                        0 to stringResource(R.string.brush_studio_smudge_mode_smearing),
-                        1 to stringResource(R.string.brush_studio_smudge_mode_dulling),
-                    ),
-                    selected = vm.brushSmudgeMode,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushSmudgeMode(it) },
-                )
-
-                val pigmentContext = androidx.compose.ui.platform.LocalContext.current
-                val pigmentBrushId = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }?.id
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_pigment),
-                    checked = com.reverie.paint.core.PigmentMixing.isEnabled(pigmentBrushId),
-                    textMain = textMain,
-                    subtitle = stringResource(
-                        if (com.reverie.paint.core.PigmentMixing.available) {
-                            R.string.brush_studio_smudge_pigment_status
-                        } else {
-                            R.string.brush_studio_smudge_pigment_unavailable
-                        },
-                    ),
-                ) {
-                    if (pigmentBrushId != null) {
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
-                            s.copy(enabled = it)
-                        }
-                    }
-                }
-
-                val pigmentSettings = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId)
-                if (pigmentBrushId != null && pigmentSettings.enabled) {
-                    StudioSegmentedRow(
-                        label = stringResource(R.string.brush_studio_smudge_brightness),
-                        options = (0..4).map { it to it.toString() },
-                        selected = pigmentSettings.brightness,
-                        textMain = textMain,
-                        textSub = textSub,
-                        onSelect = { v ->
-                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(brightness = v) }
-                        },
-                    )
-                    StudioSegmentedRow(
-                        label = stringResource(R.string.brush_studio_smudge_pigment_strength),
-                        options = listOf(0 to "50%", 1 to "75%", 2 to "100%", 3 to "150%", 4 to "200%"),
-                        selected = pigmentSettings.pigment,
-                        textMain = textMain,
-                        textSub = textSub,
-                        onSelect = { v ->
-                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(pigment = v) }
-                        },
-                    )
-                    BrushDynamicCurveEditor(
-                        config = pigmentSettings.dynamics,
-                        onConfigChange = { c ->
-                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(dynamics = c) }
-                        },
-                        cardBg = cardBg,
-                        borderCol = borderCol,
-                        textMain = textMain,
-                        textSub = textSub,
-                        liveInput = vm.scratchpadLiveInput,
-                        title = stringResource(R.string.brush_studio_dyn_pigment),
-                    )
-                }
-
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_smear_alpha),
-                    checked = vm.brushSmudgeSmearAlpha,
-                    textMain = textMain,
-                ) { vm.updateBrushSmudgeSmearAlpha(it) }
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_overlay_mode),
-                    checked = vm.brushSmudgeOverlayMode,
-                    textMain = textMain,
-                ) { vm.updateBrushSmudgeOverlayMode(it) }
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_new_engine),
-                    checked = vm.brushSmudgeUseNewEngine,
-                    textMain = textMain,
-                ) { vm.updateBrushSmudgeUseNewEngine(it) }
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_color_smudge_length),
-                    value = vm.brushSmudgeLength,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushSmudgeLength(it) }
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("SmudgeRate"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_smudge_length),
-                )
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_color_rate),
-                    value = vm.brushColorRate,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushColorRate(it) }
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("ColorRate"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_color_rate),
-                )
-
-                StudioInnerDivider()
-
-                val radiusMax = if (vm.brushSmudgeUseNewEngine) 1.0 else 3.0
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_smudge_radius),
-                    value = vm.brushSmudgeRadius.coerceIn(0.0, radiusMax),
-                    min = 0.0,
-                    max = radiusMax,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushSmudgeRadius(it) }
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("SmudgeRadius"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_smudge_radius),
-                )
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_paint_thickness),
-                    value = vm.brushPaintThickness,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushPaintThickness(it) }
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_thickness_mode),
-                    options = listOf(
-                        2 to stringResource(R.string.brush_studio_thickness_overlay),
-                        1 to stringResource(R.string.brush_studio_thickness_overwrite),
-                    ),
-                    selected = vm.brushPaintThicknessMode,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushPaintThicknessMode(it) },
-                )
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("PaintThickness"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_paint_thickness),
-                )
-            }
-        }
     }
 
     if (showColorSourcePicker) {

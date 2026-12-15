@@ -2061,12 +2061,12 @@
     <string name="brush_studio_color_darken">变暗系数 (Darken)</string>
     <string name="brush_studio_smudge_smear_alpha">涂抹透明通道 (Smear Alpha)</string>
     <string name="brush_studio_smudge_overlay_mode">采样全部图层 (Overlay Mode)</string>
-    <string name="brush_studio_smudge_pigment">颜料混色</string>
+    <string name="brush_studio_smudge_pigment">光谱混色</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色，仅对此笔刷生效并保存。</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
-    <string name="brush_studio_smudge_pigment_strength">颜料浓度</string>
-    <string name="brush_studio_dyn_pigment">颜料浓度动态</string>
+    <string name="brush_studio_smudge_intensity">浓度</string>
+    <string name="brush_studio_dyn_pigment">浓度动态</string>
     <string name="brush_studio_smudge_new_engine">新版混色引擎</string>
     <string name="brush_studio_smudge_radius">涂抹采样半径</string>
     <string name="brush_studio_paint_thickness">颜料厚涂 (Paint Thickness)</string>
