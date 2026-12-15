@@ -34,7 +34,7 @@ object PigmentMixing {
      * Brightness steps: how far each blend moves towards a plain linear-light average.
      * The lift is applied on every dab, so it builds up while smearing; keep the top step gentle.
      */
-    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.07f, 0.15f, 0.27f, 0.4f)
+    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.09f, 0.19f, 0.34f, 0.5f)
 
     /** The previous build saved five presets instead of a slider value. */
     private val LEGACY_PIGMENT_LEVELS = floatArrayOf(0.5f, 0.75f, 1f, 1.5f, 2f)
