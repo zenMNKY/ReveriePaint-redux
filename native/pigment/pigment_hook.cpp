@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Redirects the blend call made by Krita's Color Smudge engine to pigment mixing.
 // Only the call slot inside libkritacolorsmudgepaintop.so is changed, so other
 // brush engines, layer blending and filters are not affected.
@@ -103,9 +103,9 @@ template <typename T> inline uint64_t keyOf(const T *p) {
 // Converting sRGB to a spectrum is the slow part, so remember recent colours.
 template <typename T> const pigment::State &stateOf(const T *bgr) {
     struct Entry { uint64_t key = ~0ull; pigment::State state; };
-    static thread_local Entry cache[4096];
+    static thread_local Entry cache[2048];
     const uint64_t key = keyOf(bgr);
-    Entry &e = cache[(key * 0x9E3779B97F4A7C15ull) >> 52];
+    Entry &e = cache[(key * 0x9E3779B97F4A7C15ull) >> 53];
     if (e.key != key) {
         e.key = key;
         e.state = pigment::encode(bgr[2] / MAX<T>, bgr[1] / MAX<T>, bgr[0] / MAX<T>);
