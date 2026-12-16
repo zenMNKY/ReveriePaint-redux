@@ -199,7 +199,9 @@ internal fun ColorTabContent(
                     checked = com.reverie.paint.core.PigmentMixing.isEnabled(pigmentBrushId),
                     textMain = textMain,
                     subtitle = stringResource(
-                        if (com.reverie.paint.core.PigmentMixing.available) {
+                        if (vm.brushSmudgeUseNewEngine) {
+                            R.string.brush_studio_smudge_pigment_new_engine
+                        } else if (com.reverie.paint.core.PigmentMixing.available) {
                             R.string.brush_studio_smudge_pigment_status
                         } else {
                             R.string.brush_studio_smudge_pigment_unavailable
@@ -228,8 +230,8 @@ internal fun ColorTabContent(
                     StudioSliderItem(
                         label = stringResource(R.string.brush_studio_smudge_intensity),
                         value = pigmentSettings.intensity.toDouble(),
-                        min = 0.25,
-                        max = 3.0,
+                        min = 0.0,
+                        max = 1.5,
                         isPercent = true,
                         textMain = textMain,
                         textSub = textSub,

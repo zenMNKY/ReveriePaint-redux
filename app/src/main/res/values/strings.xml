@@ -2063,6 +2063,7 @@
     <string name="brush_studio_smudge_overlay_mode">Sample All Layers (Overlay)</string>
     <string name="brush_studio_smudge_pigment">Spectral</string>
     <string name="brush_studio_smudge_pigment_status">Mixes paint like real pigment. Saved for this brush only.</string>
+    <string name="brush_studio_smudge_pigment_new_engine">Not used while "Use New Smudge Engine" is on.</string>
     <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_brightness">Brightness</string>
     <string name="brush_studio_smudge_intensity">Intensity</string>

@@ -2063,6 +2063,7 @@
     <string name="brush_studio_smudge_overlay_mode">采样全部图层 (Overlay Mode)</string>
     <string name="brush_studio_smudge_pigment">光谱混色</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色，仅对此笔刷生效并保存。</string>
+    <string name="brush_studio_smudge_pigment_new_engine">开启“使用新涂抹引擎”时不生效。</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
     <string name="brush_studio_smudge_intensity">浓度</string>

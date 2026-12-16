@@ -17,7 +17,7 @@ data class PigmentSettings(
     val enabled: Boolean = false,
     /** 0..4, index into [PigmentMixing.BRIGHTNESS_LEVELS]. */
     val brightness: Int = 0,
-    /** Tinting strength of the brush paint, 0.25..3 (1 = 100%). */
+    /** Tinting strength of the brush paint, 0..1.5 (1 = 100%, spectral.js's default). */
     val intensity: Float = 1f,
     /** How pen pressure changes the pigment strength. */
     val dynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentStrength"),
@@ -127,7 +127,7 @@ object PigmentMixing {
         available = PigmentNative.nativeSetParams(
             s.enabled,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
-            s.intensity.coerceIn(0.25f, 3f),
+            s.intensity.coerceIn(0f, 1.5f),
             curve,
             brushRgb,
         )

@@ -116,7 +116,7 @@ inline void mix(const State &a, const State &b, float t, float out[3],
         const float target = (1.0f - t) * a.linearY + t * b.linearY;
         const float current = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2];
         if (current > 1e-6f) {
-            const float gain = std::min(4.0f, std::max(1.0f, (current + brightness * (target - current)) / current));
+            const float gain = std::min(2.0f, std::max(1.0f, (current + brightness * (target - current)) / current));
             for (int k = 0; k < 3; ++k) rgb[k] *= gain;
             // Lighter mixes also get a little less saturated, as in Clip Studio's
             // brightness correction.

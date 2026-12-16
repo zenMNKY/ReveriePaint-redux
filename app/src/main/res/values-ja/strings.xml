@@ -4130,6 +4130,7 @@
     <string name="brush_studio_smudge_overlay_mode">全レイヤーを参照 (Overlay Mode)</string>
     <string name="brush_studio_smudge_pigment">スペクトル</string>
     <string name="brush_studio_smudge_pigment_status">実際の顔料のように混色します。このブラシにのみ保存されます。</string>
+    <string name="brush_studio_smudge_pigment_new_engine">「新しい混色エンジンを使う」がオンの間は使われません。</string>
     <string name="brush_studio_smudge_pigment_unavailable">このビルドでは使用できません</string>
     <string name="brush_studio_smudge_brightness">明るさ</string>
     <string name="brush_studio_smudge_intensity">濃度</string>
