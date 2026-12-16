@@ -4131,6 +4131,10 @@
     <string name="brush_studio_smudge_pigment">スペクトル</string>
     <string name="brush_studio_smudge_pigment_status">実際の顔料のように混色します。このブラシにのみ保存されます。</string>
     <string name="brush_studio_smudge_pigment_new_engine">「新しい混色エンジンを使う」がオンの間は使われません。</string>
+    <string name="brush_studio_smudge_ink">Ink Studio</string>
+    <string name="brush_studio_smudge_ink_status">Ink Studio の混色モデルを使います。混色モデルは同時に 1 つだけオンにできます。</string>
+    <string name="brush_studio_smudge_mypaint">MyPaint</string>
+    <string name="brush_studio_smudge_mypaint_status">libmypaint の顔料モデルで混色します。混色モデルは同時に 1 つだけオンにできます。</string>
     <string name="brush_studio_smudge_pigment_unavailable">このビルドでは使用できません</string>
     <string name="brush_studio_smudge_brightness">明るさ</string>
     <string name="brush_studio_smudge_intensity">濃度</string>

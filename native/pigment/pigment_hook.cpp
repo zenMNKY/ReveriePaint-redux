@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include "ink_mix.h"
+#include "mypaint_mix.h"
 #include "pigment_mix.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "ReveriePigment", __VA_ARGS__)
@@ -41,7 +43,9 @@ IdFn gId = nullptr;
 SpaceFn gSpace = nullptr;
 SpaceIdFn gSpaceId = nullptr;
 
-std::atomic<bool> gEnabled{false};
+// 0 = off, 1 = spectral.js, 2 = Ink Studio, 3 = libmypaint
+enum Mode { MODE_OFF = 0, MODE_SPECTRAL = 1, MODE_INK = 2, MODE_MYPAINT = 3 };
+std::atomic<int> gMode{MODE_OFF};
 std::atomic<float> gBrightness{0.0f};   // 0..1, see pigment::mix
 std::atomic<float> gStrength{1.0f};     // tinting strength of the brush paint
 std::atomic<float> gPressure{1.0f};     // latest pen pressure, 0..1
@@ -101,6 +105,31 @@ Kind classify(const void *op) {
     return kind;
 }
 
+// The two mixing models behind one interface. Ink Studio's model has no
+// tinting strength or brightness, so they ignore those arguments.
+struct SpectralModel {
+    using State = pigment::State;
+    static State encode(float r, float g, float b) { return pigment::encode(r, g, b); }
+    static void mix(const State &a, const State &b, float t, float out[3], float tintB, float brightness) {
+        pigment::mix(a, b, t, out, 1.0f, tintB, brightness);
+    }
+};
+struct InkModel {
+    using State = inkmix::State;
+    static State encode(float r, float g, float b) { return inkmix::encode(r, g, b); }
+    static void mix(const State &a, const State &b, float t, float out[3], float, float) {
+        inkmix::mix(a, b, t, out);
+    }
+};
+
+struct MypaintModel {
+    using State = mypaintmix::State;
+    static State encode(float r, float g, float b) { return mypaintmix::encode(r, g, b); }
+    static void mix(const State &a, const State &b, float t, float out[3], float, float) {
+        mypaintmix::mix(a, b, t, out);
+    }
+};
+
 template <typename T> constexpr float MAX = (float)(T)~(T)0;
 
 template <typename T> inline uint64_t keyOf(const T *p) {
@@ -108,14 +137,14 @@ template <typename T> inline uint64_t keyOf(const T *p) {
 }
 
 // Converting sRGB to a spectrum is the slow part, so remember recent colours.
-template <typename T> const pigment::State &stateOf(const T *bgr) {
-    struct Entry { uint64_t key = ~0ull; pigment::State state; };
+template <typename M, typename T> const typename M::State &stateOf(const T *bgr) {
+    struct Entry { uint64_t key = ~0ull; typename M::State state; };
     static thread_local Entry cache[2048];
     const uint64_t key = keyOf(bgr);
     Entry &e = cache[(key * 0x9E3779B97F4A7C15ull) >> 53];
     if (e.key != key) {
         e.key = key;
-        e.state = pigment::encode(bgr[2] / MAX<T>, bgr[1] / MAX<T>, bgr[0] / MAX<T>);
+        e.state = M::encode(bgr[2] / MAX<T>, bgr[1] / MAX<T>, bgr[0] / MAX<T>);
     }
     return e.state;
 }
@@ -150,7 +179,7 @@ bool isBrushPaint(const T *s, int srcStride) {
            std::abs(b - (int)(brush & 255)) <= 2;
 }
 
-template <typename T>
+template <typename M, typename T>
 void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
                const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
     const float brightness = gBrightness.load(std::memory_order_relaxed);
@@ -194,8 +223,8 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
                 const uint64_t dk = keyOf(d), sk = keyOf(s);
                 if (dk != lastDst || sk != lastSrc || t != lastT) {
                     float rgb[3];
-                    pigment::State a = stateOf(d); // copy: the next lookup may reuse the slot
-                    pigment::mix(a, stateOf(s), t, rgb, 1.0f, srcTint, brightness);
+                    typename M::State a = stateOf<M>(d); // copy: the next lookup may reuse the slot
+                    M::mix(a, stateOf<M>(s), t, rgb, srcTint, brightness);
                     lastOut[0] = channelOf<T>(rgb[2]);
                     lastOut[1] = channelOf<T>(rgb[1]);
                     lastOut[2] = channelOf<T>(rgb[0]);
@@ -223,7 +252,8 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
                      const uint8_t *mask, int maskStride,
                      int rows, int cols, float opacity, const QtArray &flags) {
     gStats[CALLS].fetch_add(1, std::memory_order_relaxed);
-    if (gEnabled.load(std::memory_order_relaxed) && dst && src) {
+    const int mode = gMode.load(std::memory_order_relaxed);
+    if (mode != MODE_OFF && dst && src) {
         const Kind kind = classify(self);
         if (kind == BAD_FORMAT) {
             gStats[OTHER_FORMAT].fetch_add(1, std::memory_order_relaxed);
@@ -233,7 +263,12 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
             gStats[LOCKED].fetch_add(1, std::memory_order_relaxed);
         } else {
             gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
-            const auto blend = kind >= OVER16 ? &blendRect<uint16_t> : &blendRect<uint8_t>;
+            const bool wide = kind >= OVER16;
+            const auto blend = mode == MODE_INK
+                ? (wide ? &blendRect<InkModel, uint16_t> : &blendRect<InkModel, uint8_t>)
+                : mode == MODE_MYPAINT
+                ? (wide ? &blendRect<MypaintModel, uint16_t> : &blendRect<MypaintModel, uint8_t>)
+                : (wide ? &blendRect<SpectralModel, uint16_t> : &blendRect<SpectralModel, uint8_t>);
             blend(kind == OVER || kind == OVER16, dst, dstStride, src, srcStride, mask,
                   maskStride, rows, cols, pigment::clamp01(opacity));
             return;
@@ -324,10 +359,11 @@ bool install() {
 
 } // namespace
 
+// mode: 0 off, 1 spectral.js, 2 Ink Studio, 3 libmypaint.
 // curve: null, or CURVE_SAMPLES floats of the pressure curve (0..1 scale factors).
 // rgb: current brush colour as 0xRRGGBB.
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, jboolean enabled,
+Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, jint mode,
                                                           jfloat brightness, jfloat strength,
                                                           jfloatArray curve, jint rgb) {
     gBrightness = brightness;
@@ -339,7 +375,7 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, j
     } else {
         gDynamics = false;
     }
-    gEnabled = enabled == JNI_TRUE;
+    gMode = mode;
     return install() ? JNI_TRUE : JNI_FALSE;
 }
 

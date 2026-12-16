@@ -2064,6 +2064,10 @@
     <string name="brush_studio_smudge_pigment">Spectral</string>
     <string name="brush_studio_smudge_pigment_status">Mixes paint like real pigment. Saved for this brush only.</string>
     <string name="brush_studio_smudge_pigment_new_engine">Not used while "Use New Smudge Engine" is on.</string>
+    <string name="brush_studio_smudge_ink">Ink Studio</string>
+    <string name="brush_studio_smudge_ink_status">Mixes paint with Ink Studio\'s model. Only one mixing model can be on.</string>
+    <string name="brush_studio_smudge_mypaint">MyPaint</string>
+    <string name="brush_studio_smudge_mypaint_status">Mixes paint with libmypaint\'s pigment model. Only one mixing model can be on.</string>
     <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_brightness">Brightness</string>
     <string name="brush_studio_smudge_intensity">Intensity</string>

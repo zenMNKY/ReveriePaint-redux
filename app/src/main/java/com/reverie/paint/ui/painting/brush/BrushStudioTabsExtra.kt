@@ -210,7 +210,48 @@ internal fun ColorTabContent(
                 ) {
                     if (pigmentBrushId != null) {
                         com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
-                            s.copy(enabled = it)
+                            s.copy(enabled = it, ink = if (it) false else s.ink, mypaint = if (it) false else s.mypaint)
+                        }
+                    }
+                }
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_ink),
+                    checked = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId).ink,
+                    textMain = textMain,
+                    subtitle = stringResource(
+                        if (vm.brushSmudgeUseNewEngine) {
+                            R.string.brush_studio_smudge_pigment_new_engine
+                        } else if (com.reverie.paint.core.PigmentMixing.available) {
+                            R.string.brush_studio_smudge_ink_status
+                        } else {
+                            R.string.brush_studio_smudge_pigment_unavailable
+                        },
+                    ),
+                ) {
+                    if (pigmentBrushId != null) {
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
+                            s.copy(ink = it, enabled = if (it) false else s.enabled, mypaint = if (it) false else s.mypaint)
+                        }
+                    }
+                }
+
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_mypaint),
+                    checked = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId).mypaint,
+                    textMain = textMain,
+                    subtitle = stringResource(
+                        if (vm.brushSmudgeUseNewEngine) {
+                            R.string.brush_studio_smudge_pigment_new_engine
+                        } else if (com.reverie.paint.core.PigmentMixing.available) {
+                            R.string.brush_studio_smudge_mypaint_status
+                        } else {
+                            R.string.brush_studio_smudge_pigment_unavailable
+                        },
+                    ),
+                ) {
+                    if (pigmentBrushId != null) {
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
+                            s.copy(mypaint = it, enabled = if (it) false else s.enabled, ink = if (it) false else s.ink)
                         }
                     }
                 }

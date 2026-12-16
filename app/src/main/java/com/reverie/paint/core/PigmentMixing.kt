@@ -14,10 +14,15 @@ import org.json.JSONObject
 
 /** Pigment settings of one brush. */
 data class PigmentSettings(
+    /** Spectral (spectral.js) mixing. At most one of [enabled], [ink] and [mypaint] is on. */
     val enabled: Boolean = false,
+    /** Ink Studio's mixing model. */
+    val ink: Boolean = false,
+    /** libmypaint's pigment mixing. */
+    val mypaint: Boolean = false,
     /** 0..4, index into [PigmentMixing.BRIGHTNESS_LEVELS]. */
     val brightness: Int = 0,
-    /** Tinting strength of the brush paint, 0..1.5 (1 = 100%, spectral.js's default). */
+    /** Tinting strength of the brush paint, 0..1 (1 = 100%, spectral.js's default). */
     val intensity: Float = 1f,
     /** How pen pressure changes the pigment strength. */
     val dynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentStrength"),
@@ -34,7 +39,7 @@ object PigmentMixing {
      * Brightness steps: how far each blend moves towards a plain linear-light average.
      * The lift is applied on every dab, so it builds up while smearing; keep the top step gentle.
      */
-    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.09f, 0.19f, 0.34f, 0.5f)
+    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.08f, 0.17f, 0.31f, 0.45f)
 
     /** The previous build saved five presets instead of a slider value. */
     private val LEGACY_PIGMENT_LEVELS = floatArrayOf(0.5f, 0.75f, 1f, 1.5f, 2f)
@@ -125,9 +130,9 @@ object PigmentMixing {
         val curve = if (usePressure) FloatArray(CURVE_SAMPLES) { dyn.evaluate(it / (CURVE_SAMPLES - 1f)) } else null
         pressureActive = usePressure
         available = PigmentNative.nativeSetParams(
-            s.enabled,
+            if (s.mypaint) 3 else if (s.ink) 2 else if (s.enabled) 1 else 0,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
-            s.intensity.coerceIn(0f, 1.5f),
+            s.intensity.coerceIn(0f, 1f),
             curve,
             brushRgb,
         )
@@ -135,6 +140,8 @@ object PigmentMixing {
 
     private fun encode(s: PigmentSettings) = JSONObject()
         .put("on", s.enabled)
+        .put("ink", s.ink)
+        .put("mypaint", s.mypaint)
         .put("brightness", s.brightness)
         .put("intensity", s.intensity.toDouble())
         .put(
@@ -162,6 +169,8 @@ object PigmentMixing {
         val base = PigmentSettings()
         val d = o.optJSONObject("dyn") ?: return base.copy(
             enabled = o.optBoolean("on"),
+            ink = o.optBoolean("ink"),
+            mypaint = o.optBoolean("mypaint"),
             brightness = o.optInt("brightness", 0),
             intensity = readIntensity(o),
         )
@@ -170,6 +179,8 @@ object PigmentMixing {
         }
         return base.copy(
             enabled = o.optBoolean("on"),
+            ink = o.optBoolean("ink"),
+            mypaint = o.optBoolean("mypaint"),
             brightness = o.optInt("brightness", 0),
             intensity = readIntensity(o),
             dynamics = base.dynamics.copy(

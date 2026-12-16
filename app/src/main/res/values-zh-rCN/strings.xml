@@ -2064,6 +2064,10 @@
     <string name="brush_studio_smudge_pigment">光谱混色</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色，仅对此笔刷生效并保存。</string>
     <string name="brush_studio_smudge_pigment_new_engine">开启“使用新涂抹引擎”时不生效。</string>
+    <string name="brush_studio_smudge_ink">Ink Studio 混色</string>
+    <string name="brush_studio_smudge_ink_status">使用 Ink Studio 的混色模型。同一时间只能开启一种混色模型。</string>
+    <string name="brush_studio_smudge_mypaint">MyPaint 混色</string>
+    <string name="brush_studio_smudge_mypaint_status">使用 libmypaint 的颜料混色模型。同一时间只能开启一种混色模型。</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
     <string name="brush_studio_smudge_intensity">浓度</string>
