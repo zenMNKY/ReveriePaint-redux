@@ -26,8 +26,10 @@ data class PigmentSettings(
     val richnessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentRichness"),
     /** 0..1: how fast the brush picks up canvas colour and gets dirty (0 = stays clean). */
     val dirtiness: Float = 0f,
-    /** On: the loaded colour comes through when pressing hard. Off: the brush always shows its dirty colour. */
+    /** On: every stroke starts with the main colour. Off: a stroke starts with the colour the brush has become. */
     val preserveLoaded: Boolean = true,
+    /** Test switch: mixing falls back to a plain blend on nearly transparent pixels. */
+    val alphaFade: Boolean = false,
     val dirtinessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentDirtiness"),
 )
 
@@ -39,7 +41,7 @@ object PigmentMixing {
     private const val CURVE_SAMPLES = 33
 
     /** Brightness steps: how far each blend moves towards the average luminance of its two colours. */
-    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.08f, 0.17f, 0.31f, 0.45f)
+    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.05f, 0.10f, 0.18f, 0.25f)
 
     private var settings by mutableStateOf<Map<String, PigmentSettings>>(emptyMap())
     private var currentId: String? = null
@@ -110,6 +112,11 @@ object PigmentMixing {
         push()
     }
 
+    /** Call when a new stroke begins, before its first dab. */
+    fun onStrokeStart() {
+        if (loaded && available) PigmentNative.nativeStrokeStart()
+    }
+
     /** Latest pen pressure, called from the stroke input path just before dabs are painted. */
     fun onPressure(pressure: Float) {
         if (pressureActive) PigmentNative.nativeSetPressure(pressure)
@@ -160,6 +167,7 @@ object PigmentMixing {
             s.richness.coerceIn(0f, 1f),
             s.dirtiness.coerceIn(0f, 1f),
             s.preserveLoaded,
+            s.alphaFade,
             curveWet,
             curveRich,
             curveDirt,
@@ -204,6 +212,7 @@ object PigmentMixing {
             .put("dynRich", encodeDyn(s.richnessDynamics))
             .put("dirt", s.dirtiness.toDouble())
             .put("preserve", s.preserveLoaded)
+            .put("alphaFade", s.alphaFade)
             .put("dynDirt", encodeDyn(s.dirtinessDynamics))
     }
 
@@ -226,6 +235,7 @@ object PigmentMixing {
             richnessDynamics = decodeDyn(o.optJSONObject("dynRich"), base.richnessDynamics),
             dirtiness = o.optDouble("dirt", 0.0).toFloat().coerceIn(0f, 1f),
             preserveLoaded = o.optBoolean("preserve", true),
+            alphaFade = o.optBoolean("alphaFade", false),
             dirtinessDynamics = decodeDyn(o.optJSONObject("dynDirt"), base.dirtinessDynamics),
         )
     }

@@ -313,6 +313,14 @@ internal fun ColorTabContent(
                     ) {
                         com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(preserveLoaded = it) }
                     }
+                    StudioSwitchItem(
+                        label = stringResource(R.string.brush_studio_smudge_alpha_fade),
+                        checked = pigmentSettings.alphaFade,
+                        textMain = textMain,
+                        subtitle = stringResource(R.string.brush_studio_smudge_alpha_fade_status),
+                    ) {
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(alphaFade = it) }
+                    }
                     StudioInnerDivider()
                 }
 

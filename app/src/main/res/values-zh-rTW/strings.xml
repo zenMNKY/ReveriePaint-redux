@@ -4133,8 +4133,10 @@
     <string name="brush_studio_dyn_richness">濃郁度動態</string>
     <string name="brush_studio_smudge_dirty">髒筆</string>
     <string name="brush_studio_smudge_preserve">保留載入顏色</string>
-    <string name="brush_studio_smudge_preserve_status">開啟：用力按壓時恢復載入的顏色。關閉：筆刷始終顯示已沾上的顏色。</string>
+    <string name="brush_studio_smudge_preserve_status">開啟：每筆都從主色重新開始。關閉：筆畫從筆刷已變成的顏色開始。</string>
     <string name="brush_studio_dyn_dirty">髒筆動態</string>
+    <string name="brush_studio_smudge_alpha_fade">透明度漸隱（測試）</string>
+    <string name="brush_studio_smudge_alpha_fade_status">測試：在近乎透明的像素上使用普通混色，以減少深色邊緣。</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
     <string name="brush_studio_smudge_new_engine">新版混色引擎</string>

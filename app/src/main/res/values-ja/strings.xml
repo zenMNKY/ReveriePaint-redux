@@ -4138,8 +4138,10 @@
     <string name="brush_studio_dyn_richness">リッチネス ダイナミクス</string>
     <string name="brush_studio_smudge_dirty">汚れ筆</string>
     <string name="brush_studio_smudge_preserve">ロード色を保持</string>
-    <string name="brush_studio_smudge_preserve_status">オン：強く押すとロードした色に戻ります。オフ：常に拾った色を表示します。</string>
+    <string name="brush_studio_smudge_preserve_status">オン：ストロークごとにメインカラーから始めます。オフ：ブラシが変わった色から始めます。</string>
     <string name="brush_studio_dyn_dirty">汚れ筆ダイナミクス</string>
+    <string name="brush_studio_smudge_alpha_fade">アルファフェード（テスト）</string>
+    <string name="brush_studio_smudge_alpha_fade_status">テスト：ほぼ透明なピクセルでは通常の混色にして、暗い縁を減らします。</string>
     <string name="brush_studio_smudge_pigment_unavailable">このビルドでは使用できません</string>
     <string name="brush_studio_smudge_brightness">明るさ</string>
     <string name="brush_studio_smudge_new_engine">新混色エンジン</string>
