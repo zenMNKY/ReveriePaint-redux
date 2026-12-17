@@ -6,11 +6,17 @@ final class PigmentNative {
     /**
      * mode: 0 off, 1 pigment mixing. wetness: how strongly the brush paint counts, 0..1.
      * richness: slider value 0..1 (the library maps it to a mixing strength of 0.35..1).
-     * curveWet / curveRich: null, or 33 pressure-curve samples. rgb: brush colour as 0xRRGGBB.
+     * dirtiness: 0..1, how fast the brush gets dirty. preserve: true = the loaded colour comes
+     * through when pressing hard, false = the brush always shows its dirty colour.
+     * curveWet / curveRich / curveDirty: null, or 33 pressure-curve samples.
+     * rgb: brush colour as 0xRRGGBB.
      */
     static native boolean nativeSetParams(
-            int mode, float brightness, float wetness, float richness,
-            float[] curveWet, float[] curveRich, int rgb);
+            int mode, float brightness, float wetness, float richness, float dirtiness,
+            boolean preserve, float[] curveWet, float[] curveRich, float[] curveDirty, int rgb);
+
+    /** Washes the brush: it forgets everything it has picked up. */
+    static native void nativeCleanBrush();
 
     static native void nativeSetPressure(float pressure);
 

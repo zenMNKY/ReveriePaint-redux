@@ -2069,6 +2069,10 @@
     <string name="brush_studio_smudge_richness">Richness</string>
     <string name="brush_studio_dyn_wetness">Wetness Dynamics</string>
     <string name="brush_studio_dyn_richness">Richness Dynamics</string>
+    <string name="brush_studio_smudge_dirty">Dirty Brush</string>
+    <string name="brush_studio_smudge_preserve">Preserve Loaded</string>
+    <string name="brush_studio_smudge_preserve_status">On: pressing hard brings back the loaded colour. Off: the brush always shows the colour it has picked up.</string>
+    <string name="brush_studio_dyn_dirty">Dirty Brush Dynamics</string>
     <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_brightness">Brightness</string>
     <string name="brush_studio_smudge_new_engine">Use New Smudge Engine</string>

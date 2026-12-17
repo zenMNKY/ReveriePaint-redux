@@ -282,6 +282,37 @@ internal fun ColorTabContent(
                         liveInput = vm.scratchpadLiveInput,
                         title = stringResource(R.string.brush_studio_dyn_richness),
                     )
+                    StudioSliderItem(
+                        label = stringResource(R.string.brush_studio_smudge_dirty),
+                        value = pigmentSettings.dirtiness.toDouble(),
+                        min = 0.0,
+                        max = 1.0,
+                        isPercent = true,
+                        textMain = textMain,
+                        textSub = textSub,
+                    ) { v ->
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(dirtiness = v.toFloat()) }
+                    }
+                    BrushDynamicCurveEditor(
+                        config = pigmentSettings.dirtinessDynamics,
+                        onConfigChange = { c ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(dirtinessDynamics = c) }
+                        },
+                        cardBg = cardBg,
+                        borderCol = borderCol,
+                        textMain = textMain,
+                        textSub = textSub,
+                        liveInput = vm.scratchpadLiveInput,
+                        title = stringResource(R.string.brush_studio_dyn_dirty),
+                    )
+                    StudioSwitchItem(
+                        label = stringResource(R.string.brush_studio_smudge_preserve),
+                        checked = pigmentSettings.preserveLoaded,
+                        textMain = textMain,
+                        subtitle = stringResource(R.string.brush_studio_smudge_preserve_status),
+                    ) {
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(preserveLoaded = it) }
+                    }
                     StudioInnerDivider()
                 }
 

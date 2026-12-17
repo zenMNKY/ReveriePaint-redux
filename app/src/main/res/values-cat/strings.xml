@@ -4132,6 +4132,10 @@
     <string name="brush_studio_smudge_richness">浓郁度</string>
     <string name="brush_studio_dyn_wetness">湿润度动态</string>
     <string name="brush_studio_dyn_richness">浓郁度动态</string>
+    <string name="brush_studio_smudge_dirty">脏笔</string>
+    <string name="brush_studio_smudge_preserve">保留载入颜色</string>
+    <string name="brush_studio_smudge_preserve_status">开启：用力按压时恢复载入的颜色。关闭：笔刷始终显示已沾上的颜色。</string>
+    <string name="brush_studio_dyn_dirty">脏笔动态</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
     <string name="brush_studio_smudge_new_engine">新版混色引擎</string>

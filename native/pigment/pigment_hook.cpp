@@ -51,7 +51,10 @@ std::atomic<float> gPressure{1.0f};     // latest pen pressure, 0..1
 std::atomic<bool> gWetDynamics{false};  // wetness follows its pressure curve
 std::atomic<bool> gRichDynamics{false}; // richness follows its pressure curve
 std::atomic<uint32_t> gBrushRgb{0x01000000u}; // 0x00RRGGBB; bit 24 set = unknown
-float gCurveWet[33], gCurveRich[33];     // pressure curves, evenly spaced samples
+std::atomic<float> gDirtiness{0.0f};    // 0..1, how fast the brush gets dirty (0 = stays clean)
+std::atomic<bool> gPreserve{true};      // true: the loaded colour comes through (hard press); false: always dirty
+std::atomic<bool> gDirtDynamics{false}; // dirtiness follows its pressure curve
+float gCurveWet[33], gCurveRich[33], gCurveDirty[33]; // pressure curves, evenly spaced samples
 constexpr int CURVE_SAMPLES = 33;
 constexpr float MIN_RICHNESS = 0.35f;    // richness slider 0..1 maps to strength 0.35..1
 std::atomic<bool> gInstalled{false};
@@ -205,12 +208,79 @@ inline void brighten(float rgb[3], const float dc[3], const float sc[3], float t
     for (int c = 0; c < 3; ++c) rgb[c] = toSrgbF(lin[c]);
 }
 
+// What the brush has picked up. It is kept across dabs and strokes until the brush changes.
+struct DirtState { float weight = 0.0f; float rgb[3] = {0, 0, 0}; };
+DirtState gDirt;
+std::mutex gDirtMutex;
+
+// Called for the dab that adds the loaded paint. The brush first picks up the colour of
+// the canvas it is on and gets dirtier by `dirtiness`; the dirt then contaminates the
+// picked-up colour (dst), mixed with the pigment method. When "preserve loaded" is off the
+// loaded paint itself is contaminated too. Returns the paint colour to use.
+template <typename T>
+const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *paint, T out[4]) {
+    float amount = gDirtiness.load(std::memory_order_relaxed);
+    if (gDirtDynamics.load(std::memory_order_relaxed)) amount *= curveAt(gCurveDirty);
+    float weight, dirtRgb[3];
+    {
+        std::lock_guard<std::mutex> lock(gDirtMutex);
+        if (amount > 0.0f) {
+            // Average colour of the canvas under the brush, weighted by alpha.
+            float sum[3] = {0, 0, 0}, sumA = 0;
+            const int stepY = std::max(1, rows / 8), stepX = std::max(1, cols / 8);
+            for (int y = 0; y < rows; y += stepY) {
+                const T *p = (const T *)(dst + (ptrdiff_t)y * dstStride);
+                for (int x = 0; x < cols; x += stepX) {
+                    const float a = p[x * 4 + 3] / MAX<T>;
+                    sum[0] += p[x * 4 + 2] / MAX<T> * a; sum[1] += p[x * 4 + 1] / MAX<T> * a;
+                    sum[2] += p[x * 4 + 0] / MAX<T> * a; sumA += a;
+                }
+            }
+            if (sumA > 0.0f) {
+                const float c[3] = {sum[0] / sumA, sum[1] / sumA, sum[2] / sumA};
+                if (gDirt.weight < 0.001f) {
+                    for (int k = 0; k < 3; ++k) gDirt.rgb[k] = c[k];
+                } else {
+                    float mixed[3];
+                    InkModel::mix(InkModel::encode(gDirt.rgb[0], gDirt.rgb[1], gDirt.rgb[2]),
+                                  InkModel::encode(c[0], c[1], c[2]), 0.25f, mixed, 1.0f, mixingStrength());
+                    for (int k = 0; k < 3; ++k) gDirt.rgb[k] = mixed[k];
+                }
+                gDirt.weight += (1.0f - gDirt.weight) * std::min(1.0f, amount) * 0.15f;
+            }
+        }
+        weight = gDirt.weight;
+        for (int k = 0; k < 3; ++k) dirtRgb[k] = gDirt.rgb[k];
+    }
+    if (weight < 0.003f) return paint;
+
+    const float strength = mixingStrength();
+    const typename InkModel::State dirt = InkModel::encode(dirtRgb[0], dirtRgb[1], dirtRgb[2]);
+    for (int y = 0; y < rows; ++y) {
+        T *p = (T *)(dst + (ptrdiff_t)y * dstStride);
+        for (int x = 0; x < cols; ++x) {
+            T *px = p + x * 4;
+            if (px[3] == 0) continue;
+            float rgb[3];
+            InkModel::mix(stateOf<InkModel>(px), dirt, weight, rgb, 1.0f, strength);
+            px[2] = channelOf<T>(rgb[0]); px[1] = channelOf<T>(rgb[1]); px[0] = channelOf<T>(rgb[2]);
+        }
+    }
+    if (gPreserve.load(std::memory_order_relaxed)) return paint;
+    float rgb[3];
+    InkModel::mix(stateOf<InkModel>(paint), dirt, weight, rgb, 1.0f, strength);
+    out[2] = channelOf<T>(rgb[0]); out[1] = channelOf<T>(rgb[1]); out[0] = channelOf<T>(rgb[2]);
+    out[3] = paint[3];
+    return out;
+}
+
 template <typename M, typename T>
 void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
-               const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
+               const uint8_t *mask, int maskStride, int rows, int cols, float opacity,
+               bool brushPaint) {
     const float brightness = gBrightness.load(std::memory_order_relaxed);
     const float mixStrength = mixingStrength();
-    const float srcTint = isBrushPaint((const T *)src, srcStride) ? paintWetness() : 1.0f;
+    const float srcTint = brushPaint ? paintWetness() : 1.0f;
     const int srcStep = srcStride == 0 ? 0 : 4;
     // Colours closer than a quarter of an 8-bit step are averaged directly.
     const int close = sizeof(T) == 2 ? 64 : 0;
@@ -295,8 +365,17 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
             gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
             const bool wide = kind >= OVER16;
             const auto blend = wide ? &blendRect<InkModel, uint16_t> : &blendRect<InkModel, uint8_t>;
-            blend(kind == OVER || kind == OVER16, dst, dstStride, src, srcStride, mask,
-                  maskStride, rows, cols, clamp01f(opacity));
+            const bool paint = wide ? isBrushPaint((const uint16_t *)src, srcStride)
+                                    : isBrushPaint((const uint8_t *)src, srcStride);
+            const uint8_t *paintSrc = src;
+            uint16_t paint16[4];
+            uint8_t paint8[4];
+            if (paint) { // the dab that adds the loaded paint: let the brush's dirt act on it
+                paintSrc = wide ? (const uint8_t *)applyDirt<uint16_t>(dst, dstStride, rows, cols, (const uint16_t *)src, paint16)
+                                : (const uint8_t *)applyDirt<uint8_t>(dst, dstStride, rows, cols, (const uint8_t *)src, paint8);
+            }
+            blend(kind == OVER || kind == OVER16, dst, dstStride, paintSrc, srcStride, mask,
+                  maskStride, rows, cols, clamp01f(opacity), paint);
             return;
         }
     }
@@ -386,16 +465,20 @@ bool install() {
 } // namespace
 
 // mode: 0 off, 1 pigment mixing.
-// curveWet / curveRich: null, or CURVE_SAMPLES floats of a pressure curve (0..1 scale factors).
+// curveWet / curveRich / curveDirty: null, or CURVE_SAMPLES floats of a pressure curve (0..1 scale factors).
 // rgb: current brush colour as 0xRRGGBB.
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, jint mode,
                                                           jfloat brightness, jfloat wetness,
-                                                          jfloat richness, jfloatArray curveWet,
-                                                          jfloatArray curveRich, jint rgb) {
+                                                          jfloat richness, jfloat dirtiness,
+                                                          jboolean preserve, jfloatArray curveWet,
+                                                          jfloatArray curveRich, jfloatArray curveDirty,
+                                                          jint rgb) {
     gBrightness = brightness;
     gWetness = wetness;
     gRichness = richness;
+    gDirtiness = dirtiness;
+    gPreserve = preserve == JNI_TRUE;
     gBrushRgb = (uint32_t)rgb & 0x00ffffffu;
     if (curveWet) {
         env->GetFloatArrayRegion(curveWet, 0, CURVE_SAMPLES, gCurveWet);
@@ -409,8 +492,21 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, j
     } else {
         gRichDynamics = false;
     }
+    if (curveDirty) {
+        env->GetFloatArrayRegion(curveDirty, 0, CURVE_SAMPLES, gCurveDirty);
+        gDirtDynamics = true;
+    } else {
+        gDirtDynamics = false;
+    }
     gMode = mode;
     return install() ? JNI_TRUE : JNI_FALSE;
+}
+
+// Washes the brush: forgets everything it has picked up.
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeCleanBrush(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> lock(gDirtMutex);
+    gDirt = DirtState();
 }
 
 extern "C" JNIEXPORT void JNICALL

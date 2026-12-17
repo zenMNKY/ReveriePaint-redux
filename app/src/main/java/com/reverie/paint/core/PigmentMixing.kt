@@ -24,6 +24,11 @@ data class PigmentSettings(
     val richness: Float = 1f,
     val wetnessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentWetness"),
     val richnessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentRichness"),
+    /** 0..1: how fast the brush picks up canvas colour and gets dirty (0 = stays clean). */
+    val dirtiness: Float = 0f,
+    /** On: the loaded colour comes through when pressing hard. Off: the brush always shows its dirty colour. */
+    val preserveLoaded: Boolean = true,
+    val dirtinessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentDirtiness"),
 )
 
 /** Pigment mixing for the Color Smudge engine, saved per brush. */
@@ -84,6 +89,7 @@ object PigmentMixing {
 
     /** Call whenever another brush becomes the current one. */
     fun selectBrush(brushId: String?) {
+        if (brushId != currentId && loaded) PigmentNative.nativeCleanBrush() // a different brush starts clean
         currentId = brushId
         push()
     }
@@ -145,14 +151,18 @@ object PigmentMixing {
         val on = s.on ?: currentDulling
         val curveWet = if (on) curveOf(s.wetnessDynamics) else null
         val curveRich = if (on) curveOf(s.richnessDynamics) else null
-        pressureActive = curveWet != null || curveRich != null
+        val curveDirt = if (on) curveOf(s.dirtinessDynamics) else null
+        pressureActive = curveWet != null || curveRich != null || curveDirt != null
         available = PigmentNative.nativeSetParams(
             if (on) 1 else 0,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
             s.wetness.coerceIn(0f, 1f),
             s.richness.coerceIn(0f, 1f),
+            s.dirtiness.coerceIn(0f, 1f),
+            s.preserveLoaded,
             curveWet,
             curveRich,
+            curveDirt,
             brushRgb,
         )
     }
@@ -192,6 +202,9 @@ object PigmentMixing {
             .put("richness", s.richness.toDouble())
             .put("dynWet", encodeDyn(s.wetnessDynamics))
             .put("dynRich", encodeDyn(s.richnessDynamics))
+            .put("dirt", s.dirtiness.toDouble())
+            .put("preserve", s.preserveLoaded)
+            .put("dynDirt", encodeDyn(s.dirtinessDynamics))
     }
 
     private fun decode(o: JSONObject): PigmentSettings {
@@ -211,6 +224,9 @@ object PigmentMixing {
             richness = richness.coerceIn(0f, 1f),
             wetnessDynamics = decodeDyn(o.optJSONObject("dynWet") ?: o.optJSONObject("dyn"), base.wetnessDynamics),
             richnessDynamics = decodeDyn(o.optJSONObject("dynRich"), base.richnessDynamics),
+            dirtiness = o.optDouble("dirt", 0.0).toFloat().coerceIn(0f, 1f),
+            preserveLoaded = o.optBoolean("preserve", true),
+            dirtinessDynamics = decodeDyn(o.optJSONObject("dynDirt"), base.dirtinessDynamics),
         )
     }
 }
