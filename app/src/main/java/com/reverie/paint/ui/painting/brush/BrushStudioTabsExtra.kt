@@ -195,9 +195,9 @@ internal fun ColorTabContent(
                 val pigmentContext = androidx.compose.ui.platform.LocalContext.current
                 val pigmentBrushId = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }?.id
                 val pigmentSettings = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId)
-                val pigmentActive = pigmentSettings.ink || pigmentSettings.mypaint
+                val pigmentOn = com.reverie.paint.core.PigmentMixing.isOn(pigmentBrushId, vm.brushSmudgeMode == 1)
                 // With the new smudge engine, show what the blend calls look like so we can see where they end up.
-                val pigmentDiag = if (vm.brushSmudgeUseNewEngine && pigmentActive) {
+                val pigmentDiag = if (vm.brushSmudgeUseNewEngine && pigmentOn) {
                     val (seenFormat, seenMode) = com.reverie.paint.core.PigmentMixing.rejectedNames()
                     stringResource(
                         R.string.brush_studio_smudge_pigment_diag,
@@ -207,47 +207,25 @@ internal fun ColorTabContent(
                     null
                 }
                 StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_ink),
-                    checked = pigmentSettings.ink,
+                    label = stringResource(R.string.brush_studio_smudge_pigment),
+                    checked = pigmentOn,
                     textMain = textMain,
                     subtitle = pigmentDiag ?: stringResource(
                         if (vm.brushSmudgeUseNewEngine) {
                             R.string.brush_studio_smudge_pigment_new_engine
                         } else if (com.reverie.paint.core.PigmentMixing.available) {
-                            R.string.brush_studio_smudge_ink_status
+                            R.string.brush_studio_smudge_pigment_status
                         } else {
                             R.string.brush_studio_smudge_pigment_unavailable
                         },
                     ),
                 ) {
                     if (pigmentBrushId != null) {
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
-                            s.copy(ink = it, mypaint = if (it) false else s.mypaint)
-                        }
-                    }
-                }
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_mypaint),
-                    checked = pigmentSettings.mypaint,
-                    textMain = textMain,
-                    subtitle = pigmentDiag ?: stringResource(
-                        if (vm.brushSmudgeUseNewEngine) {
-                            R.string.brush_studio_smudge_pigment_new_engine
-                        } else if (com.reverie.paint.core.PigmentMixing.available) {
-                            R.string.brush_studio_smudge_mypaint_status
-                        } else {
-                            R.string.brush_studio_smudge_pigment_unavailable
-                        },
-                    ),
-                ) {
-                    if (pigmentBrushId != null) {
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s ->
-                            s.copy(mypaint = it, ink = if (it) false else s.ink)
-                        }
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(on = it) }
                     }
                 }
 
-                if (pigmentBrushId != null && pigmentSettings.ink) {
+                if (pigmentBrushId != null && pigmentOn) {
                     StudioSegmentedRow(
                         label = stringResource(R.string.brush_studio_smudge_brightness),
                         options = (0..4).map { it to it.toString() },
@@ -259,52 +237,51 @@ internal fun ColorTabContent(
                         },
                     )
                     StudioSliderItem(
-                        label = stringResource(R.string.brush_studio_smudge_intensity),
-                        value = pigmentSettings.intensity.toDouble(),
+                        label = stringResource(R.string.brush_studio_smudge_wetness),
+                        value = pigmentSettings.wetness.toDouble(),
                         min = 0.0,
                         max = 1.0,
                         isPercent = true,
                         textMain = textMain,
                         textSub = textSub,
                     ) { v ->
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(intensity = v.toFloat()) }
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(wetness = v.toFloat()) }
                     }
                     BrushDynamicCurveEditor(
-                        config = pigmentSettings.dynamics,
+                        config = pigmentSettings.wetnessDynamics,
                         onConfigChange = { c ->
-                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(dynamics = c) }
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(wetnessDynamics = c) }
                         },
                         cardBg = cardBg,
                         borderCol = borderCol,
                         textMain = textMain,
                         textSub = textSub,
                         liveInput = vm.scratchpadLiveInput,
-                        title = stringResource(R.string.brush_studio_dyn_pigment),
+                        title = stringResource(R.string.brush_studio_dyn_wetness),
                     )
                     StudioSliderItem(
-                        label = stringResource(R.string.brush_studio_smudge_mixing),
-                        value = pigmentSettings.mixing.toDouble(),
+                        label = stringResource(R.string.brush_studio_smudge_richness),
+                        value = pigmentSettings.richness.toDouble(),
                         min = 0.0,
                         max = 1.0,
                         isPercent = true,
                         textMain = textMain,
                         textSub = textSub,
                     ) { v ->
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(mixing = v.toFloat()) }
+                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(richness = v.toFloat()) }
                     }
-                }
-                if (pigmentBrushId != null && pigmentActive) {
-                    StudioSliderItem(
-                        label = stringResource(R.string.brush_studio_smudge_alpha_fade),
-                        value = pigmentSettings.alphaFade.toDouble(),
-                        min = 0.0,
-                        max = 1.0,
-                        isPercent = true,
+                    BrushDynamicCurveEditor(
+                        config = pigmentSettings.richnessDynamics,
+                        onConfigChange = { c ->
+                            com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(richnessDynamics = c) }
+                        },
+                        cardBg = cardBg,
+                        borderCol = borderCol,
                         textMain = textMain,
                         textSub = textSub,
-                    ) { v ->
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(alphaFade = v.toFloat()) }
-                    }
+                        liveInput = vm.scratchpadLiveInput,
+                        title = stringResource(R.string.brush_studio_dyn_richness),
+                    )
                     StudioInnerDivider()
                 }
 

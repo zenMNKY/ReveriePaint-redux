@@ -1599,6 +1599,10 @@ class PaintViewModel : ViewModel() {
             androidx.compose.runtime.snapshotFlow { brushColor }
                 .distinctUntilChanged().collect { PigmentMixing.setBrushColor(it) }
         }
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { brushSmudgeMode == 1 }
+                .distinctUntilChanged().collect { PigmentMixing.setDulling(it) }
+        }
         // 前缓冲内容保留能力的后台探测 (十毫秒级), 进入画布前结论早已就绪。
         com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck()
     }

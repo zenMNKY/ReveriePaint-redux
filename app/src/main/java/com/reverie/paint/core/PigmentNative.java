@@ -4,14 +4,13 @@ package com.reverie.paint.core;
 /** Bindings for libreverie_pigment.so, which is built separately from the prebuilt JNI library. */
 final class PigmentNative {
     /**
-     * mode: 0 off, 1 Ink Studio, 2 libmypaint.
-     * strength: intensity of the brush paint. mixStrength: Ink Studio's pigment/plain blend.
-     * alphaFade: how much mixing fades to a plain blend on low-alpha pixels.
-     * curve: null, or 33 pressure-curve samples. rgb: brush colour as 0xRRGGBB.
+     * mode: 0 off, 1 pigment mixing. wetness: how strongly the brush paint counts, 0..1.
+     * richness: slider value 0..1 (the library maps it to a mixing strength of 0.35..1).
+     * curveWet / curveRich: null, or 33 pressure-curve samples. rgb: brush colour as 0xRRGGBB.
      */
     static native boolean nativeSetParams(
-            int mode, float brightness, float strength, float mixStrength, float alphaFade,
-            float[] curve, int rgb);
+            int mode, float brightness, float wetness, float richness,
+            float[] curveWet, float[] curveRich, int rgb);
 
     static native void nativeSetPressure(float pressure);
 
