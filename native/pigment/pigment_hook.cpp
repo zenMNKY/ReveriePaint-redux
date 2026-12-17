@@ -15,8 +15,8 @@
 #include <cstring>
 #include <mutex>
 #include "ink_mix.h"
+#include "lightness.h"
 #include "mypaint_mix.h"
-#include "pigment_mix.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "ReveriePigment", __VA_ARGS__)
 
@@ -43,11 +43,13 @@ IdFn gId = nullptr;
 SpaceFn gSpace = nullptr;
 SpaceIdFn gSpaceId = nullptr;
 
-// 0 = off, 1 = spectral.js, 2 = Ink Studio, 3 = libmypaint
-enum Mode { MODE_OFF = 0, MODE_SPECTRAL = 1, MODE_INK = 2, MODE_MYPAINT = 3 };
+// 0 = off, 1 = Ink Studio, 2 = libmypaint
+enum Mode { MODE_OFF = 0, MODE_INK = 1, MODE_MYPAINT = 2 };
 std::atomic<int> gMode{MODE_OFF};
-std::atomic<float> gBrightness{0.0f};   // 0..1, see pigment::mix
-std::atomic<float> gStrength{1.0f};     // tinting strength of the brush paint
+std::atomic<float> gBrightness{0.0f};   // 0..1, OKLCH lightness lift (Ink Studio only)
+std::atomic<float> gStrength{1.0f};     // intensity of the brush paint (Ink Studio only)
+std::atomic<float> gMixStrength{1.0f};  // Ink Studio: 1 = pigment mixing, 0 = plain blend
+std::atomic<float> gAlphaFade{1.0f};    // 0..1: how much to fade to plain mixing at low alpha
 std::atomic<float> gPressure{1.0f};     // latest pen pressure, 0..1
 std::atomic<bool> gDynamics{false};     // strength follows the pressure curve
 std::atomic<uint32_t> gBrushRgb{0x01000000u}; // 0x00RRGGBB; bit 24 set = unknown
@@ -105,30 +107,31 @@ Kind classify(const void *op) {
     return kind;
 }
 
-// The two mixing models behind one interface. Ink Studio's model has no
-// tinting strength or brightness, so they ignore those arguments.
-struct SpectralModel {
-    using State = pigment::State;
-    static State encode(float r, float g, float b) { return pigment::encode(r, g, b); }
-    static void mix(const State &a, const State &b, float t, float out[3], float tintB, float brightness) {
-        pigment::mix(a, b, t, out, 1.0f, tintB, brightness);
-    }
-};
+// The mixing models behind one interface. Only Ink Studio uses intensity,
+// the mixing strength and brightness.
 struct InkModel {
     using State = inkmix::State;
+    static constexpr bool kBrightness = true;
     static State encode(float r, float g, float b) { return inkmix::encode(r, g, b); }
-    static void mix(const State &a, const State &b, float t, float out[3], float, float) {
-        inkmix::mix(a, b, t, out);
+    static void mix(const State &a, const State &b, float t, float out[3], float intensity, float strength) {
+        if (intensity != 1.0f) { // weaker paint counts for less, like a smaller amount of it
+            const float w = intensity * intensity * t;
+            t = w / (w + (1.0f - t));
+        }
+        inkmix::mixStrength(a, b, t, strength, out);
     }
 };
 
 struct MypaintModel {
     using State = mypaintmix::State;
+    static constexpr bool kBrightness = false;
     static State encode(float r, float g, float b) { return mypaintmix::encode(r, g, b); }
     static void mix(const State &a, const State &b, float t, float out[3], float, float) {
         mypaintmix::mix(a, b, t, out);
     }
 };
+
+inline float clamp01f(float v) { return std::min(1.0f, std::max(0.0f, v)); }
 
 template <typename T> constexpr float MAX = (float)(T)~(T)0;
 
@@ -150,7 +153,7 @@ template <typename M, typename T> const typename M::State &stateOf(const T *bgr)
 }
 
 template <typename T> inline T channelOf(float v) {
-    return (T)(pigment::clamp01(v) * MAX<T> + 0.5f);
+    return (T)(std::min(1.0f, std::max(0.0f, v)) * MAX<T> + 0.5f);
 }
 
 // Pixels are BGRA with straight alpha, 8 or 16 bits per channel; the mask is
@@ -160,7 +163,7 @@ template <typename T> inline T channelOf(float v) {
 float paintStrength() {
     float s = gStrength.load(std::memory_order_relaxed);
     if (gDynamics.load(std::memory_order_relaxed)) {
-        const float p = pigment::clamp01(gPressure.load(std::memory_order_relaxed)) * (CURVE_SAMPLES - 1);
+        const float p = clamp01f(gPressure.load(std::memory_order_relaxed)) * (CURVE_SAMPLES - 1);
         const int i = std::min((int)p, CURVE_SAMPLES - 2);
         s *= gCurve[i] + (gCurve[i + 1] - gCurve[i]) * (p - i);
     }
@@ -179,16 +182,53 @@ bool isBrushPaint(const T *s, int srcStride) {
            std::abs(b - (int)(brush & 255)) <= 2;
 }
 
+inline float toLin(float c) {
+    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+inline float toSrgbF(float c) {
+    c = clamp01f(c);
+    return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+}
+
+// libmypaint's alpha fade: at low canvas alpha mixing falls back to a plain
+// (linear-light) blend; it becomes full pigment mixing as the canvas fills up.
+inline float spectralBlendFactor(float alpha) {
+    const float b = alpha * 8.0f - 3.0f;
+    return clamp01f(0.5f + b / (1.0f + std::fabs(b) * 1.65f));
+}
+
+// rgb: mixed colour (sRGB, r g b). dc / sc: the two source colours. t: amount of sc.
+inline void fadeToPlain(float rgb[3], const float dc[3], const float sc[3], float t, float keep) {
+    for (int k = 0; k < 3; ++k) {
+        const float plain = toLin(dc[k]) + (toLin(sc[k]) - toLin(dc[k])) * t;
+        const float lin = plain + (toLin(rgb[k]) - plain) * keep;
+        rgb[k] = toSrgbF(lin);
+    }
+}
+
+// Raises only the OKLCH lightness of the mix, towards the average lightness of
+// the two colours (never beyond), keeping hue and chroma.
+inline void brighten(float rgb[3], const float dc[3], const float sc[3], float t, float amount) {
+    const float ld[3] = {toLin(dc[0]), toLin(dc[1]), toLin(dc[2])};
+    const float ls[3] = {toLin(sc[0]), toLin(sc[1]), toLin(sc[2])};
+    float lin[3] = {toLin(rgb[0]), toLin(rgb[1]), toLin(rgb[2])};
+    const float target = (1.0f - t) * lightness::lightnessOf(ld) + t * lightness::lightnessOf(ls);
+    if (lightness::lift(lin, target, amount, 1.26f))
+        for (int k = 0; k < 3; ++k) rgb[k] = toSrgbF(lin[k]);
+}
+
 template <typename M, typename T>
 void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
                const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
-    const float brightness = gBrightness.load(std::memory_order_relaxed);
+    const float brightness = M::kBrightness ? gBrightness.load(std::memory_order_relaxed) : 0.0f;
+    const float mixStrength = gMixStrength.load(std::memory_order_relaxed);
+    const float fadeAmount = gAlphaFade.load(std::memory_order_relaxed);
     const float srcTint = isBrushPaint((const T *)src, srcStride) ? paintStrength() : 1.0f;
     const int srcStep = srcStride == 0 ? 0 : 4;
     // Colours closer than a quarter of an 8-bit step are averaged directly.
     const int close = sizeof(T) == 2 ? 64 : 0;
     uint64_t lastDst = ~0ull, lastSrc = ~0ull;
-    float lastT = -1.f;
+    float lastT = -1.f, lastFade = -1.f;
     T lastOut[3] = {0, 0, 0};
 
     for (int y = 0; y < rows; ++y) {
@@ -210,7 +250,7 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
                 if (outA <= 0.f) { d[3] = 0; continue; }
                 t = sa * f / outA;
             }
-            t = pigment::clamp01(t);
+            t = clamp01f(t);
             const int db = (int)s[0] - d[0], dg = (int)s[1] - d[1], dr = (int)s[2] - d[2];
             if (t >= 0.9999f) {
                 d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
@@ -220,15 +260,20 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
                 d[1] = (T)(d[1] + dg * t + 0.5f);
                 d[2] = (T)(d[2] + dr * t + 0.5f);
             } else {
+                const float keep = fadeAmount > 0.0f ? 1.0f - fadeAmount * (1.0f - spectralBlendFactor(da)) : 1.0f;
                 const uint64_t dk = keyOf(d), sk = keyOf(s);
-                if (dk != lastDst || sk != lastSrc || t != lastT) {
+                if (dk != lastDst || sk != lastSrc || t != lastT || keep != lastFade) {
                     float rgb[3];
                     typename M::State a = stateOf<M>(d); // copy: the next lookup may reuse the slot
-                    M::mix(a, stateOf<M>(s), t, rgb, srcTint, brightness);
+                    M::mix(a, stateOf<M>(s), t, rgb, srcTint, mixStrength);
+                    const float dc[3] = {d[2] / MAX<T>, d[1] / MAX<T>, d[0] / MAX<T>};
+                    const float sc[3] = {s[2] / MAX<T>, s[1] / MAX<T>, s[0] / MAX<T>};
+                    if (keep < 1.0f) fadeToPlain(rgb, dc, sc, t, keep);
+                    if (brightness > 0.0f) brighten(rgb, dc, sc, t, brightness);
                     lastOut[0] = channelOf<T>(rgb[2]);
                     lastOut[1] = channelOf<T>(rgb[1]);
                     lastOut[2] = channelOf<T>(rgb[0]);
-                    lastDst = dk; lastSrc = sk; lastT = t;
+                    lastDst = dk; lastSrc = sk; lastT = t; lastFade = keep;
                 }
                 d[0] = lastOut[0]; d[1] = lastOut[1]; d[2] = lastOut[2];
             }
@@ -264,13 +309,11 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
         } else {
             gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
             const bool wide = kind >= OVER16;
-            const auto blend = mode == MODE_INK
-                ? (wide ? &blendRect<InkModel, uint16_t> : &blendRect<InkModel, uint8_t>)
-                : mode == MODE_MYPAINT
+            const auto blend = mode == MODE_MYPAINT
                 ? (wide ? &blendRect<MypaintModel, uint16_t> : &blendRect<MypaintModel, uint8_t>)
-                : (wide ? &blendRect<SpectralModel, uint16_t> : &blendRect<SpectralModel, uint8_t>);
+                : (wide ? &blendRect<InkModel, uint16_t> : &blendRect<InkModel, uint8_t>);
             blend(kind == OVER || kind == OVER16, dst, dstStride, src, srcStride, mask,
-                  maskStride, rows, cols, pigment::clamp01(opacity));
+                  maskStride, rows, cols, clamp01f(opacity));
             return;
         }
     }
@@ -359,15 +402,18 @@ bool install() {
 
 } // namespace
 
-// mode: 0 off, 1 spectral.js, 2 Ink Studio, 3 libmypaint.
+// mode: 0 off, 1 Ink Studio, 2 libmypaint.
 // curve: null, or CURVE_SAMPLES floats of the pressure curve (0..1 scale factors).
 // rgb: current brush colour as 0xRRGGBB.
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, jint mode,
                                                           jfloat brightness, jfloat strength,
+                                                          jfloat mixStrength, jfloat alphaFade,
                                                           jfloatArray curve, jint rgb) {
     gBrightness = brightness;
     gStrength = strength;
+    gMixStrength = mixStrength;
+    gAlphaFade = alphaFade;
     gBrushRgb = (uint32_t)rgb & 0x00ffffffu;
     if (curve) {
         env->GetFloatArrayRegion(curve, 0, CURVE_SAMPLES, gCurve);

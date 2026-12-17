@@ -14,17 +14,19 @@ import org.json.JSONObject
 
 /** Pigment settings of one brush. */
 data class PigmentSettings(
-    /** Spectral (spectral.js) mixing. At most one of [enabled], [ink] and [mypaint] is on. */
-    val enabled: Boolean = false,
-    /** Ink Studio's mixing model. */
+    /** Ink Studio's mixing model. At most one of [ink] and [mypaint] is on. */
     val ink: Boolean = false,
     /** libmypaint's pigment mixing. */
     val mypaint: Boolean = false,
-    /** 0..4, index into [PigmentMixing.BRIGHTNESS_LEVELS]. */
+    /** 0..4, index into [PigmentMixing.BRIGHTNESS_LEVELS] (Ink Studio only). */
     val brightness: Int = 0,
-    /** Tinting strength of the brush paint, 0..1 (1 = 100%, spectral.js's default). */
+    /** How strongly the brush paint counts in the mix, 0..1 (Ink Studio only). */
     val intensity: Float = 1f,
-    /** How pen pressure changes the pigment strength. */
+    /** Ink Studio's own strength: 1 = pigment mixing, 0 = plain blend. */
+    val mixing: Float = 1f,
+    /** How much mixing fades to a plain blend where the canvas is nearly transparent. */
+    val alphaFade: Float = 1f,
+    /** How pen pressure changes the intensity. */
     val dynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentStrength"),
 )
 
@@ -35,14 +37,8 @@ object PigmentMixing {
     private const val KEY_OLD_ENABLED = "brushes"
     private const val CURVE_SAMPLES = 33
 
-    /**
-     * Brightness steps: how far each blend moves towards a plain linear-light average.
-     * The lift is applied on every dab, so it builds up while smearing; keep the top step gentle.
-     */
-    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.08f, 0.17f, 0.31f, 0.45f)
-
-    /** The previous build saved five presets instead of a slider value. */
-    private val LEGACY_PIGMENT_LEVELS = floatArrayOf(0.5f, 0.75f, 1f, 1.5f, 2f)
+    /** Brightness steps: how far each blend's OKLCH lightness moves towards the average lightness of the two colours. */
+    val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.12f, 0.24f, 0.38f, 0.5f)
 
     private var settings by mutableStateOf<Map<String, PigmentSettings>>(emptyMap())
     private var currentId: String? = null
@@ -67,15 +63,13 @@ object PigmentMixing {
 
     fun settingsFor(brushId: String?): PigmentSettings = settings[brushId] ?: PigmentSettings()
 
-    fun isEnabled(brushId: String?): Boolean = settingsFor(brushId).enabled
-
     /** Call once the Krita libraries are loaded. */
     fun onEngineLoaded(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val loadedSettings = HashMap<String, PigmentSettings>()
-        // Brushes switched on by the previous build keep working.
+        // Brushes switched on by the first build keep working (they now use Ink Studio's model).
         prefs.getStringSet(KEY_OLD_ENABLED, emptySet())?.forEach {
-            loadedSettings[it] = PigmentSettings(enabled = true)
+            loadedSettings[it] = PigmentSettings(ink = true)
         }
         prefs.getString(KEY_SETTINGS, null)?.let { text ->
             try {
@@ -119,6 +113,17 @@ object PigmentMixing {
         push()
     }
 
+    /** 0 blend calls seen, 1 mixed, 2 other colour format, 3 other blend mode, 4 locked channels. */
+    fun stat(which: Int): Long = if (loaded && available) PigmentNative.nativeStat(which) else 0L
+
+    /** Colour format and blend mode names of the first blend call that was not mixed. */
+    fun rejectedNames(): Pair<String, String> {
+        fun unpack(v: Long) = (0 until 8).map { ((v shr (8 * it)) and 0xff).toInt() }
+            .takeWhile { it != 0 }.map { it.toChar() }.joinToString("")
+        if (!loaded || !available) return "-" to "-"
+        return unpack(PigmentNative.nativeStat(5)).ifEmpty { "-" } to unpack(PigmentNative.nativeStat(6)).ifEmpty { "-" }
+    }
+
     private fun push() {
         if (!loaded) {
             available = false
@@ -126,24 +131,27 @@ object PigmentMixing {
         }
         val s = settingsFor(currentId)
         val dyn = s.dynamics
-        val usePressure = s.enabled && dyn.enabled && dyn.sensorId == BrushSensor.PRESSURE.id
+        val usePressure = s.ink && dyn.enabled && dyn.sensorId == BrushSensor.PRESSURE.id
         val curve = if (usePressure) FloatArray(CURVE_SAMPLES) { dyn.evaluate(it / (CURVE_SAMPLES - 1f)) } else null
         pressureActive = usePressure
         available = PigmentNative.nativeSetParams(
-            if (s.mypaint) 3 else if (s.ink) 2 else if (s.enabled) 1 else 0,
+            if (s.mypaint) 2 else if (s.ink) 1 else 0,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
             s.intensity.coerceIn(0f, 1f),
+            s.mixing.coerceIn(0f, 1f),
+            s.alphaFade.coerceIn(0f, 1f),
             curve,
             brushRgb,
         )
     }
 
     private fun encode(s: PigmentSettings) = JSONObject()
-        .put("on", s.enabled)
         .put("ink", s.ink)
         .put("mypaint", s.mypaint)
         .put("brightness", s.brightness)
         .put("intensity", s.intensity.toDouble())
+        .put("mixing", s.mixing.toDouble())
+        .put("alphaFade", s.alphaFade.toDouble())
         .put(
             "dyn",
             JSONObject()
@@ -158,37 +166,33 @@ object PigmentMixing {
                 ),
         )
 
-    private fun readIntensity(o: JSONObject): Float =
-        if (o.has("intensity")) {
-            o.optDouble("intensity", 1.0).toFloat()
-        } else {
-            LEGACY_PIGMENT_LEVELS[o.optInt("pigment", 2).coerceIn(0, 4)]
-        }
-
     private fun decode(o: JSONObject): PigmentSettings {
         val base = PigmentSettings()
-        val d = o.optJSONObject("dyn") ?: return base.copy(
-            enabled = o.optBoolean("on"),
-            ink = o.optBoolean("ink"),
-            mypaint = o.optBoolean("mypaint"),
-            brightness = o.optInt("brightness", 0),
-            intensity = readIntensity(o),
-        )
-        val pts = d.optJSONArray("points")?.let { arr ->
-            (0 until arr.length()).map { CurvePoint(arr.getJSONArray(it).getDouble(0).toFloat(), arr.getJSONArray(it).getDouble(1).toFloat()) }
+        // Earlier builds saved the removed spectral.js switch as "on"; those brushes now use Ink Studio.
+        val ink = o.optBoolean("ink") || o.optBoolean("on")
+        val d = o.optJSONObject("dyn")
+        val pts = d?.optJSONArray("points")?.let { arr ->
+            (0 until arr.length()).map {
+                CurvePoint(arr.getJSONArray(it).getDouble(0).toFloat(), arr.getJSONArray(it).getDouble(1).toFloat())
+            }
         }
         return base.copy(
-            enabled = o.optBoolean("on"),
-            ink = o.optBoolean("ink"),
-            mypaint = o.optBoolean("mypaint"),
+            ink = ink,
+            mypaint = o.optBoolean("mypaint") && !ink,
             brightness = o.optInt("brightness", 0),
-            intensity = readIntensity(o),
-            dynamics = base.dynamics.copy(
-                enabled = d.optBoolean("on"),
-                sensorId = d.optString("sensor", base.dynamics.sensorId),
-                strength = d.optDouble("strength", 1.0).toFloat(),
-                points = if (pts.isNullOrEmpty()) base.dynamics.points else pts,
-            ),
+            intensity = o.optDouble("intensity", 1.0).toFloat().coerceIn(0f, 1f),
+            mixing = o.optDouble("mixing", 1.0).toFloat(),
+            alphaFade = o.optDouble("alphaFade", 1.0).toFloat(),
+            dynamics = if (d == null) {
+                base.dynamics
+            } else {
+                base.dynamics.copy(
+                    enabled = d.optBoolean("on"),
+                    sensorId = d.optString("sensor", base.dynamics.sensorId),
+                    strength = d.optDouble("strength", 1.0).toFloat(),
+                    points = if (pts.isNullOrEmpty()) base.dynamics.points else pts,
+                )
+            },
         )
     }
 }

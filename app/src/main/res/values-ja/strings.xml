@@ -4135,6 +4135,9 @@
     <string name="brush_studio_smudge_ink_status">Ink Studio の混色モデルを使います。混色モデルは同時に 1 つだけオンにできます。</string>
     <string name="brush_studio_smudge_mypaint">MyPaint</string>
     <string name="brush_studio_smudge_mypaint_status">libmypaint の顔料モデルで混色します。混色モデルは同時に 1 つだけオンにできます。</string>
+    <string name="brush_studio_smudge_mixing">ミキシング</string>
+    <string name="brush_studio_smudge_alpha_fade">アルファフェード</string>
+    <string name="brush_studio_smudge_pigment_diag">新エンジン：ブレンド呼出 %1$d、混色 %2$d、他形式 %3$d、他モード %4$d。最初の未混色：%5$s / %6$s</string>
     <string name="brush_studio_smudge_pigment_unavailable">このビルドでは使用できません</string>
     <string name="brush_studio_smudge_brightness">明るさ</string>
     <string name="brush_studio_smudge_intensity">濃度</string>

@@ -26,7 +26,7 @@ constexpr float B_C[BANDS] = {0.85f, 0.995f, 1.0f, 0.995f, 0.62f, 0.002f, 0.001f
 constexpr float B_M[BANDS] = {1.0f, 0.995f, 0.08f, 0.001f, 0.003f, 0.85f, 1.0f, 1.0f};
 constexpr float B_Y[BANDS] = {0.004f, 0.004f, 0.02f, 0.98f, 1.0f, 1.0f, 1.0f, 1.0f};
 
-struct State { float u[BANDS]; float s, rr, rg, rb; };
+struct State { float u[BANDS]; float s, rr, rg, rb; float rgb[3]; /* original sRGB */ };
 
 inline float clamp01(float v) { return std::min(1.0f, std::max(0.0f, v)); }
 inline float toLinear(float c) {
@@ -85,6 +85,7 @@ inline State encode(float sr, float sg, float sb) {
         st.u[i] = scatter * std::cbrt((om * om) / (2.0f * rc));
     }
     st.s = scatter; st.rr = lr - br; st.rg = lg - bg; st.rb = lb - bl;
+    st.rgb[0] = sr; st.rgb[1] = sg; st.rgb[2] = sb;
     return st;
 }
 
@@ -101,6 +102,17 @@ inline void mix(const State &a, const State &b, float t, float out[3]) {
     out[0] = toSrgb(r + a.rr * wa + b.rr * t);
     out[1] = toSrgb(g + a.rg * wa + b.rg * t);
     out[2] = toSrgb(bl + a.rb * wa + b.rb * t);
+}
+
+// Ink Studio's `strength`: 1 = full pigment mixing, 0 = plain sRGB blend.
+inline void mixStrength(const State &a, const State &b, float t, float strength, float out[3]) {
+    mix(a, b, t, out);
+    if (strength >= 0.995f) return;
+    const float s = std::max(0.0f, strength);
+    for (int k = 0; k < 3; ++k) {
+        const float lin = a.rgb[k] + (b.rgb[k] - a.rgb[k]) * t;
+        out[k] = clamp01(lin + (out[k] - lin) * s);
+    }
 }
 
 } // namespace inkmix

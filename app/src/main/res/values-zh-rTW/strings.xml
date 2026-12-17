@@ -4130,6 +4130,9 @@
     <string name="brush_studio_smudge_ink_status">使用 Ink Studio 的混色模型。同一時間只能開啟一種混色模型。</string>
     <string name="brush_studio_smudge_mypaint">MyPaint 混色</string>
     <string name="brush_studio_smudge_mypaint_status">使用 libmypaint 的顏料混色模型。同一時間只能開啟一種混色模型。</string>
+    <string name="brush_studio_smudge_mixing">混合</string>
+    <string name="brush_studio_smudge_alpha_fade">透明度漸隱</string>
+    <string name="brush_studio_smudge_pigment_diag">新引擎：混合呼叫 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首個未混色：%5$s / %6$s</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
     <string name="brush_studio_smudge_intensity">濃度</string>
