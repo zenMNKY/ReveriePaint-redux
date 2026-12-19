@@ -1888,6 +1888,15 @@ class PaintViewModel : ViewModel() {
     internal val strokeBatchLock = Any()
     internal val strokeBatchCoords = FloatArray(STROKE_BATCH_CAPACITY * STROKE_SAMPLE_STRIDE)
     private val strokeDrainCoords = FloatArray(STROKE_BATCH_CAPACITY * (STROKE_SAMPLE_STRIDE + 1))
+
+    /** Pen state of the last of [count] drained samples (x, y, pressure, tilt x, tilt y, rotation), for pigment dynamics. */
+    private fun pigmentSample(count: Int) {
+        val b = (count - 1) * STROKE_SAMPLE_STRIDE
+        PigmentMixing.onSample(
+            strokeDrainCoords[b], strokeDrainCoords[b + 1], strokeDrainCoords[b + 2],
+            strokeDrainCoords[b + 3], strokeDrainCoords[b + 4], strokeDrainCoords[b + 5],
+        )
+    }
     internal val strokeBatchTimes = LongArray(STROKE_BATCH_CAPACITY)
     private val strokeDrainTimes = LongArray(STROKE_BATCH_CAPACITY)
     @Volatile internal var strokeStartInputTimeMs: Long = 0L
@@ -2011,7 +2020,7 @@ class PaintViewModel : ViewModel() {
             )
         }
         val tKritaStartNs = android.os.SystemClock.elapsedRealtimeNanos()
-        if (n > 0) PigmentMixing.onPressure(strokeDrainCoords[(n - 1) * STROKE_SAMPLE_STRIDE + 2])
+        if (n > 0) pigmentSample(n)
         val painted = n > 0 && try {
             ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)
         } catch (_: Throwable) {
@@ -2062,7 +2071,7 @@ class PaintViewModel : ViewModel() {
                 lastDocY = strokeDrainCoords[(extra - 1) * STROKE_SAMPLE_STRIDE + 1]
                 lastSampleTime = strokeDrainTimes[extra - 1]
                 val tMergeStartNs = android.os.SystemClock.elapsedRealtimeNanos()
-                PigmentMixing.onPressure(strokeDrainCoords[(extra - 1) * STROKE_SAMPLE_STRIDE + 2])
+                pigmentSample(extra)
                 try {
                     ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, extra)
                 } catch (_: Throwable) {

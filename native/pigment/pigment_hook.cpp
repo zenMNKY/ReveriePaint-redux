@@ -8,7 +8,9 @@
 #include <dlfcn.h>
 #include <link.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
+#include <unwind.h>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -47,16 +49,15 @@ std::atomic<int> gMode{MODE_OFF};
 std::atomic<float> gBrightness{0.0f};   // 0..1, how far the mix is lightened
 std::atomic<float> gWetness{1.0f};      // 0..1, how strongly the brush paint counts in the mix
 std::atomic<float> gRichness{1.0f};     // 0..1 slider; 0 = plain-ish blend, 1 = full pigment mixing
-std::atomic<float> gPressure{1.0f};     // latest pen pressure, 0..1
-std::atomic<bool> gWetDynamics{false};  // wetness follows its pressure curve
-std::atomic<bool> gRichDynamics{false}; // richness follows its pressure curve
+// How the pen (pressure, tilt, speed, ...) scales each slider right now. The app evaluates the
+// dynamics curves and sends the results with every batch of stroke input.
+std::atomic<float> gFactorWet{1.0f}, gFactorRich{1.0f}, gFactorDirt{1.0f};
+std::atomic<long long> gActiveUntilNs{0}; // a stroke is being drawn until this time
 std::atomic<uint32_t> gBrushRgb{0x01000000u}; // 0x00RRGGBB; bit 24 set = unknown
 std::atomic<float> gDirtiness{0.0f};    // 0..1, how fast the brush gets dirty (0 = stays clean)
 std::atomic<bool> gPreserve{true};      // true: each stroke starts with the main colour; false: it starts with the dirty colour
-std::atomic<bool> gAlphaFade{false};    // test switch: plain mixing on nearly transparent pixels
-std::atomic<bool> gDirtDynamics{false}; // dirtiness follows its pressure curve
-float gCurveWet[33], gCurveRich[33], gCurveDirty[33]; // pressure curves, evenly spaced samples
-constexpr int CURVE_SAMPLES = 33;
+std::atomic<bool> gAlphaFade{true};     // plain mixing on nearly transparent pixels (libmypaint's alpha fade)
+std::atomic<bool> gEdgeFix{true};       // linear-light soft edges and new smudge engine support
 constexpr float MIN_RICHNESS = 0.35f;    // richness slider 0..1 maps to strength 0.35..1
 std::atomic<bool> gInstalled{false};
 // Shown in Brush Studio, to see on the device where a blend call ends up.
@@ -151,23 +152,14 @@ template <typename T> inline T channelOf(float v) {
 // Pixels are BGRA with straight alpha, 8 or 16 bits per channel; the mask is
 // always 8-bit and strides are in bytes. A source stride of 0 means one colour
 // used for the whole rectangle.
-float curveAt(const float *curve) {
-    const float p = clamp01f(gPressure.load(std::memory_order_relaxed)) * (CURVE_SAMPLES - 1);
-    const int i = std::min((int)p, CURVE_SAMPLES - 2);
-    return curve[i] + (curve[i + 1] - curve[i]) * (p - i);
-}
-
-// Wetness of the brush paint for this dab (pressure curve applied).
+// Wetness of the brush paint for this dab (pen dynamics applied).
 float paintWetness() {
-    float w = gWetness.load(std::memory_order_relaxed);
-    if (gWetDynamics.load(std::memory_order_relaxed)) w *= curveAt(gCurveWet);
-    return std::max(0.05f, w);
+    return std::max(0.05f, gWetness.load(std::memory_order_relaxed) * gFactorWet.load(std::memory_order_relaxed));
 }
 
-// Ink Studio's mixing strength: the richness slider (pressure curve applied) mapped to 0.35..1.
+// Ink Studio's mixing strength: the richness slider (pen dynamics applied) mapped to 0.35..1.
 float mixingStrength() {
-    float r = gRichness.load(std::memory_order_relaxed);
-    if (gRichDynamics.load(std::memory_order_relaxed)) r *= curveAt(gCurveRich);
+    const float r = gRichness.load(std::memory_order_relaxed) * gFactorRich.load(std::memory_order_relaxed);
     return MIN_RICHNESS + (1.0f - MIN_RICHNESS) * clamp01f(r);
 }
 
@@ -242,7 +234,7 @@ template <typename T>
 const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *paint, T out[4]) {
     float amount = gDirtiness.load(std::memory_order_relaxed);
     if (amount <= 0.0f) return paint;
-    if (gDirtDynamics.load(std::memory_order_relaxed)) amount *= curveAt(gCurveDirty);
+    amount *= gFactorDirt.load(std::memory_order_relaxed);
     float weight, dirtRgb[3], loadedRgb[3];
     bool useLoaded;
     {
@@ -370,6 +362,35 @@ bool allChannels(const QtArray &flags) {
     return true;
 }
 
+long long nowNs() {
+    timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+// Set by this thread each time it mixes: the final write of the dab follows shortly after.
+thread_local long long tlLastPigmentNs = 0;
+
+// Mixes one blend call with the pigment model. `kind` must be a valid OVER/COPY kind.
+void pigmentBlend(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
+                  const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
+    gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
+    const bool wide = kind >= OVER16;
+    const auto blend = wide ? &blendRect<InkModel, uint16_t> : &blendRect<InkModel, uint8_t>;
+    const bool paint = wide ? isBrushPaint((const uint16_t *)src, srcStride)
+                            : isBrushPaint((const uint8_t *)src, srcStride);
+    const uint8_t *paintSrc = src;
+    uint16_t paint16[4];
+    uint8_t paint8[4];
+    if (paint) { // the dab that adds the loaded paint: let the brush's dirt act on it
+        paintSrc = wide ? (const uint8_t *)applyDirt<uint16_t>(dst, dstStride, rows, cols, (const uint16_t *)src, paint16)
+                        : (const uint8_t *)applyDirt<uint8_t>(dst, dstStride, rows, cols, (const uint8_t *)src, paint8);
+    }
+    blend(kind == OVER || kind == OVER16, dst, dstStride, paintSrc, srcStride, mask,
+          maskStride, rows, cols, clamp01f(opacity), paint);
+    tlLastPigmentNs = nowNs();
+}
+
 void hookedComposite(const void *self, uint8_t *dst, int dstStride,
                      const uint8_t *src, int srcStride,
                      const uint8_t *mask, int maskStride,
@@ -385,24 +406,247 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
         } else if (!allChannels(flags)) {
             gStats[LOCKED].fetch_add(1, std::memory_order_relaxed);
         } else {
-            gStats[MIXED].fetch_add(1, std::memory_order_relaxed);
-            const bool wide = kind >= OVER16;
-            const auto blend = wide ? &blendRect<InkModel, uint16_t> : &blendRect<InkModel, uint8_t>;
-            const bool paint = wide ? isBrushPaint((const uint16_t *)src, srcStride)
-                                    : isBrushPaint((const uint8_t *)src, srcStride);
-            const uint8_t *paintSrc = src;
-            uint16_t paint16[4];
-            uint8_t paint8[4];
-            if (paint) { // the dab that adds the loaded paint: let the brush's dirt act on it
-                paintSrc = wide ? (const uint8_t *)applyDirt<uint16_t>(dst, dstStride, rows, cols, (const uint16_t *)src, paint16)
-                                : (const uint8_t *)applyDirt<uint8_t>(dst, dstStride, rows, cols, (const uint8_t *)src, paint8);
-            }
-            blend(kind == OVER || kind == OVER16, dst, dstStride, paintSrc, srcStride, mask,
-                  maskStride, rows, cols, clamp01f(opacity), paint);
+            pigmentBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
             return;
         }
     }
     gOriginal(self, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity, flags);
+}
+
+// ---- Edge fix ------------------------------------------------------------------------------
+// Krita writes every dab with KoCompositeOp::composite(ParameterInfo const &), a virtual call.
+// For 8-bit canvases it fades the soft edge of a dab by averaging gamma-encoded numbers, which
+// makes in-between colours darker than either colour. We replace that write, only while a
+// smudge stroke is on this thread, with the same blend done in linear light. With the new
+// smudge engine the same call carries the engine's own blend steps, which get pigment mixing.
+using VirtualFn = void (*)(const void *self, const void *params);
+
+// Offsets inside KoCompositeOp::ParameterInfo, decoded from the library's own wrapper code.
+constexpr int PI_DST = 0, PI_DST_STRIDE = 8, PI_SRC = 16, PI_SRC_STRIDE = 24, PI_MASK = 32,
+              PI_MASK_STRIDE = 40, PI_ROWS = 44, PI_COLS = 48, PI_OPACITY = 52, PI_FLAGS = 72;
+constexpr int VTABLE_SLOT = 2; // composite(ParameterInfo const &) is the third virtual function
+
+struct VtEntry { void **vtable; VirtualFn original; };
+VtEntry gVt[16];
+int gVtCount = 0;
+std::atomic<int> gEdgeStatus{0}; // 0 not tried, 1 active, 2 Krita not ready, 3 layout check failed, 4 self-test failed
+std::atomic<long long> gFinalBlends{0}, gNewSteps{0};
+uintptr_t gSmudgeTextBegin = 0, gSmudgeTextEnd = 0;
+
+template <typename V> V readAt(const void *base, int offset) {
+    V v;
+    std::memcpy(&v, (const char *)base + offset, sizeof v);
+    return v;
+}
+
+VirtualFn originalFor(const void *self) {
+    void **vt = *(void ***)self;
+    for (int i = 0; i < gVtCount; ++i)
+        if (gVt[i].vtable == vt) return gVt[i].original;
+    return nullptr;
+}
+
+struct UnwindContext { bool found = false; int depth = 0; };
+
+_Unwind_Reason_Code unwindStep(struct _Unwind_Context *context, void *arg) {
+    UnwindContext *u = (UnwindContext *)arg;
+    const uintptr_t ip = (uintptr_t)_Unwind_GetIP(context);
+    if (ip >= gSmudgeTextBegin && ip < gSmudgeTextEnd) { u->found = true; return _URC_END_OF_STACK; }
+    return ++u->depth > 28 ? _URC_END_OF_STACK : _URC_NO_REASON;
+}
+
+thread_local long long tlNoSmudgeUntilNs = 0;
+
+// Is the smudge engine's code somewhere up this thread's call stack?
+bool smudgeOnStack() {
+    const long long now = nowNs();
+    if (now < tlNoSmudgeUntilNs) return false;
+    UnwindContext u;
+    _Unwind_Backtrace(unwindStep, &u);
+    if (!u.found) tlNoSmudgeUntilNs = now + 20000000LL; // do not look again on this busy thread for 20 ms
+    return u.found;
+}
+
+// sRGB byte <-> linear light tables.
+struct Tables {
+    float toLinear[256];
+    uint8_t toByte[16384];
+    Tables() {
+        for (int i = 0; i < 256; ++i) toLinear[i] = toLin(i / 255.0f);
+        for (int i = 0; i < 16384; ++i)
+            toByte[i] = (uint8_t)(toSrgbF(i / 16383.0f) * 255.0f + 0.5f);
+    }
+};
+const Tables &tables() {
+    static const Tables t;
+    return t;
+}
+
+// The same blend Krita's copy / normal ops do on BGRA 8-bit pixels, in linear light.
+void linearBlend8(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
+                  const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
+    const Tables &T = tables();
+    const int srcStep = srcStride == 0 ? 0 : 4;
+    for (int y = 0; y < rows; ++y) {
+        uint8_t *d = dst + (ptrdiff_t)y * dstStride;
+        const uint8_t *s = src + (ptrdiff_t)y * srcStride;
+        const uint8_t *m = mask ? mask + (ptrdiff_t)y * maskStride : nullptr;
+        for (int x = 0; x < cols; ++x, d += 4, s += srcStep) {
+            const float f = opacity * (m ? m[x] * (1.0f / 255.0f) : 1.0f);
+            if (f <= 0.0f) continue;
+            const float sa = s[3] * (1.0f / 255.0f), da = d[3] * (1.0f / 255.0f);
+            float outA, t;
+            if (over) {
+                const float a = sa * f;
+                if (a <= 0.0f) continue;
+                outA = a + da * (1.0f - a);
+                t = a / outA;
+            } else {
+                outA = da + (sa - da) * f;
+                if (outA <= 0.0f) { d[3] = 0; continue; }
+                t = sa * f / outA;
+            }
+            t = clamp01f(t);
+            if (t >= 0.9999f) {
+                d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+            } else if (t > 0.0001f) {
+                for (int c = 0; c < 3; ++c) {
+                    if (d[c] == s[c]) continue;
+                    const float lin = T.toLinear[d[c]] + (T.toLinear[s[c]] - T.toLinear[d[c]]) * t;
+                    d[c] = T.toByte[(int)(clamp01f(lin) * 16383.0f + 0.5f)];
+                }
+            }
+            d[3] = (uint8_t)(outA * 255.0f + 0.5f);
+        }
+    }
+}
+
+void hookedVirtual(const void *self, const void *params) {
+    const VirtualFn original = originalFor(self);
+    if (!original) return; // cannot happen: only patched vtables lead here
+    if (gMode.load(std::memory_order_relaxed) == MODE_OFF || !gEdgeFix.load(std::memory_order_relaxed) ||
+        readAt<long long>(params, PI_FLAGS + 16) != 0) { // channel flags set: leave to Krita
+        original(self, params);
+        return;
+    }
+    uint8_t *dst = readAt<uint8_t *>(params, PI_DST);
+    const uint8_t *src = readAt<const uint8_t *>(params, PI_SRC);
+    const int dstStride = readAt<int>(params, PI_DST_STRIDE), srcStride = readAt<int>(params, PI_SRC_STRIDE);
+    const int rows = readAt<int>(params, PI_ROWS), cols = readAt<int>(params, PI_COLS);
+    const float opacity = readAt<float>(params, PI_OPACITY);
+    const int maskStride = readAt<int>(params, PI_MASK_STRIDE);
+    const uint8_t *mask = readAt<const uint8_t *>(params, PI_MASK);
+    const bool sane = dst && src && rows >= 1 && rows <= 16384 && cols >= 1 && cols <= 16384 &&
+                      dstStride > 0 && dstStride < (1 << 26) && srcStride >= 0 && srcStride < (1 << 26) &&
+                      maskStride >= 0 && maskStride < (1 << 26) && opacity >= 0.0f && opacity <= 1.0001f;
+    if (!sane) { original(self, params); return; }
+    const Kind kind = classify(self);
+    if (kind == BAD_FORMAT || kind == BAD_MODE) { original(self, params); return; }
+
+    const long long now = nowNs();
+    const bool fresh = now - tlLastPigmentNs < 100000000LL; // this thread just mixed a dab
+    const bool drawing = now < gActiveUntilNs.load(std::memory_order_relaxed);
+    if (kind < OVER16) {
+        // 8-bit write: the final write of a dab, or a blend step of the new engine.
+        if (!fresh && !(drawing && smudgeOnStack())) { original(self, params); return; }
+        linearBlend8(kind == OVER, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+        gFinalBlends.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        // 16-bit blend step: the legacy engine reaches those through the other hook, so this is the new engine.
+        if (fresh || !(drawing && smudgeOnStack())) { original(self, params); return; }
+        pigmentBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+        gNewSteps.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+#if defined(__aarch64__)
+// The vtable slot and parameter layout were read from this exact library. Make sure the library
+// we are running against still has the code they came from.
+bool wrapperMatchesDecoded() {
+    const uint32_t *w = (const uint32_t *)gOriginal;
+    for (int i = 0; i < 64; ++i) {
+        if (w[i] != 0xf9400908u) continue; // ldr x8, [x8, #16]
+        for (int j = i + 1; j < i + 7; ++j)
+            if (w[j] == 0xd63f0100u) return true; // blr x8
+    }
+    return false;
+}
+#endif
+
+// Runs Krita's own copy op through the slot with our assumed layout and checks the result.
+bool layoutSelfTest(const void *op, VirtualFn fn) {
+    alignas(16) unsigned char pi[192];
+    std::memset(pi, 0, sizeof pi);
+    uint8_t dst[4] = {10, 20, 30, 255};
+    const uint8_t src[4] = {110, 120, 130, 255};
+    auto put = [&](int off, auto v) { std::memcpy(pi + off, &v, sizeof v); };
+    put(PI_DST, (uint8_t *)dst); put(PI_DST_STRIDE, (int)4);
+    put(PI_SRC, (const uint8_t *)src); put(PI_SRC_STRIDE, (int)4);
+    put(PI_MASK, (const uint8_t *)nullptr); put(PI_MASK_STRIDE, (int)0);
+    put(PI_ROWS, (int)1); put(PI_COLS, (int)1);
+    put(PI_OPACITY, 0.5f); put(PI_OPACITY + 4, 1.0f); put(PI_OPACITY + 8, 1.0f);
+    float *lastOpacity = (float *)(pi + PI_OPACITY);
+    put(64, lastOpacity);
+    fn(op, pi);
+    return std::abs((int)dst[0] - 60) <= 1 && std::abs((int)dst[1] - 70) <= 1 &&
+           std::abs((int)dst[2] - 80) <= 1 && dst[3] == 255;
+}
+
+int protectionOf(uintptr_t addr);
+
+// Returns the status code (1 = active).
+int installEdgeFix() {
+    if (gEdgeStatus.load() == 1) return 1;
+    void *lib = dlopen(PIGMENT_LIB, RTLD_NOW | RTLD_NOLOAD);
+    if (!lib || !gOriginal || gSmudgeTextEnd == 0) return gEdgeStatus = 2;
+    using InstanceFn = void *(*)();
+    using SpaceOfFn = const void *(*)(void *, const void *);
+    using OpOfFn = const void *(*)(const void *, const QtArray &, const void *);
+    InstanceFn instance = (InstanceFn)dlsym(lib, "_ZN20KoColorSpaceRegistry8instanceEv");
+    SpaceOfFn rgb8 = (SpaceOfFn)dlsym(lib, "_ZN20KoColorSpaceRegistry4rgb8EPK14KoColorProfile");
+    SpaceOfFn rgb16 = (SpaceOfFn)dlsym(lib, "_ZN20KoColorSpaceRegistry5rgb16EPK14KoColorProfile");
+    OpOfFn opOf = (OpOfFn)dlsym(lib, "_ZNK12KoColorSpace11compositeOpERK7QStringPKS_");
+    if (!instance || !rgb8 || !rgb16 || !opOf) return gEdgeStatus = 2;
+#if defined(__aarch64__)
+    if (!wrapperMatchesDecoded()) return gEdgeStatus = 3;
+#endif
+    void *registry = instance();
+    if (!registry) return gEdgeStatus = 2;
+    const void *spaces[2] = {rgb8(registry, nullptr), rgb16(registry, nullptr)};
+    const QtArray copyId{nullptr, u"copy", 4}, normalId{nullptr, u"normal", 6};
+    const void *testOp = nullptr;
+    VtEntry found[16];
+    int count = 0;
+    for (const void *space : spaces) {
+        if (!space) continue;
+        for (const QtArray *id : {&copyId, &normalId}) {
+            const void *op = opOf(space, *id, nullptr);
+            if (!op) continue;
+            void **vt = *(void ***)op;
+            bool known = false;
+            for (int i = 0; i < count; ++i) known = known || found[i].vtable == vt;
+            if (known || count >= 16) continue;
+            found[count++] = {vt, (VirtualFn)vt[VTABLE_SLOT]};
+            if (!testOp && space == spaces[0] && id == &copyId) testOp = op;
+        }
+    }
+    if (count == 0 || !testOp) return gEdgeStatus = 2;
+    if (!layoutSelfTest(testOp, found[0].original)) {
+        // found[0] is the 8-bit copy op's vtable when it was found first, which it is by construction above
+        return gEdgeStatus = 4;
+    }
+    const size_t pageSize = (size_t)sysconf(_SC_PAGESIZE);
+    for (int i = 0; i < count; ++i) {
+        gVt[i] = found[i];
+        const uintptr_t page = (uintptr_t)&found[i].vtable[VTABLE_SLOT] & ~((uintptr_t)pageSize - 1);
+        const int old = protectionOf(page);
+        if (mprotect((void *)page, pageSize, PROT_READ | PROT_WRITE) != 0) continue;
+        gVtCount = i + 1;
+        __atomic_store_n(&found[i].vtable[VTABLE_SLOT], (void *)&hookedVirtual, __ATOMIC_SEQ_CST);
+        mprotect((void *)page, pageSize, old);
+    }
+    LOGI("edge fix active on %d op classes", gVtCount);
+    return gEdgeStatus = gVtCount > 0 ? 1 : 2;
 }
 
 // Protection of the page holding addr, so it can be restored after writing.
@@ -423,7 +667,7 @@ int protectionOf(uintptr_t addr) {
     return prot;
 }
 
-struct Search { void **slot; };
+struct Search { void **slot; uintptr_t textBegin; uintptr_t textEnd; };
 
 int findSlot(struct dl_phdr_info *info, size_t, void *data) {
     if (!info->dlpi_name || !std::strstr(info->dlpi_name, SMUDGE_LIB)) return 0;
@@ -432,6 +676,13 @@ int findSlot(struct dl_phdr_info *info, size_t, void *data) {
         if (info->dlpi_phdr[i].p_type == PT_DYNAMIC)
             dyn = (const ElfW(Dyn) *)(info->dlpi_addr + info->dlpi_phdr[i].p_vaddr);
     if (!dyn) return 0;
+    for (int i = 0; i < info->dlpi_phnum; ++i) { // the smudge engine's code, to recognise it on a call stack
+        const ElfW(Phdr) &ph = info->dlpi_phdr[i];
+        if (ph.p_type == PT_LOAD && (ph.p_flags & PF_X)) {
+            ((Search *)data)->textBegin = info->dlpi_addr + ph.p_vaddr;
+            ((Search *)data)->textEnd = info->dlpi_addr + ph.p_vaddr + ph.p_memsz;
+        }
+    }
 
     // Android leaves these addresses unrelocated; glibc (used in host tests) does not.
     auto at = [&](ElfW(Addr) p) { return p < info->dlpi_addr ? info->dlpi_addr + p : p; };
@@ -470,7 +721,7 @@ bool install() {
     gSpaceId = (SpaceIdFn)dlsym(lib, "_ZNK12KoColorSpace2idEv");
     if (!gOriginal || !gId || !gSpace || !gSpaceId) { LOGI("symbol missing"); return false; }
 
-    Search search{nullptr};
+    Search search{nullptr, 0, 0};
     dl_iterate_phdr(findSlot, &search);
     if (!search.slot) { LOGI("call slot not found"); return false; }
 
@@ -480,6 +731,8 @@ bool install() {
     if (mprotect((void *)page, len, PROT_READ | PROT_WRITE) != 0) { LOGI("mprotect failed"); return false; }
     __atomic_store_n(search.slot, (void *)&hookedComposite, __ATOMIC_SEQ_CST);
     mprotect((void *)page, len, old);
+    gSmudgeTextBegin = search.textBegin;
+    gSmudgeTextEnd = search.textEnd;
     gInstalled = true;
     LOGI("hook installed");
     return true;
@@ -487,49 +740,41 @@ bool install() {
 
 } // namespace
 
-// mode: 0 off, 1 pigment mixing.
-// curveWet / curveRich / curveDirty: null, or CURVE_SAMPLES floats of a pressure curve (0..1 scale factors).
-// rgb: current brush colour as 0xRRGGBB.
+// mode: 0 off, 1 pigment mixing. rgb: current brush colour as 0xRRGGBB.
+// edgeFix: linear-light soft edges and new smudge engine support.
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *env, jclass, jint mode,
+Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *, jclass, jint mode,
                                                           jfloat brightness, jfloat wetness,
                                                           jfloat richness, jfloat dirtiness,
                                                           jboolean preserve, jboolean alphaFade,
-                                                          jfloatArray curveWet,
-                                                          jfloatArray curveRich, jfloatArray curveDirty,
-                                                          jint rgb) {
+                                                          jboolean edgeFix, jint rgb) {
     gBrightness = brightness;
     gWetness = wetness;
     gRichness = richness;
     gDirtiness = dirtiness;
     gPreserve = preserve == JNI_TRUE;
     gAlphaFade = alphaFade == JNI_TRUE;
+    gEdgeFix = edgeFix == JNI_TRUE;
     const uint32_t newRgb = (uint32_t)rgb & 0x01ffffffu;
     if (newRgb != gBrushRgb.load() || dirtiness <= 0.0f) { // a new main colour starts clean
         std::lock_guard<std::mutex> lock(gDirtMutex);
         gLoaded = Loaded();
     }
     gBrushRgb = newRgb;
-    if (curveWet) {
-        env->GetFloatArrayRegion(curveWet, 0, CURVE_SAMPLES, gCurveWet);
-        gWetDynamics = true;
-    } else {
-        gWetDynamics = false;
-    }
-    if (curveRich) {
-        env->GetFloatArrayRegion(curveRich, 0, CURVE_SAMPLES, gCurveRich);
-        gRichDynamics = true;
-    } else {
-        gRichDynamics = false;
-    }
-    if (curveDirty) {
-        env->GetFloatArrayRegion(curveDirty, 0, CURVE_SAMPLES, gCurveDirty);
-        gDirtDynamics = true;
-    } else {
-        gDirtDynamics = false;
-    }
     gMode = mode;
-    return install() ? JNI_TRUE : JNI_FALSE;
+    const bool ok = install();
+    if (ok && gEdgeFix && (gEdgeStatus.load() == 0 || gEdgeStatus.load() == 2)) installEdgeFix();
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+// How the pen scales the sliders right now (already evaluated from the dynamics curves).
+// Called with every batch of stroke input, so it also marks that a stroke is being drawn.
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeSetFactors(JNIEnv *, jclass, jfloat wet, jfloat rich, jfloat dirt) {
+    gFactorWet.store(wet, std::memory_order_relaxed);
+    gFactorRich.store(rich, std::memory_order_relaxed);
+    gFactorDirt.store(dirt, std::memory_order_relaxed);
+    gActiveUntilNs.store(nowNs() + 400000000LL, std::memory_order_relaxed);
 }
 
 // Washes the brush: forgets everything it has picked up.
@@ -544,6 +789,8 @@ Java_com_reverie_paint_core_PigmentNative_nativeCleanBrush(JNIEnv *, jclass) {
 // without it, the dirt picked up so far is mixed into the colour the stroke starts with.
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeStrokeStart(JNIEnv *, jclass) {
+    if (gMode.load() != MODE_OFF && gEdgeFix.load() && gInstalled && gEdgeStatus.load() == 2) installEdgeFix();
+    gActiveUntilNs.store(nowNs() + 400000000LL, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(gDirtMutex);
     if (gPreserve.load()) {
         gDirt = DirtState();
@@ -563,14 +810,12 @@ Java_com_reverie_paint_core_PigmentNative_nativeStrokeStart(JNIEnv *, jclass) {
     gDirt = DirtState(); // the dirt is now part of the colour the brush is loaded with
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_reverie_paint_core_PigmentNative_nativeSetPressure(JNIEnv *, jclass, jfloat pressure) {
-    gPressure.store(pressure, std::memory_order_relaxed);
-}
-
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeStat(JNIEnv *, jclass, jint which) {
     if (which == 5) return (jlong)gSeenFormat.load();
     if (which == 6) return (jlong)gSeenMode.load();
+    if (which == 7) return (jlong)gFinalBlends.load();
+    if (which == 8) return (jlong)gNewSteps.load();
+    if (which == 9) return (jlong)gEdgeStatus.load();
     return which >= 0 && which < STATS ? (jlong)gStats[which].load() : 0;
 }

@@ -202,6 +202,7 @@ internal fun ColorTabContent(
                     stringResource(
                         R.string.brush_studio_smudge_pigment_diag,
                         com.reverie.paint.core.PigmentMixing.stat(0), com.reverie.paint.core.PigmentMixing.stat(1), com.reverie.paint.core.PigmentMixing.stat(2), com.reverie.paint.core.PigmentMixing.stat(3), seenFormat, seenMode,
+                        com.reverie.paint.core.PigmentMixing.edgeStatusName(), com.reverie.paint.core.PigmentMixing.stat(7), com.reverie.paint.core.PigmentMixing.stat(8),
                     )
                 } else {
                     null
@@ -211,9 +212,7 @@ internal fun ColorTabContent(
                     checked = pigmentOn,
                     textMain = textMain,
                     subtitle = pigmentDiag ?: stringResource(
-                        if (vm.brushSmudgeUseNewEngine) {
-                            R.string.brush_studio_smudge_pigment_new_engine
-                        } else if (com.reverie.paint.core.PigmentMixing.available) {
+                        if (com.reverie.paint.core.PigmentMixing.available) {
                             R.string.brush_studio_smudge_pigment_status
                         } else {
                             R.string.brush_studio_smudge_pigment_unavailable
@@ -223,6 +222,21 @@ internal fun ColorTabContent(
                     if (pigmentBrushId != null) {
                         com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(on = it) }
                     }
+                }
+
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_smudge_edgefix),
+                    checked = com.reverie.paint.core.PigmentMixing.edgeFixEnabled,
+                    textMain = textMain,
+                    subtitle = stringResource(
+                        if (com.reverie.paint.core.PigmentMixing.edgeFixBlocked) {
+                            R.string.brush_studio_smudge_edgefix_blocked
+                        } else {
+                            R.string.brush_studio_smudge_edgefix_status
+                        },
+                    ),
+                ) {
+                    com.reverie.paint.core.PigmentMixing.setEdgeFix(pigmentContext, it)
                 }
 
                 if (pigmentBrushId != null && pigmentOn) {
@@ -312,14 +326,6 @@ internal fun ColorTabContent(
                         subtitle = stringResource(R.string.brush_studio_smudge_preserve_status),
                     ) {
                         com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(preserveLoaded = it) }
-                    }
-                    StudioSwitchItem(
-                        label = stringResource(R.string.brush_studio_smudge_alpha_fade),
-                        checked = pigmentSettings.alphaFade,
-                        textMain = textMain,
-                        subtitle = stringResource(R.string.brush_studio_smudge_alpha_fade_status),
-                    ) {
-                        com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(alphaFade = it) }
                     }
                     StudioInnerDivider()
                 }

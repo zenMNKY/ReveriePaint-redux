@@ -28,8 +28,6 @@ data class PigmentSettings(
     val dirtiness: Float = 0f,
     /** On: every stroke starts with the main colour. Off: a stroke starts with the colour the brush has become. */
     val preserveLoaded: Boolean = true,
-    /** Test switch: mixing falls back to a plain blend on nearly transparent pixels. */
-    val alphaFade: Boolean = false,
     val dirtinessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentDirtiness"),
 )
 
@@ -38,7 +36,8 @@ object PigmentMixing {
     private const val PREFS = "pigment_mixing"
     private const val KEY_SETTINGS = "settings_v3"
     private const val KEY_OLD_ENABLED = "brushes"
-    private const val CURVE_SAMPLES = 33
+    private const val KEY_EDGE = "edge_fix"
+    private const val KEY_EDGE_STATE = "edge_fix_state" // 0 untested, 1 trying, 2 worked, 3 crashed
 
     /** Brightness steps: how far each blend moves towards the average luminance of its two colours. */
     val BRIGHTNESS_LEVELS = floatArrayOf(0f, 0.05f, 0.10f, 0.18f, 0.25f)
@@ -48,8 +47,28 @@ object PigmentMixing {
     private var currentDulling = false
     private var brushRgb: Int = 0x01000000 // bit 24 set = colour unknown
 
-    @Volatile
-    private var pressureActive = false
+    private var appContext: Context? = null
+    private var edgeState = 0
+    private var strokesSeen = 0
+
+    /** Linear-light soft edges and new smudge engine support (all brushes). */
+    var edgeFixEnabled by mutableStateOf(true)
+        private set
+
+    /** The edge fix switched itself off because the app did not survive a stroke with it. */
+    var edgeFixBlocked by mutableStateOf(false)
+        private set
+
+    // Motion of the current stroke, for the speed, angle, distance, fade and time sensors.
+    private var strokeNs = 0L
+    private var prevNs = 0L
+    private var prevX = 0f
+    private var prevY = 0f
+    private var distance = 0f
+    private var speed = 0f
+    private var angle = 0f
+    private var fuzzyStroke = 0.5f
+    private val random = java.util.Random()
 
     /** False when the library is missing or the hook could not be installed. */
     var available by mutableStateOf(true)
@@ -72,7 +91,16 @@ object PigmentMixing {
 
     /** Call once the Krita libraries are loaded. */
     fun onEngineLoaded(context: Context) {
+        appContext = context.applicationContext
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        edgeState = prefs.getInt(KEY_EDGE_STATE, 0)
+        if (edgeState == 1) {
+            // The last start tried the edge fix and the app never reached a second stroke: assume it crashed.
+            edgeState = 3
+            prefs.edit().putInt(KEY_EDGE_STATE, 3).putBoolean(KEY_EDGE, false).commit()
+        }
+        edgeFixBlocked = edgeState == 3
+        edgeFixEnabled = prefs.getBoolean(KEY_EDGE, true) && !edgeFixBlocked
         val loadedSettings = HashMap<String, PigmentSettings>()
         prefs.getStringSet(KEY_OLD_ENABLED, emptySet())?.forEach {
             loadedSettings[it] = PigmentSettings(on = true)
@@ -112,14 +140,75 @@ object PigmentMixing {
         push()
     }
 
-    /** Call when a new stroke begins, before its first dab. */
-    fun onStrokeStart() {
-        if (loaded && available) PigmentNative.nativeStrokeStart()
+    /** Switches the edge fix on or off (all brushes). Switching it on again after a crash tries once more. */
+    fun setEdgeFix(context: Context, on: Boolean) {
+        edgeFixEnabled = on
+        if (on) {
+            edgeFixBlocked = false
+            edgeState = 0
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_EDGE, on).putInt(KEY_EDGE_STATE, edgeState).commit()
+        push()
     }
 
-    /** Latest pen pressure, called from the stroke input path just before dabs are painted. */
-    fun onPressure(pressure: Float) {
-        if (pressureActive) PigmentNative.nativeSetPressure(pressure)
+    /** Call when a new stroke begins, before its first dab. */
+    fun onStrokeStart(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float, rotation: Float) {
+        if (loaded && available) PigmentNative.nativeStrokeStart()
+        strokeNs = System.nanoTime()
+        prevNs = strokeNs
+        prevX = x
+        prevY = y
+        distance = 0f
+        speed = 0f
+        angle = 0f
+        fuzzyStroke = random.nextFloat()
+        if (++strokesSeen >= 2 && edgeState == 1) { // the app got through a stroke with the edge fix on
+            edgeState = 2
+            appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putInt(KEY_EDGE_STATE, 2)?.apply()
+        }
+        onSample(x, y, pressure, tiltX, tiltY, rotation)
+    }
+
+    /**
+     * Pen state at the latest point of the stroke, called just before dabs are painted. Evaluates the
+     * dynamics curves of Wetness, Richness and Dirty Brush with whichever sensor each one uses.
+     */
+    fun onSample(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float, rotation: Float) {
+        if (!loaded || !available) return
+        val s = settingsFor(currentId)
+        if (!(s.on ?: currentDulling)) return
+        val now = System.nanoTime()
+        val dx = x - prevX
+        val dy = y - prevY
+        val step = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        if (step > 0.01f) {
+            distance += step
+            val ms = ((now - prevNs) / 1_000_000f).coerceAtLeast(0.5f)
+            speed = step / ms
+            angle = Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+            prevX = x
+            prevY = y
+            prevNs = now
+        }
+        fun value(sensorId: String): Float = when (sensorId) {
+            BrushSensor.PRESSURE.id -> pressure
+            BrushSensor.SPEED.id -> speed / 30f
+            BrushSensor.DRAWING_ANGLE.id -> ((angle % 360f) + 360f) % 360f / 360f
+            BrushSensor.TILT_ELEVATION.id -> 1f - Math.hypot(tiltX.toDouble(), tiltY.toDouble()).toFloat() / 60f
+            BrushSensor.TILT_DIRECTION.id -> ((Math.atan2(tiltY.toDouble(), tiltX.toDouble()) + Math.PI) / (2 * Math.PI)).toFloat()
+            BrushSensor.TILT_X.id -> (tiltX / 60f).coerceIn(-1f, 1f) * 0.5f + 0.5f
+            BrushSensor.TILT_Y.id -> (tiltY / 60f).coerceIn(-1f, 1f) * 0.5f + 0.5f
+            BrushSensor.ROTATION.id -> ((rotation % 360f) + 360f) % 360f / 360f
+            BrushSensor.FADE.id -> distance / 1000f
+            BrushSensor.DISTANCE.id -> distance / 3000f
+            BrushSensor.TIME.id -> (now - strokeNs) / 3_000_000_000f
+            BrushSensor.FUZZY.id -> random.nextFloat()
+            BrushSensor.FUZZY_STROKE.id -> fuzzyStroke
+            else -> 1f // tangential pressure and perspective are not sent by this device
+        }.coerceIn(0f, 1f)
+        fun factor(d: DynamicOptionConfig): Float = if (d.enabled) d.evaluate(value(d.sensorId)).coerceIn(0f, 1f) else 1f
+        PigmentNative.nativeSetFactors(factor(s.wetnessDynamics), factor(s.richnessDynamics), factor(s.dirtinessDynamics))
     }
 
     fun update(context: Context, brushId: String, change: (PigmentSettings) -> PigmentSettings) {
@@ -134,6 +223,15 @@ object PigmentMixing {
     /** 0 blend calls seen, 1 mixed, 2 other colour format, 3 other blend mode, 4 locked channels. */
     fun stat(which: Int): Long = if (loaded && available) PigmentNative.nativeStat(which) else 0L
 
+    /** Edge fix state from the native side: 0 off, 1 active, 2 waiting for Krita, 3 layout check failed, 4 self-test failed. */
+    fun edgeStatusName(): String = when (if (loaded && available) PigmentNative.nativeStat(9) else 0L) {
+        1L -> "active"
+        2L -> "waiting for Krita"
+        3L -> "layout check failed"
+        4L -> "self-test failed"
+        else -> "off"
+    }
+
     /** Colour format and blend mode names of the first blend call that was not mixed. */
     fun rejectedNames(): Pair<String, String> {
         fun unpack(v: Long) = (0 until 8).map { ((v shr (8 * it)) and 0xff).toInt() }
@@ -142,13 +240,6 @@ object PigmentMixing {
         return unpack(PigmentNative.nativeStat(5)).ifEmpty { "-" } to unpack(PigmentNative.nativeStat(6)).ifEmpty { "-" }
     }
 
-    private fun curveOf(dyn: DynamicOptionConfig): FloatArray? =
-        if (dyn.enabled && dyn.sensorId == BrushSensor.PRESSURE.id) {
-            FloatArray(CURVE_SAMPLES) { dyn.evaluate(it / (CURVE_SAMPLES - 1f)) }
-        } else {
-            null
-        }
-
     private fun push() {
         if (!loaded) {
             available = false
@@ -156,10 +247,11 @@ object PigmentMixing {
         }
         val s = settingsFor(currentId)
         val on = s.on ?: currentDulling
-        val curveWet = if (on) curveOf(s.wetnessDynamics) else null
-        val curveRich = if (on) curveOf(s.richnessDynamics) else null
-        val curveDirt = if (on) curveOf(s.dirtinessDynamics) else null
-        pressureActive = curveWet != null || curveRich != null || curveDirt != null
+        val edge = edgeFixEnabled && !edgeFixBlocked
+        if (on && edge && edgeState == 0) { // remember that we are about to try it, in case it crashes
+            edgeState = 1
+            appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putInt(KEY_EDGE_STATE, 1)?.commit()
+        }
         available = PigmentNative.nativeSetParams(
             if (on) 1 else 0,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
@@ -167,10 +259,8 @@ object PigmentMixing {
             s.richness.coerceIn(0f, 1f),
             s.dirtiness.coerceIn(0f, 1f),
             s.preserveLoaded,
-            s.alphaFade,
-            curveWet,
-            curveRich,
-            curveDirt,
+            true, // alpha fade: mixing falls back to a plain blend on nearly transparent pixels
+            on && edge,
             brushRgb,
         )
     }
@@ -211,8 +301,7 @@ object PigmentMixing {
             .put("dynWet", encodeDyn(s.wetnessDynamics))
             .put("dynRich", encodeDyn(s.richnessDynamics))
             .put("dirt", s.dirtiness.toDouble())
-            .put("preserve", s.preserveLoaded)
-            .put("alphaFade", s.alphaFade)
+            .put("keepMain", s.preserveLoaded)
             .put("dynDirt", encodeDyn(s.dirtinessDynamics))
     }
 
@@ -234,8 +323,7 @@ object PigmentMixing {
             wetnessDynamics = decodeDyn(o.optJSONObject("dynWet") ?: o.optJSONObject("dyn"), base.wetnessDynamics),
             richnessDynamics = decodeDyn(o.optJSONObject("dynRich"), base.richnessDynamics),
             dirtiness = o.optDouble("dirt", 0.0).toFloat().coerceIn(0f, 1f),
-            preserveLoaded = o.optBoolean("preserve", true),
-            alphaFade = o.optBoolean("alphaFade", false),
+            preserveLoaded = o.optBoolean("keepMain", true), // the earlier "preserve" key meant something else
             dirtinessDynamics = decodeDyn(o.optJSONObject("dynDirt"), base.dirtinessDynamics),
         )
     }

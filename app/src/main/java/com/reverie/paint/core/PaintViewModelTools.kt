@@ -267,8 +267,7 @@ internal fun PaintViewModel.touchStart(
         } else {
             com.reverie.paint.core.brushstore.BrushApply.applyToolMode(mode)
         }
-        PigmentMixing.onStrokeStart()
-        PigmentMixing.onPressure(effPressure.toFloat())
+        PigmentMixing.onStrokeStart(x.toFloat(), y.toFloat(), effPressure.toFloat(), safeTiltX.toFloat(), safeTiltY.toFloat(), safeRotation.toFloat())
         try {
             ReverieCoreBridge.touchStrokeStartWithSensors(
                 x.toDouble(),

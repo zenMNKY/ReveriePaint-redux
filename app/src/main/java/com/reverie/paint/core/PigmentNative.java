@@ -7,14 +7,16 @@ final class PigmentNative {
      * mode: 0 off, 1 pigment mixing. wetness: how strongly the brush paint counts, 0..1.
      * richness: slider value 0..1 (the library maps it to a mixing strength of 0.35..1).
      * dirtiness: 0..1, how fast the brush gets dirty. preserve: true = every stroke starts with the
-     * main colour, false = it starts with the colour the brush has become. alphaFade: test switch.
-     * curveWet / curveRich / curveDirty: null, or 33 pressure-curve samples.
+     * main colour, false = it starts with the colour the brush has become. alphaFade: plain mixing on
+     * nearly transparent pixels. edgeFix: linear-light soft edges and new smudge engine support.
      * rgb: brush colour as 0xRRGGBB.
      */
     static native boolean nativeSetParams(
             int mode, float brightness, float wetness, float richness, float dirtiness,
-            boolean preserve, boolean alphaFade, float[] curveWet, float[] curveRich,
-            float[] curveDirty, int rgb);
+            boolean preserve, boolean alphaFade, boolean edgeFix, int rgb);
+
+    /** How the pen scales wetness, richness and dirtiness right now (curves already evaluated). */
+    static native void nativeSetFactors(float wet, float rich, float dirt);
 
     /** A new stroke begins (see preserve). */
     static native void nativeStrokeStart();
@@ -22,9 +24,10 @@ final class PigmentNative {
     /** Washes the brush: it forgets everything it has picked up. */
     static native void nativeCleanBrush();
 
-    static native void nativeSetPressure(float pressure);
-
-    /** 0 calls, 1 mixed, 2 other format, 3 other mode, 4 locked channels, 5/6 packed names. */
+    /**
+     * 0 calls, 1 mixed, 2 other format, 3 other mode, 4 locked channels, 5/6 packed names,
+     * 7 edge-fix final writes, 8 new-engine steps, 9 edge-fix status.
+     */
     static native long nativeStat(int which);
 
     private PigmentNative() {}

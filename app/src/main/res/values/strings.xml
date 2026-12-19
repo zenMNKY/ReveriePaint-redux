@@ -2064,7 +2064,7 @@
     <string name="brush_studio_smudge_pigment">Pigment</string>
     <string name="brush_studio_smudge_pigment_status">Mixes paint like real pigment. On by default for Dulling brushes.</string>
     <string name="brush_studio_smudge_pigment_new_engine">Not used while "Use New Smudge Engine" is on.</string>
-    <string name="brush_studio_smudge_pigment_diag">New engine: %1$d blend calls, %2$d mixed, %3$d other format, %4$d other mode. First not mixed: %5$s / %6$s</string>
+    <string name="brush_studio_smudge_pigment_diag">New engine: %1$d blend calls, %2$d mixed, %3$d other format, %4$d other mode. First not mixed: %5$s / %6$s. Edge fix: %7$s, %8$d final writes, %9$d new-engine steps</string>
     <string name="brush_studio_smudge_wetness">Wetness</string>
     <string name="brush_studio_smudge_richness">Richness</string>
     <string name="brush_studio_dyn_wetness">Wetness Dynamics</string>
@@ -2073,8 +2073,9 @@
     <string name="brush_studio_smudge_preserve">Preserve Loaded</string>
     <string name="brush_studio_smudge_preserve_status">On: every stroke starts with the main colour again. Off: a stroke starts with the colour the brush has become.</string>
     <string name="brush_studio_dyn_dirty">Dirty Brush Dynamics</string>
-    <string name="brush_studio_smudge_alpha_fade">Alpha Fade (test)</string>
-    <string name="brush_studio_smudge_alpha_fade_status">Test: plain mixing on nearly transparent pixels, to reduce dark edges.</string>
+    <string name="brush_studio_smudge_edgefix">Edge Fix (beta)</string>
+    <string name="brush_studio_smudge_edgefix_status">Blends dab edges in linear light, which removes dark rims, and lets pigment mixing work with the New Smudge Engine. Applies to all brushes.</string>
+    <string name="brush_studio_smudge_edgefix_blocked">Turned off after the app stopped during a stroke. Switch it on to try again.</string>
     <string name="brush_studio_smudge_pigment_unavailable">Not available in this build</string>
     <string name="brush_studio_smudge_brightness">Brightness</string>
     <string name="brush_studio_smudge_new_engine">Use New Smudge Engine</string>

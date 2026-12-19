@@ -4127,7 +4127,7 @@
     <string name="brush_studio_smudge_pigment">颜料</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色。钝化笔刷默认开启。</string>
     <string name="brush_studio_smudge_pigment_new_engine">开启“使用新涂抹引擎”时不生效。</string>
-    <string name="brush_studio_smudge_pigment_diag">新引擎：混合调用 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首个未混色：%5$s / %6$s</string>
+    <string name="brush_studio_smudge_pigment_diag">新引擎：混合调用 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首个未混色：%5$s / %6$s。边缘修复：%7$s，最终写入 %8$d，新引擎步骤 %9$d</string>
     <string name="brush_studio_smudge_wetness">湿润度</string>
     <string name="brush_studio_smudge_richness">浓郁度</string>
     <string name="brush_studio_dyn_wetness">湿润度动态</string>
@@ -4136,8 +4136,9 @@
     <string name="brush_studio_smudge_preserve">保留载入颜色</string>
     <string name="brush_studio_smudge_preserve_status">开启：每笔都从主色重新开始。关闭：笔画从笔刷已变成的颜色开始。</string>
     <string name="brush_studio_dyn_dirty">脏笔动态</string>
-    <string name="brush_studio_smudge_alpha_fade">透明度渐隐（测试）</string>
-    <string name="brush_studio_smudge_alpha_fade_status">测试：在近乎透明的像素上使用普通混色，以减少深色边缘。</string>
+    <string name="brush_studio_smudge_edgefix">边缘修复（测试）</string>
+    <string name="brush_studio_smudge_edgefix_status">在线性光下混合笔触边缘，消除深色边缘，并让颜料混色支持新涂抹引擎。对所有笔刷生效。</string>
+    <string name="brush_studio_smudge_edgefix_blocked">应用在笔画期间停止后已关闭。重新开启以再次尝试。</string>
     <string name="brush_studio_smudge_pigment_unavailable">此版本不可用</string>
     <string name="brush_studio_smudge_brightness">亮度</string>
     <string name="brush_studio_smudge_new_engine">新版混色引擎</string>

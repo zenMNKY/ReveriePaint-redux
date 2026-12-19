@@ -4131,7 +4131,7 @@
     <string name="brush_studio_smudge_pigment">顔料</string>
     <string name="brush_studio_smudge_pigment_status">実際の顔料のように混色します。にじみ（Dulling）ブラシでは初期値でオンです。</string>
     <string name="brush_studio_smudge_pigment_new_engine">「新しい混色エンジンを使う」がオンの間は使われません。</string>
-    <string name="brush_studio_smudge_pigment_diag">新エンジン：ブレンド呼出 %1$d、混色 %2$d、他形式 %3$d、他モード %4$d。最初の未混色：%5$s / %6$s</string>
+    <string name="brush_studio_smudge_pigment_diag">新エンジン：ブレンド呼出 %1$d、混色 %2$d、他形式 %3$d、他モード %4$d。最初の未混色：%5$s / %6$s。エッジ補正：%7$s、最終書き込み %8$d、新エンジン手順 %9$d</string>
     <string name="brush_studio_smudge_wetness">ウェットネス</string>
     <string name="brush_studio_smudge_richness">リッチネス</string>
     <string name="brush_studio_dyn_wetness">ウェットネス ダイナミクス</string>
@@ -4140,8 +4140,9 @@
     <string name="brush_studio_smudge_preserve">ロード色を保持</string>
     <string name="brush_studio_smudge_preserve_status">オン：ストロークごとにメインカラーから始めます。オフ：ブラシが変わった色から始めます。</string>
     <string name="brush_studio_dyn_dirty">汚れ筆ダイナミクス</string>
-    <string name="brush_studio_smudge_alpha_fade">アルファフェード（テスト）</string>
-    <string name="brush_studio_smudge_alpha_fade_status">テスト：ほぼ透明なピクセルでは通常の混色にして、暗い縁を減らします。</string>
+    <string name="brush_studio_smudge_edgefix">エッジ補正（ベータ）</string>
+    <string name="brush_studio_smudge_edgefix_status">ダブの縁を線形光でブレンドして暗い縁を消し、新しい混色エンジンでも顔料混色が使えるようにします。全ブラシに適用されます。</string>
+    <string name="brush_studio_smudge_edgefix_blocked">ストロークの途中でアプリが停止したため無効になりました。オンにすると再試行します。</string>
     <string name="brush_studio_smudge_pigment_unavailable">このビルドでは使用できません</string>
     <string name="brush_studio_smudge_brightness">明るさ</string>
     <string name="brush_studio_smudge_new_engine">新混色エンジン</string>
