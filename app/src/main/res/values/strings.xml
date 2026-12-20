@@ -660,8 +660,8 @@
     <string name="tool_shapes">Shapes</string>
     <string name="tool_select_rect">Rectangular Selection</string>
     <string name="tool_select_ellipse">Elliptical Selection</string>
+    <string name="tool_select_polygon">Polygonal Selection</string>
     <string name="tool_lasso">Lasso Selection</string>
-    <string name="tool_path">Path Selection</string>
     <string name="tool_magicwand">Contiguous Selection</string>
     <string name="tool_select_similar">Similar Color Selection</string>
     <string name="tool_select">Selection</string>
@@ -1389,7 +1389,6 @@
     <string name="painting_dialog_import_as_reference">Load into Reference Window</string>
     <string name="painting_dialog_import_as_project">Import as New Artwork</string>
     <string name="reference_title">Reference</string>
-    <string name="reference_minimize">Minimize</string>
     <string name="reference_tab_image">Image</string>
     <string name="reference_tab_canvas">Canvas</string>
     <string name="reference_add_image">Add Image</string>
@@ -1442,8 +1441,6 @@
     <string name="settings_quick_slider_height_long">Extended</string>
     <string name="settings_layer_row_height">Layer row height</string>
     <string name="settings_layer_flash">Layer Switch Spotlight</string>
-    <string name="settings_show_zebra">Show Selection Zebra Bars</string>
-    <string name="settings_show_zebra_sub">Show the 45° diagonal bars that outline the unselected area while a selection tool is active</string>
     <string name="settings_layer_flash_sub">Briefly spotlight the new layer\'s content when switching layers</string>
     <string name="settings_layer_height_compact">Compact</string>
     <string name="settings_layer_height_standard">Standard</string>
@@ -1609,7 +1606,6 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">Quick Layers</string>
-    <string name="tool_quick_menu">Quick Menu</string>
     <string name="quick_layer_window_title">Quick Layers</string>
     <string name="quick_action_toggle_quick_layer">Quick Layers</string>
     <string name="quick_layer_open_full_panel">Open Layers Panel</string>
@@ -1758,12 +1754,6 @@
     <string name="common_copy_suffix">%s (Copy)</string>
     <string name="color_pal_rename_title">Rename Palette</string>
     <string name="color_pal_from_image">Extract from Image</string>
-    <string name="color_pal_import_swatches">Import Swatch File (.aco / .ase)</string>
-    <string name="color_pal_import_result">Imported %1$d palette(s) with %2$d swatches</string>
-    <string name="color_pal_import_failed">Could not read any swatches from this file</string>
-    <string name="color_pal_reorder">Drag to reorder palette</string>
-    <string name="color_pal_expand">Expand palette</string>
-    <string name="color_pal_collapse">Collapse palette</string>
     <string name="color_pal_from_camera">Extract from Camera</string>
     <string name="color_pal_empty_hint">No palettes yet, tap + above to create</string>
     <string name="color_pal_image_default_name">Image Palette</string>
@@ -1805,8 +1795,6 @@
     <string name="layer_op_flip_h">Flip Horizontally</string>
     <string name="layer_op_flip_v">Flip Vertically</string>
     <string name="layer_op_merge_down">Merge Down</string>
-    <string name="layer_toast_transfer_unsupported">Can\'t transfer to the layer below</string>
-    <string name="layer_op_transfer_down">Transfer Down</string>
     <string name="layer_op_select_from_layer">Selection from Layer</string>
     <string name="layer_op_select_from_group">Selection from Group</string>
     <string name="layer_op_lock_layer">Lock Layer</string>
@@ -1928,6 +1916,7 @@
     <string name="selection_cut_cur">Cut to Current Layer</string>
     <string name="selection_copy_cut">Copy / Cut</string>
     <string name="selection_complete_close">Close Curve</string>
+    <string name="selection_complete_sel">Done Selection</string>
     <string name="selection_undo_point">Undo Point</string>
     <string name="selection_discard">Discard</string>
     <string name="selection_current_layer">Current Layer</string>
@@ -2254,7 +2243,6 @@
     <string name="brush_studio_toast_imported">Brush imported successfully</string>
     <string name="brush_importing_title">Importing Brushes</string>
     <string name="brush_importing_progress">Unpacking presets (%1$d/%2$d)</string>
-    <string name="brush_importing_progress_archive">Unpacking bundle (%1$d/%2$d)</string>
     <string name="brush_import_too_large">Brush pack too large (over 64MB), split it on desktop first</string>
     <string name="brush_import_abr_success">Successfully imported %1$d brush presets into "%2$s"</string>
     <string name="brush_studio_toast_import_failed">Import failed, check file format</string>
@@ -2552,15 +2540,6 @@
     <string name="typography_font_import_failed">Failed to import font, check file format</string>
     <string name="typography_font_empty_custom">No custom fonts imported</string>
     <string name="typography_font_delete">Delete Font</string>
-    <string name="font_group_all">All</string>
-    <string name="font_group_new">New group</string>
-    <string name="font_group_name_hint">Group name</string>
-    <string name="font_group_rename">Rename group</string>
-    <string name="font_group_delete">Delete group</string>
-    <string name="font_group_empty">No fonts in this group yet. Tap the folder icon on a font to add it.</string>
-    <string name="font_group_assign_title">Add to groups</string>
-    <string name="font_group_assign_none">No groups yet. Create one first.</string>
-    <string name="typography_font_groups_btn">Groups</string>
     <string name="typography_font_lxgw_wenkai">LXGW WenKai (Built-in)</string>
     <string name="typography_vertical">Vertical</string>
     <string name="typography_horizontal">Horizontal</string>
@@ -2980,8 +2959,6 @@
     <string name="stylus_action_quick_menu">Quick Menu</string>
     <string name="stylus_action_ref_window">Reference Window</string>
     <string name="stylus_action_pan">Pan Canvas</string>
-    <string name="stylus_action_pan_hold">Hold to Pan Canvas</string>
-    <string name="stylus_action_zoom_hold">Hold to Zoom Canvas</string>
 
     <!-- Xiaomi Stylus -->
     <string name="stylus_xiaomi_title">Xiaomi Stylus Settings</string>
@@ -3468,8 +3445,6 @@
     <string name="theme_corner_scale_desc">Adjust global corner roundness for panels, cards, and dialogs</string>
     <string name="theme_left_hand_mode_title">Left-Handed Mode</string>
     <string name="theme_left_hand_mode_desc">Move the tool rail and sliders to the right side of the screen for left-handed drawing</string>
-    <string name="theme_top_bar_right_title">Top bar at right</string>
-    <string name="theme_top_bar_right_desc">Keep the top bar at the right side of the screen in left-handed mode</string>
     <string name="theme_category_layout">Interface Layout</string>
     <string name="theme_layout_docked">Default Docked Layout</string>
     <string name="theme_layout_docked_desc">Classic docked layout with tool rails and sliders anchored to screen edges</string>
@@ -4110,7 +4085,6 @@
     <string name="backup_stage_canvas_presets">Canvas presets</string>
     <string name="backup_stage_palettes">Custom palettes</string>
     <string name="backup_stage_shortcuts">Shortcuts &amp; stylus</string>
-    <string name="backup_stage_font_state">Fonts list &amp; groups</string>
     <string name="backup_error_open_target">Cannot open target backup file</string>
     <string name="backup_error_read_file">Cannot read backup file</string>
     <string name="backup_error_restore_prefs">Failed to restore preferences: %s</string>
@@ -4124,7 +4098,6 @@
     <string name="backup_error_restore_autosave_index">Failed to restore autosave history index: %s</string>
     <string name="backup_error_read_reference_meta">Failed to read reference metadata: %s</string>
     <string name="backup_error_read_fonts">Failed to read font list: %s</string>
-    <string name="backup_error_read_font_state">Failed to restore font list &amp; groups: %s</string>
     <string name="backup_error_restore_stats">Failed to restore creation stats: %s</string>
     <string name="backup_error_parse_canvas_presets">Failed to parse canvas presets: %s</string>
     <string name="backup_error_restore_extra">Failed to restore extra metadata: %s</string>

@@ -196,7 +196,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     // 侧键按住=临时橡皮 (Samsung Notes 语义): 仅在笔接触的事件流中更新, 抬笔后由下一次落笔重判
     internal var heldContactTool: Tool? = null
     internal var tempEraseActive = false
-    internal var tempNavTool: Tool? = null
 
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER, 施德楼/Surface/Wacom EMR 笔尾): 倒转笔身时直接生效为橡皮
     internal var physicalEraserActive = false
@@ -232,6 +231,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     /** 旋转进入 90° 倍数吸附区时回调 (视觉反馈: 高亮角度 HUD), 参数为当前吸附后角度 */
     var onRotationSnap: ((rotation: Float) -> Unit)? = null
     var onTextRequested: ((x: Float, y: Float) -> Unit)? = null
+    var onPolyPoint: ((Offset) -> Unit)? = null
+    var onPolyPopPoint: (() -> Unit)? = null
+    internal var isPolyPointPendingOnTouch = false
     internal var shapeCreatedOnCurrentTouch = false
     internal var gradientCreatedOnCurrentTouch = false
     var onCropRect: ((Rect?) -> Unit)? = null
@@ -861,11 +863,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var zoomToolStartPanX = 0f
     internal var zoomToolStartPanY = 0f
     internal var isZoomToolDragging = false
-    /** 上一次应用的缩放拖动量 (px, 已扣除死区), 用于限制单次事件的突变, 避免屏幕边缘处坐标跳变造成缩放抖动 */
-    internal var zoomToolLastDelta = 0f
-    /** 缩放拖动量的指数滑动平均值 (px) 与上一事件时间, 见 applyZoomToolDrag */
-    internal var zoomToolSmoothDelta = 0f
-    internal var zoomToolLastEventTime = 0L
 
     /**
      * 供全屏覆盖层 (速创形状编辑器) 在编辑期间驱动画布平移/缩放。
@@ -2019,11 +2016,8 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 lastHoverButtonState = hoverButton
 
                 val prevTempErase = tempEraseActive
-                val prevNavTool = tempNavTool
-                val navDriver = getOrCreateStylusDriver()
-                tempNavTool = navDriver?.heldCanvasNavigationTool(event)
-                tempEraseActive = navDriver?.isSideButtonEraseActive(event) == true && tempNavTool == null
-                if (prevTempErase != tempEraseActive || prevNavTool != tempNavTool) {
+                tempEraseActive = getOrCreateStylusDriver()?.isSideButtonEraseActive(event) == true
+                if (prevTempErase != tempEraseActive) {
                     invalidate()
                 } else {
                     invalidateCursor(predPos)
@@ -2051,7 +2045,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                     lastHoverButtonState = 0
                 }
                 tempEraseActive = false
-                tempNavTool = null
                 physicalEraserActive = false
                 localIsHovering = false
                 localIsTouching = false
@@ -2105,11 +2098,8 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
                 physicalEraserActive = (event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER)
                 val prevTempErase = tempEraseActive
-                val prevNavTool = tempNavTool
-                val navDriver = getOrCreateStylusDriver()
-                tempNavTool = navDriver?.heldCanvasNavigationTool(event)
-                tempEraseActive = navDriver?.isSideButtonEraseActive(event) == true && tempNavTool == null
-                if (prevTempErase != tempEraseActive || prevNavTool != tempNavTool) {
+                tempEraseActive = getOrCreateStylusDriver()?.isSideButtonEraseActive(event) == true
+                if (prevTempErase != tempEraseActive) {
                     invalidate()
                 } else {
                     invalidateCursor(predPos)

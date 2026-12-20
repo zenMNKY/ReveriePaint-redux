@@ -411,6 +411,13 @@ object ReverieCoreBridge {
 
     external fun setToolMode(mode: Int)
 
+    external fun drawPolygon(
+        xs: IntArray,
+        ys: IntArray,
+        count: Int,
+        closed: Boolean,
+    )
+
     external fun gradientFill(
         x1: Int,
         y1: Int,
@@ -442,6 +449,12 @@ object ReverieCoreBridge {
         y1: Int,
         x2: Int,
         y2: Int,
+    )
+
+    external fun selectPolygon(
+        xs: IntArray,
+        ys: IntArray,
+        count: Int,
     )
 
     external fun moveLayerContent(

@@ -111,14 +111,6 @@ class ShapeState {
     var isCreatingNewNode: Boolean = false
 
     /**
-     * Path tool (Tool.PATH) capture: the finished bezier capture is
-     * committed as a selection following the drawn curve (cubic
-     * segments through the node control handles), instead of stamping
-     * a stroked shape.
-     */
-    var commitAsPathSelection = false
-
-    /**
      * 重置并初始化新形状
      */
     fun reset(
@@ -168,6 +160,5 @@ class ShapeState {
         nodes.clear()
         dragNodes = emptyList()
         selectedNodeIndex = -1
-        commitAsPathSelection = false
     }
 }

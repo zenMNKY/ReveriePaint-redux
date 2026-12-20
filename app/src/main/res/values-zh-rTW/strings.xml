@@ -444,8 +444,8 @@
     <string name="tool_shapes">形狀</string>
     <string name="tool_select_rect">矩形選擇</string>
     <string name="tool_select_ellipse">橢圓選擇</string>
+    <string name="tool_select_polygon">多邊形選擇</string>
     <string name="tool_lasso">套索選擇</string>
-    <string name="tool_path">路徑選擇</string>
     <string name="tool_magicwand">連續選擇</string>
     <string name="tool_select_similar">相似色選擇</string>
     <string name="tool_select">選區</string>
@@ -808,7 +808,6 @@
     <string name="painting_dialog_import_as_reference">載入參考圖視窗</string>
     <string name="painting_dialog_import_as_project">匯入為畫廊新作品</string>
     <string name="reference_title">參考</string>
-    <string name="reference_minimize">最小化</string>
     <string name="reference_tab_image">圖片</string>
     <string name="reference_tab_canvas">畫布</string>
     <string name="reference_add_image">新增圖片</string>
@@ -1000,7 +999,6 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">快捷圖層</string>
-    <string name="tool_quick_menu">快捷選單</string>
     <string name="quick_layer_window_title">快捷圖層</string>
     <string name="quick_action_toggle_quick_layer">快捷圖層</string>
     <string name="quick_layer_open_full_panel">展開圖層面板</string>
@@ -1117,12 +1115,6 @@
     <string name="color_pal_create_btn">建立</string>
     <string name="color_pal_rename_title">重新命名色卡</string>
     <string name="color_pal_from_image">從圖片提取色卡</string>
-    <string name="color_pal_import_swatches">匯入色板檔案 (.aco / .ase)</string>
-    <string name="color_pal_import_result">已匯入 %1$d 個色板，共 %2$d 個色塊</string>
-    <string name="color_pal_import_failed">無法從此檔案讀取色塊</string>
-    <string name="color_pal_reorder">拖曳調整色板順序</string>
-    <string name="color_pal_expand">展開色板</string>
-    <string name="color_pal_collapse">摺疊色板</string>
     <string name="color_pal_from_camera">從相機拍攝色卡</string>
     <string name="color_pal_empty_hint">暫無色卡，點選右上角 + 建立</string>
     <string name="color_pal_image_default_name">圖片色卡</string>
@@ -1164,8 +1156,6 @@
     <string name="layer_op_flip_h">水平翻轉</string>
     <string name="layer_op_flip_v">垂直翻轉</string>
     <string name="layer_op_merge_down">向下合併圖層</string>
-    <string name="layer_toast_transfer_unsupported">無法轉移到下方圖層</string>
-    <string name="layer_op_transfer_down">向下轉移</string>
     <string name="layer_op_select_from_layer">從圖層建立選區</string>
     <string name="layer_op_select_from_group">從圖層組建立選區</string>
     <string name="layer_op_lock_layer">鎖定圖層</string>
@@ -1269,6 +1259,7 @@
     <string name="selection_cut_cur">剪下到當前圖層</string>
     <string name="selection_copy_cut">複製/剪下</string>
     <string name="selection_complete_close">完成閉合</string>
+    <string name="selection_complete_sel">完成選區</string>
     <string name="selection_undo_point">撤銷點</string>
     <string name="selection_discard">放棄</string>
     <string name="selection_current_layer">當前圖層</string>
@@ -1470,7 +1461,6 @@
     <string name="brush_studio_toast_imported">筆刷匯入成功</string>
     <string name="brush_importing_title">正在匯入畫筆</string>
     <string name="brush_importing_progress">正在解包預設 (%1$d/%2$d)</string>
-    <string name="brush_importing_progress_archive">正在解開筆刷包 (%1$d/%2$d)</string>
     <string name="brush_import_abr_success">成功匯入 %1$d 個畫筆預設至分組「%2$s」</string>
     <string name="brush_studio_toast_import_failed">匯入失敗，請檢查檔案格式</string>
     <string name="brush_studio_toast_tip_imported">自定義筆尖匯入成功</string>
@@ -1764,15 +1754,6 @@
     <string name="typography_font_import_failed">字型匯入失敗，請檢查檔案格式</string>
     <string name="typography_font_empty_custom">暫未匯入自定義字型</string>
     <string name="typography_font_delete">刪除字型</string>
-    <string name="font_group_all">全部</string>
-    <string name="font_group_new">新增群組</string>
-    <string name="font_group_name_hint">群組名稱</string>
-    <string name="font_group_rename">重新命名群組</string>
-    <string name="font_group_delete">刪除群組</string>
-    <string name="font_group_empty">此群組還沒有字型。點按字型上的資料夾圖示即可加入。</string>
-    <string name="font_group_assign_title">加入群組</string>
-    <string name="font_group_assign_none">還沒有群組，請先新增一個</string>
-    <string name="typography_font_groups_btn">群組</string>
     <string name="typography_font_lxgw_wenkai">霞鶩文楷 (內建)</string>
     <string name="typography_vertical">豎排</string>
     <string name="typography_horizontal">橫排</string>
@@ -2276,8 +2257,6 @@
     <string name="theme_quick_slider_height_desc">調整繪畫介面左下角筆刷大小與不透明度滑塊的長度</string>
     <string name="theme_left_hand_mode_title">左手作畫模式</string>
     <string name="theme_left_hand_mode_desc">將快捷工具欄與滑塊停靠至螢幕右側，便於左手執筆繪圖</string>
-    <string name="theme_top_bar_right_title">頂欄靠右</string>
-    <string name="theme_top_bar_right_desc">左手模式下仍將頂欄保持在螢幕右側</string>
     <string name="theme_category_layout">介面佈局</string>
     <string name="theme_layout_docked">預設貼邊佈局</string>
     <string name="theme_layout_docked_desc">經典停靠佈局，工具欄和滑塊貼邊停靠</string>
@@ -3517,8 +3496,6 @@
     <string name="shortcut_key_group">按鍵</string>
     <string name="shortcut_cat_all">全部</string>
     <string name="settings_layer_flash">圖層切換內容閃現</string>
-    <string name="settings_show_zebra">顯示選區未選中的對角條</string>
-    <string name="settings_show_zebra_sub">使用選區工具時，以 45° 斜條描繪未選中的區域</string>
     <string name="settings_layer_flash_sub">切換圖層時短暫閃現新層內容，方便確認所在圖層</string>
     <string name="settings_undo_scrub_bar_title">滑動撤銷條</string>
     <string name="settings_undo_scrub_bar_desc">連續撤銷或重做時在底部喚出滑塊，支援左右滑動快速穿梭歷史步數</string>
@@ -3586,8 +3563,6 @@
     <string name="stylus_action_quick_menu">快捷選單</string>
     <string name="stylus_action_ref_window">參考圖浮窗</string>
     <string name="stylus_action_pan">移動畫布</string>
-    <string name="stylus_action_pan_hold">按住平移畫布</string>
-    <string name="stylus_action_zoom_hold">按住縮放畫布</string>
     <string name="stylus_action_eraser_mode">橡皮模式</string>
     <string name="author_card_anonymous">未命名創作者</string>
     <string name="author_card_anonymous_desc">尚未配置署名資訊</string>
@@ -5046,7 +5021,6 @@
     <string name="backup_stage_canvas_presets">畫布建立預設</string>
     <string name="backup_stage_palettes">自訂色票</string>
     <string name="backup_stage_shortcuts">快捷鍵與觸控筆</string>
-    <string name="backup_stage_font_state">字體清單與群組</string>
     <string name="backup_error_open_target">無法開啟目標備份檔案</string>
     <string name="backup_error_read_file">無法讀取備份檔案</string>
     <string name="backup_error_restore_prefs">還原偏好設定失敗: %s</string>
@@ -5060,7 +5034,6 @@
     <string name="backup_error_restore_autosave_index">還原自動儲存歷史索引失敗: %s</string>
     <string name="backup_error_read_reference_meta">讀取參考圖中繼資料失敗: %s</string>
     <string name="backup_error_read_fonts">讀取字型清單失敗: %s</string>
-    <string name="backup_error_read_font_state">恢復字型清單失敗: %s</string>
     <string name="backup_error_restore_stats">還原創作統計失敗: %s</string>
     <string name="backup_error_parse_canvas_presets">解析畫布預設失敗: %s</string>
     <string name="backup_error_restore_extra">還原附加中繼資料失敗: %s</string>
