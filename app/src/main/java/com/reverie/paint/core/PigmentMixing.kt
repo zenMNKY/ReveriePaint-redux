@@ -36,7 +36,7 @@ object PigmentMixing {
     private const val PREFS = "pigment_mixing"
     private const val KEY_SETTINGS = "settings_v3"
     private const val KEY_OLD_ENABLED = "brushes"
-    private const val KEY_EDGE = "edge_fix"
+    private const val KEY_EDGE = "edge_fix_v2" // the first version of this setting was a test switch; start from on
     private const val KEY_EDGE_STATE = "edge_fix_state" // 0 untested, 1 trying, 2 worked, 3 crashed
 
     /** Brightness steps: how far each blend moves towards the average luminance of its two colours. */

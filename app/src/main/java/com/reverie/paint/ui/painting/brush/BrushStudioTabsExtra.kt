@@ -224,19 +224,22 @@ internal fun ColorTabContent(
                     }
                 }
 
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_edgefix),
-                    checked = com.reverie.paint.core.PigmentMixing.edgeFixEnabled,
-                    textMain = textMain,
-                    subtitle = stringResource(
-                        if (com.reverie.paint.core.PigmentMixing.edgeFixBlocked) {
-                            R.string.brush_studio_smudge_edgefix_blocked
-                        } else {
-                            R.string.brush_studio_smudge_edgefix_status
-                        },
-                    ),
-                ) {
-                    com.reverie.paint.core.PigmentMixing.setEdgeFix(pigmentContext, it)
+                // The edge fix is always on. Its switch only appears when it turned itself off after a crash.
+                if (com.reverie.paint.core.PigmentMixing.edgeFixBlocked) {
+                    StudioSwitchItem(
+                        label = stringResource(R.string.brush_studio_smudge_edgefix),
+                        checked = com.reverie.paint.core.PigmentMixing.edgeFixEnabled,
+                        textMain = textMain,
+                        subtitle = stringResource(
+                            if (com.reverie.paint.core.PigmentMixing.edgeFixBlocked) {
+                                R.string.brush_studio_smudge_edgefix_blocked
+                            } else {
+                                R.string.brush_studio_smudge_edgefix_status
+                            },
+                        ),
+                    ) {
+                        com.reverie.paint.core.PigmentMixing.setEdgeFix(pigmentContext, it)
+                    }
                 }
 
                 if (pigmentBrushId != null && pigmentOn) {
