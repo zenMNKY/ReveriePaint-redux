@@ -617,17 +617,11 @@ internal fun CanvasTouchView.handleToolDown(
         Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
             // 统一在抬起时轻点触发，或在水平拖动超过阈值后进入实时容差调节
         }
-        Tool.SHAPES -> {
-            handleShapeDown(docPos)
+        Tool.SELECT_POLYGON -> {
+            onPolyPoint?.invoke(docPos)
+            isPolyPointPendingOnTouch = true
         }
-        Tool.PATH -> {
-            // Path selection tool: identical node/handle capture interaction
-            // as the Bezier Curve shape tool (ShapeType.BEZIER); the finished
-            // capture commits a selection from the node anchor positions.
-            if (v.shapeState.type != ShapeType.BEZIER) {
-                v.shapeState.type = ShapeType.BEZIER
-            }
-            v.shapeState.commitAsPathSelection = true
+        Tool.SHAPES -> {
             handleShapeDown(docPos)
         }
         Tool.TEXT -> {
@@ -1608,7 +1602,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
         Tool.PICKER -> {
             sampleColorAtScreenPos(previousSinglePos)
         }
-        Tool.SHAPES, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeMove(docPos)
         }
         Tool.TEXT -> {
@@ -2225,8 +2219,11 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 strokeStarted = false
             }
         }
-        Tool.SHAPES, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeUp(docPos)
+        }
+        Tool.SELECT_POLYGON -> {
+            isPolyPointPendingOnTouch = false
         }
         Tool.TEXT -> {
             handleTextUp(docPos, isCancel = isCancel, isMultiTouch = !isStylus && maxTouchPointers > 1)
@@ -2592,7 +2589,6 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
     }
     if (isStylus) {
         tempEraseActive = false
-        tempNavTool = null
     }
     firstDocPos = Offset.Zero
     shapeEndDocPos = Offset.Zero

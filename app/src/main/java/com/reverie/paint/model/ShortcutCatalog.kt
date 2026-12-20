@@ -170,8 +170,8 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.SHAPES -> R.string.tool_shapes
     Tool.SELECT_RECT -> R.string.tool_select_rect
     Tool.SELECT_ELLIPSE -> R.string.tool_select_ellipse
+    Tool.SELECT_POLYGON -> R.string.tool_select_polygon
     Tool.LASSO -> R.string.tool_lasso
-    Tool.PATH -> R.string.tool_path
     Tool.MAGICWAND -> R.string.tool_magicwand
     Tool.SELECT_SIMILAR -> R.string.tool_select_similar
     Tool.TRANSFORM -> R.string.tool_transform
@@ -187,8 +187,6 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.QUICK_COLOR -> R.string.tool_quick_color
     Tool.QUICK_OKLCH -> R.string.tool_quick_oklch
     Tool.QUICK_LAYER -> R.string.tool_quick_layer
-    Tool.QUICK_MENU -> R.string.tool_quick_menu
-    Tool.COUNTDOWN -> R.string.countdown_title
     Tool.DRAWING_GUIDE -> R.string.guide_title
     Tool.SYMMETRY -> R.string.tool_symmetry
     Tool.PERSPECTIVE -> R.string.tool_perspective
@@ -212,8 +210,8 @@ private val SHORTCUT_TOOL_SPECS: List<Pair<Tool, List<String>>> = listOf(
     // 选区工具
     Tool.SELECT_RECT to listOf("M"),
     Tool.SELECT_ELLIPSE to emptyList(),
+    Tool.SELECT_POLYGON to emptyList(),
     Tool.LASSO to listOf("L"),
-    Tool.PATH to emptyList(),
     Tool.MAGICWAND to listOf("W"),
     Tool.SELECT_SIMILAR to emptyList(),
     // 变换
@@ -379,8 +377,6 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_layer_duplicate, "LeftCtrl + J"))
     add(def("layer_delete", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.shortcut_def_layer_delete, "Delete", "Backspace"))
-    add(def("layer_transfer_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
-        R.string.layer_op_transfer_down))
     add(def("layer_merge_down", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
         R.string.shortcut_def_layer_merge_down, "LeftCtrl + E"))
     add(def("layer_clear", ShortcutCategory.LAYERS, ShortcutSection.LAYER_BASE,
@@ -421,10 +417,10 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_layer_invert_mask))
     add(def("layer_remove_mask", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
         R.string.shortcut_def_layer_remove_mask))
-    add(def("layer_to_selection", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
-        R.string.shortcut_def_layer_to_selection))
     add(def("layer_fill_fg", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
         R.string.shortcut_def_layer_fill_fg))
+    add(def("layer_to_selection", ShortcutCategory.LAYERS, ShortcutSection.LAYER_MASK,
+        R.string.shortcut_def_layer_to_selection))
 
     // ---- 选区 ----
     add(defRepeat("selection_expand", ShortcutCategory.SELECTION, ShortcutSection.SELECT_BASE,

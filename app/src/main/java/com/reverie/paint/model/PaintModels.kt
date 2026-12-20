@@ -40,8 +40,8 @@ enum class Tool(
     // Selection tools (Krita's selection tools)
     SELECT_RECT("select_rect", ToolGroup.SELECTION),
     SELECT_ELLIPSE("select_ellipse", ToolGroup.SELECTION),
+    SELECT_POLYGON("select_polygon", ToolGroup.SELECTION),
     LASSO("lasso", ToolGroup.SELECTION),
-    PATH("path", ToolGroup.SELECTION),
     MAGICWAND("magicwand", ToolGroup.SELECTION),
     SELECT_SIMILAR("select_similar", ToolGroup.SELECTION),
 
@@ -63,13 +63,9 @@ enum class Tool(
     QUICK_COLOR("quick_color", ToolGroup.VIEW),
     QUICK_OKLCH("quick_oklch", ToolGroup.VIEW),
     QUICK_LAYER("quick_layer", ToolGroup.VIEW),
-    /** 快捷菜单 (光标处的编辑菜单): 一次性动作按钮, 不切换工具、没有「打开」状态 */
-    QUICK_MENU("quick_menu", ToolGroup.VIEW),
-    COUNTDOWN("countdown", ToolGroup.VIEW),
     DRAWING_GUIDE("drawing_guide", ToolGroup.OTHER),
     SYMMETRY("symmetry", ToolGroup.OTHER),
     PERSPECTIVE("perspective", ToolGroup.OTHER),
-    SHADING_ASSIST("shading_assist", ToolGroup.OTHER),
     PANEL("panel", ToolGroup.OTHER),
     PLUGIN("plugin", ToolGroup.OTHER),
     ;

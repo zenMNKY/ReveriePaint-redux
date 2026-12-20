@@ -303,13 +303,13 @@ fun ColorPanel(
                             onInteractionStart = { isInteracting = true },
                             onInteractionEnd = { isInteracting = false }
                         )
-                        4 -> PalettesPage(
+                        3 -> PalettesPage(
                             vm = vm,
                             onColorSelected = { hex ->
                                 vm.updateBrushColor(hex)
                             }
                         )
-                        3 -> SlidersNumericPage(
+                        4 -> SlidersNumericPage(
                             vm = vm,
                             hue = hue,
                             sat = sat,
@@ -488,72 +488,22 @@ private fun ColorPanelHeader(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            // Title + Pin toggle button
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = when (activeTab) {
-                        0 -> stringResource(R.string.color_tab_wheel)
-                        1 -> stringResource(R.string.color_tab_square)
-                        2 -> stringResource(R.string.color_tab_harmony)
-                        3 -> stringResource(R.string.color_tab_slider)
-                        else -> stringResource(R.string.color_tab_palette)
-                    },
-                    color = Morandi.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                if (pinningEnabled) {
-                    // Pin toggle icon button
-                    PinButton(
-                        isPinned = isPinned,
-                        onClick = onTogglePin,
-                    )
-                }
-            }
-
-            // Right controls: Foreground / Background Colors Swap Box & Optional Close Button when Pinned
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp, 24.dp)
-                        .tapOrDragGesture(
-                            onTap = onSwapColors,
-                            onDragStart = onColorDropStart,
-                            onDragMove = onColorDropMove,
-                            onDragEnd = onColorDropEnd,
-                            onDragCancel = onColorDropCancel,
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Background Color Box (bottom right)
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.BottomEnd)
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Color(android.graphics.Color.parseColor(secondaryColor)))
-                    )
-                    // Foreground Color Box (top left)
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.TopStart)
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Color(android.graphics.Color.parseColor(brushColor)))
-                    )
-                }
-
-                if (isPinned) {
-                    PanelCloseButton(onClose = onClose)
-                }
-            }
+            // Background Color Box (bottom right)
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .align(Alignment.BottomEnd)
+                    .clip(Theme.cornerShape(4.dp))
+                    .background(Color(android.graphics.Color.parseColor(secondaryColor)))
+            )
+            // Foreground Color Box (top left)
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .align(Alignment.TopStart)
+                    .clip(Theme.cornerShape(4.dp))
+                    .background(Color(android.graphics.Color.parseColor(brushColor)))
+            )
         }
     }
 }
@@ -615,14 +565,14 @@ internal fun ColorPanelBottomTabs(
                 drawCircle(tint, radius = 1.8.dp.toPx(), center = p3)
             }
             3 -> Icon(
-                painter = painterResource(R.drawable.ic_sliders),
-                contentDescription = stringResource(R.string.color_tab_slider),
+                painter = painterResource(R.drawable.ic_grid),
+                contentDescription = stringResource(R.string.color_tab_palette),
                 tint = tint,
                 modifier = Modifier.size(18.dp),
             )
             else -> Icon(
-                painter = painterResource(R.drawable.ic_grid),
-                contentDescription = stringResource(R.string.color_tab_palette),
+                painter = painterResource(R.drawable.ic_sliders),
+                contentDescription = stringResource(R.string.color_tab_slider),
                 tint = tint,
                 modifier = Modifier.size(18.dp),
             )

@@ -123,21 +123,6 @@ import kotlinx.coroutines.withContext
                 }.distinct()
             }.getOrDefault(emptyList())
         } else emptyList()
-
-        // 内置分组的重命名 / 隐藏 (见 BrushGroupAliases)
-        BrushGroupAliases.aliases = prefs().getString("builtin_group_aliases", null)?.let { raw ->
-            runCatching {
-                val o = org.json.JSONObject(raw)
-                o.keys().asSequence().associateWith { o.getString(it) }.filterValues { it.isNotBlank() }
-                    .entries.associate { (k, v) -> canonicalBrushGroupId(k) to v }
-            }.getOrNull()
-        } ?: emptyMap()
-        BrushGroupAliases.hidden = prefs().getString("hidden_builtin_groups", null)?.let { raw ->
-            runCatching {
-                val arr = org.json.JSONArray(raw)
-                (0 until arr.length()).map { canonicalBrushGroupId(arr.getString(it)) }.filter { it.isNotBlank() }.distinct()
-            }.getOrNull()
-        } ?: emptyList()
     }
 
     internal fun PaintViewModel.saveBrushGroups() {
@@ -150,11 +135,6 @@ import kotlinx.coroutines.withContext
                     BrushIdPrefs.encodeGroups(userBrushGroups.mapValues { canonicalBrushGroupId(it.value) }),
                 )
                 .putString("custom_groups", cust.toString())
-                .putString(
-                    "builtin_group_aliases",
-                    org.json.JSONObject().also { o -> BrushGroupAliases.aliases.forEach { (k, v) -> o.put(k, v) } }.toString(),
-                )
-                .putString("hidden_builtin_groups", org.json.JSONArray(BrushGroupAliases.hidden).toString())
                 .apply()
         } catch (e: Exception) {
             android.util.Log.e("ReveriePaint", "saveBrushGroups failed", e)
@@ -168,12 +148,6 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.createBrushGroup(name: String): Boolean {
         val n = canonicalBrushGroupId(name.trim())
         if (n.isEmpty()) return false
-        // 同名重新创建被「删除」(隐藏) 的内置分组 = 恢复它
-        if (n in BrushGroupAliases.hidden) {
-            BrushGroupAliases.hidden = BrushGroupAliases.hidden - n
-            saveBrushGroups()
-            return true
-        }
         // 内置分类的 id 与历史显示名都不允许再被创建成用户分组（否则 id 语义会冲突）
         if (customBrushGroups.contains(n) || n in BrushGroupIds.BUILT_IN) return false
         customBrushGroups = customBrushGroups + n
@@ -335,25 +309,8 @@ import kotlinx.coroutines.withContext
     }
 
     internal fun PaintViewModel.renameBrushGroup(oldName: String, newName: String): Boolean {
+        if (isBuiltInGroup(oldName)) return false
         val clean = newName.trim().ifEmpty { return false }
-        if (isBuiltInGroup(oldName)) {
-            // 内置分组: 只改显示名 (笔刷归组不动), 与其他分组的显示名重名则拒绝
-            val shownNow = BrushGroupAliases.aliases[oldName] ?: oldName
-            if (clean == shownNow) return true
-            val others = brushPresets.map { it.group }.distinct()
-                .filter { it != oldName && it !in BrushGroupAliases.hidden }
-                .map { BrushGroupAliases.aliases[it] ?: it } + customBrushGroups
-            if (clean in others ||
-                (canonicalBrushGroupId(clean) in BrushGroupIds.BUILT_IN && canonicalBrushGroupId(clean) != canonicalBrushGroupId(oldName))
-            ) return false
-            BrushGroupAliases.aliases = if (clean == oldName) {
-                BrushGroupAliases.aliases - oldName
-            } else {
-                BrushGroupAliases.aliases + (oldName to clean)
-            }
-            saveBrushGroups()
-            return true
-        }
         if (canonicalBrushGroupId(clean) in BrushGroupIds.BUILT_IN) return false
         if (clean == oldName) return true
         if (customBrushGroups.contains(oldName)) {
@@ -1090,27 +1047,13 @@ import kotlinx.coroutines.withContext
     }
 
     /** 删除笔刷组 (内置组不可删除)，支持联动物理删除组内所有自定义笔刷 */
-    internal fun PaintViewModel.deleteBrushGroup(name: String, deletePresets: Boolean = true): Boolean {
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
-        val presetsInGroup = brushPresets.filter { it.group == name }
-
-        val job = if (deletePresets) purgeBrushPresets(presetsInGroup.filter { !it.isBuiltIn }) else null
-
-        if (isBuiltInGroup(name)) {
-            // 内置分组: 内置笔刷只读不能删, 所以「删除」= 隐藏该分组 (笔刷仍在「全部」里), 同名重新创建即可恢复
-            BrushGroupAliases.hidden = (BrushGroupAliases.hidden + name).distinct()
-            BrushGroupAliases.aliases = BrushGroupAliases.aliases - name
-            categoryOrder = categoryOrder.filter { it != name }
-            saveBrushGroups()
-            saveCategoryOrder()
-            reloadBrushPresets()
-            return true
-        }
-
-        // 解除该分组下残留预设（如内置笔刷，或未勾选删除笔刷时的自定义笔刷）与当前组的映射
-        userBrushGroups = userBrushGroups.filterValues { it != name }
-        customBrushGroups = customBrushGroups.filter { it != name }
-        categoryOrder = categoryOrder.filter { it != name }
+    internal fun PaintViewModel.deleteBrushGroup(
+        name: String,
+        deletePresets: Boolean = true,
+        onComplete: (Boolean) -> Unit = {},
+    ) {
+        if (BrushStoreBootstrap.readOnly || isBuiltInGroup(name)) return onComplete(false)
+        val targets = if (deletePresets) brushPresets.filter { it.group == name && !it.isBuiltIn } else emptyList()
         viewModelScope.launch {
             val deleted = purgeBrushPresets(targets)
             // Keep the group accessible when some files could not be removed.
@@ -1618,12 +1561,8 @@ import kotlinx.coroutines.withContext
                     tempArchive.outputStream().buffered().use { out ->
                         input.buffered().use { it.copyTo(out, bufferSize = 64 * 1024) }
                     }
-                    // 大型笔刷包解包可能要几十秒: 通过主线程 Handler 汇报进度 (按先后顺序投递, 结束时再投递一次清空)
-                    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                    mainHandler.post { brushImportProgressIsArchive = true }
                     com.reverie.paint.core.brushstore.BrushImportPipeline.importArchive(
                         tempArchive, filename, presetDir, brushDir, patternDir,
-                        onProgress = { done, total -> mainHandler.post { brushImportProgress = Pair(done, total) } },
                     )
                 } catch (oom: OutOfMemoryError) {
                     com.reverie.paint.core.brushstore.BrushDiagnostics.log("import_oom", "file" to filename, "msg" to oom.message)
@@ -1633,10 +1572,6 @@ import kotlinx.coroutines.withContext
                     return BrushImportResult(success = false)
                 } finally {
                     tempArchive.delete()
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        brushImportProgress = null
-                        brushImportProgressIsArchive = false
-                    }
                 }
                 val imported = result.imported
                 if (imported.isNotEmpty()) {

@@ -29,7 +29,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -82,10 +81,7 @@ import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
-import com.reverie.paint.core.fitQuickColorInsideHost
-import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
-import com.reverie.paint.ui.painting.panels.PaletteGroupMenuButton
-import com.reverie.paint.ui.painting.panels.PaletteGroupsList
+import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
 import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
 import com.reverie.paint.ui.painting.panels.hsvModelToRgb
@@ -118,7 +114,7 @@ import kotlin.math.roundToInt
  * 4. 4 大经典模式:
  *    - Tab 0 [色环]: 跟随 vm.colorWheelInnerShape 与 vm.colorModel 的外环色相 + 内置形取色区 (完整 180dp)
  *    - Tab 1 [色方]: 二维色域矩形 (支持全颜色模型双重渐变/像素缓冲池) + 彩虹色相滑块
- *    - Tab 2 [色板]: 色板分组 (可折叠 / 排序 / 拖动重排色块) + 一键插槽增删
+ *    - Tab 2 [色板]: 记忆色 (recentColors) + 当前调色板专属 SquarePaletteSwatchesGrid 矩阵 + 一键插槽增删
  *    - Tab 3 [滑块]: 依据当前颜色模型自适应标签 (H/S/V 或 H/S/L 或 H/S/Y') 与 RGB 滑块
  */
 @Composable
@@ -224,16 +220,8 @@ fun QuickColorWindow(
 
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
-        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
+        if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
-
-    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
-    QuickWindowFitInsideEffect(
-        isCollapsed = isCollapsed,
-        windowSize = windowSize,
-        fit = { vm.fitQuickColorInsideHost(screenWidthPx, screenHeightPx) },
-        persist = { vm.persistQuickColorState() },
-    )
 
 
     val parsedCurrentColor = remember(vm.brushColor) {
@@ -415,9 +403,9 @@ fun QuickColorWindow(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(CircleShape)
                             .background(parsedCurrentColor)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
                     )
                 }
             } else {
@@ -431,48 +419,6 @@ fun QuickColorWindow(
                         .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 1. 顶部操作栏: 拖动手柄 (独立居中，避免与操作项重叠)
-                    DragPillHandle(
-                        onDragStart = {
-                            isDragging = true
-                            if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
-                                val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-                                val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-                                vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
-                                vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
-                            }
-                        },
-                        onDrag = { dragAmount ->
-                            vm.quickColorWindowX += dragAmount.x
-                            vm.quickColorWindowY += dragAmount.y
-                            vm.clampQuickWindowsToSafeArea(
-                                vm.floatingHostWidthPx,
-                                vm.floatingHostHeightPx,
-                                density.density,
-                                persist = false,
-                            )
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            vm.persistQuickColorState(updateAnchor = true)
-                        },
-                        onClick = {
-                            // 点击顶部居中把手收起为色块图标 (与 OKLCH / 图层小窗一致)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.quickColorCollapsed = true
-                            vm.persistQuickColorState()
-                        },
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            val root = windowCoords ?: return@onGloballyPositioned
-                            val pos = root.localPositionOf(coords, Offset.Zero)
-                            vm.quickColorGrip.update(
-                                pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                            )
-                        },
-                    )
-
-                    Spacer(Modifier.height(2.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -716,7 +662,7 @@ fun QuickColorWindow(
                                     )
                                 }
 
-                                // Tab 2: 色板 (色板分组 + 一键插槽保存)
+                                // Tab 2: 色板 (调色板矩阵 + 一键插槽保存)
                                 2 -> {
                                     QuickColorPalettesTab(
                                         vm = vm,
@@ -793,23 +739,6 @@ fun QuickColorWindow(
                             )
                         }
 
-                        // 色板页放在最右 (滑块之后); 标签编号不变 (2 = 色板, 3 = 滑块), 已保存的选中页不受影响
-                        // Tab 3: 滑块
-                        QuickColorBottomTabButton(
-                            selected = vm.quickColorTab == 3,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickColorTab = 3
-                                vm.persistQuickColorState()
-                            },
-                        ) { tint ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sliders),
-                                contentDescription = stringResource(R.string.color_tab_slider),
-                                tint = tint,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
                         // Tab 2: 色板
                         QuickColorBottomTabButton(
                             selected = vm.quickColorTab == 2,
@@ -826,6 +755,23 @@ fun QuickColorWindow(
                                 modifier = Modifier.size(17.dp),
                             )
                         }
+
+                        // Tab 3: 滑块
+                        QuickColorBottomTabButton(
+                            selected = vm.quickColorTab == 3,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.quickColorTab = 3
+                                vm.persistQuickColorState()
+                            },
+                        ) { tint ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sliders),
+                                contentDescription = stringResource(R.string.color_tab_slider),
+                                tint = tint,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -837,7 +783,7 @@ fun QuickColorWindow(
  * 底部导航 Tab 按钮 (对齐 ColorPanel 底栏规范: 莫兰迪平滑高亮切换)
  */
 @Composable
-internal fun QuickColorBottomTabButton(
+private fun QuickColorBottomTabButton(
     selected: Boolean,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
@@ -1045,76 +991,126 @@ private fun QuickColorSquareTab(
 }
 
 /**
- * Tab 2: 色板页面 (基于 PaletteGroupsList 统一构建)
+ * Tab 2: 记忆色与色板页面 (基于 SquarePaletteSwatchesGrid 统一构建)
  */
 @Composable
-internal fun QuickColorPalettesTab(
+private fun QuickColorPalettesTab(
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val activePalette = remember(vm.defaultPaletteId, vm.allPalettes) {
+        vm.allPalettes.firstOrNull { it.id == vm.defaultPaletteId } ?: vm.allPalettes.firstOrNull()
+    }
 
-    // 色板页固定高度, 内容超出时整体可上下滚动 (折叠 / 排序见 PaletteGroupsList)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(182.dp)
             .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Spacer(Modifier.height(6.dp))
-
-        // 2. 色板分组 (可折叠 / 排序 / 拖动重排色块)
-        if (vm.allPalettes.isEmpty()) {
+        // 1. 记忆色区域
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = stringResource(R.string.color_pal_empty_hint),
+                text = stringResource(R.string.color_recent_colors),
                 fontSize = 11.sp,
-                color = Morandi.subText,
-                modifier = Modifier.padding(vertical = 12.dp),
+                fontWeight = FontWeight.SemiBold,
+                color = Morandi.text,
+                maxLines = 1,
             )
-        }
-        PaletteGroupsList(
-            vm = vm,
-            onColorSelect = onColorSelected,
-            compact = true,
-            headerActions = { palette ->
-                // [+] 把当前色存入该组
-                val addSource = remember { MutableInteractionSource() }
-                Row(
+            if (vm.recentColors.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.clear),
+                    fontSize = 10.sp,
+                    color = Morandi.subText,
                     modifier = Modifier
-                        .clip(Theme.cornerShape(5.dp))
-                        .background(Morandi.panelHi)
-                        .pressScale(addSource)
-                        .clickable(
-                            interactionSource = addSource,
-                            indication = null,
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.addColorToPalette(palette.id, vm.brushColor)
+                        .clip(Theme.cornerShape(4.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.clearRecentColors()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+
+        SquarePaletteSwatchesGrid(
+            colors = vm.recentColors,
+            selectedColor = vm.brushColor,
+            onColorSelect = onColorSelected,
+        )
+
+        // 2. 当前调色板标题与一键添加按键
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = activePalette?.name ?: stringResource(R.string.color_tab_palette),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Morandi.text,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+
+            // [+] 存入色板按键
+            val addSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .clip(Theme.cornerShape(5.dp))
+                    .background(Morandi.panelHi)
+                    .pressScale(addSource)
+                    .clickable(
+                        interactionSource = addSource,
+                        indication = null,
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (activePalette != null) {
+                            vm.addColorToPalette(activePalette.id, vm.brushColor)
                             vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
                         }
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_plus),
-                        contentDescription = stringResource(R.string.quick_color_add_palette),
-                        tint = Morandi.text,
-                        modifier = Modifier.size(10.dp),
-                    )
-                }
-                // ⋯ 菜单 (导出 / 复制 / 重命名 / 删除): 位于「+」与「≡」把手之间, 与主色板页一致
-                PaletteGroupMenuButton(vm, palette)
-            },
-            onColorLongPress = { palette, colorIdx ->
-                vm.removeColorFromPalette(palette.id, colorIdx)
-                vm.showActionToast(R.string.color_pal_removed_color, R.drawable.ic_palette)
-            },
-            onEmptySlotClick = { palette ->
-                vm.addColorToPalette(palette.id, vm.brushColor)
-                vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
-            },
-        )
+                    }
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_plus),
+                    contentDescription = stringResource(R.string.quick_color_add_palette),
+                    tint = Morandi.text,
+                    modifier = Modifier.size(10.dp),
+                )
+                Text(
+                    text = stringResource(R.string.quick_color_add_palette),
+                    fontSize = 9.sp,
+                    color = Morandi.text,
+                )
+            }
+        }
+
+        // 标准调色板矩阵 (支持点击选中与空位快捷添加)
+        if (activePalette != null) {
+            SquarePaletteSwatchesGrid(
+                colors = activePalette.colors,
+                selectedColor = vm.brushColor,
+                onColorSelect = onColorSelected,
+                onColorLongPress = { colorIdx ->
+                    vm.removeColorFromPalette(activePalette.id, colorIdx)
+                    vm.showActionToast(R.string.color_pal_removed_color, R.drawable.ic_palette)
+                },
+                onEmptySlotClick = {
+                    vm.addColorToPalette(activePalette.id, vm.brushColor)
+                    vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
+                },
+            )
+        }
     }
 }
 
