@@ -455,8 +455,8 @@
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形选择</string>
     <string name="tool_select_ellipse">椭圆选择</string>
-    <string name="tool_select_polygon">多边形选择</string>
     <string name="tool_lasso">套索选择</string>
+    <string name="tool_path">路徑選擇</string>
     <string name="tool_magicwand">连续选择</string>
     <string name="tool_select_similar">相似色选择</string>
     <string name="tool_select">选区</string>
@@ -847,6 +847,7 @@
     <string name="painting_dialog_import_as_reference">放进参考图窗口</string>
     <string name="painting_dialog_import_as_project">叼成画廊里的新作品</string>
     <string name="reference_title">参考</string>
+    <string name="reference_minimize">最小化喵</string>
     <string name="reference_tab_image">图片</string>
     <string name="reference_tab_canvas">画布</string>
     <string name="reference_add_image">叼张图来</string>
@@ -1040,6 +1041,7 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">快捷图层</string>
+    <string name="tool_quick_menu">快捷菜单喵</string>
     <string name="quick_layer_window_title">快捷图层</string>
     <string name="quick_action_toggle_quick_layer">快捷图层</string>
     <string name="quick_layer_open_full_panel">展开图层面板</string>
@@ -1156,6 +1158,12 @@
     <string name="color_pal_create_btn">揉一个</string>
     <string name="color_pal_rename_title">给色卡改个名</string>
     <string name="color_pal_from_image">从图片提取色卡</string>
+    <string name="color_pal_import_swatches">导入色板文件 (.aco / .ase) 喵</string>
+    <string name="color_pal_import_result">导入了 %1$d 个色板，一共 %2$d 个色块喵</string>
+    <string name="color_pal_import_failed">这个文件里读不出色块呢喵</string>
+    <string name="color_pal_reorder">拖一拖调整色板顺序喵</string>
+    <string name="color_pal_expand">展开色板喵</string>
+    <string name="color_pal_collapse">折叠色板喵</string>
     <string name="color_pal_from_camera">从相机拍摄色卡</string>
     <string name="color_pal_empty_hint">还没有色卡，点右上角 + 揉一个喵 (ฅ^ω^*ฅ)</string>
     <string name="color_pal_image_default_name">图片色卡</string>
@@ -1197,6 +1205,8 @@
     <string name="layer_op_flip_h">水平翻转</string>
     <string name="layer_op_flip_v">垂直翻转</string>
     <string name="layer_op_merge_down">向下合并图层</string>
+    <string name="layer_toast_transfer_unsupported">没法转移到下面的图层喵</string>
+    <string name="layer_op_transfer_down">向下转移喵</string>
     <string name="layer_op_select_from_layer">从图层创建选区</string>
     <string name="layer_op_select_from_group">从图层组创建选区</string>
     <string name="layer_op_lock_layer">锁住图层</string>
@@ -1300,7 +1310,6 @@
     <string name="selection_cut_cur">叼走到当前图层</string>
     <string name="selection_copy_cut">变个分身/叼走</string>
     <string name="selection_complete_close">完成闭合</string>
-    <string name="selection_complete_sel">完成选区</string>
     <string name="selection_undo_point">倒退一爪点</string>
     <string name="selection_discard">不要了</string>
     <string name="selection_current_layer">当前图层</string>
@@ -1509,6 +1518,7 @@
     <string name="brush_studio_toast_imported">笔刷叼进来啦</string>
     <string name="brush_importing_title">正在叼进来画笔</string>
     <string name="brush_importing_progress">正在解包预设 (%1$d/%2$d)</string>
+    <string name="brush_importing_progress_archive">正在解包笔刷包喵 (%1$d/%2$d)</string>
     <string name="brush_import_abr_success">%1$d 个画笔预设叼进「%2$s」啦喵</string>
     <string name="brush_studio_toast_import_failed">叼不进来，看看文件格式喵</string>
     <string name="brush_studio_toast_tip_imported">自定义笔尖叼进来啦</string>
@@ -1802,6 +1812,15 @@
     <string name="typography_font_import_failed">字体没叼进来，看看文件格式喵</string>
     <string name="typography_font_empty_custom">还没有叼进来的自定义字体喵 (´･ω･`)</string>
     <string name="typography_font_delete">拍飞字体</string>
+    <string name="font_group_all">全部喵</string>
+    <string name="font_group_new">新建分组喵</string>
+    <string name="font_group_name_hint">分组名称</string>
+    <string name="font_group_rename">重命名分组</string>
+    <string name="font_group_delete">删除分组</string>
+    <string name="font_group_empty">这个分组里还没有字体喵。点字体上的文件夹图标就能加进来。</string>
+    <string name="font_group_assign_title">加入分组喵</string>
+    <string name="font_group_assign_none">还没有分组，先新建一个吧喵</string>
+    <string name="typography_font_groups_btn">分组</string>
     <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内置)</string>
     <string name="typography_vertical">竖排</string>
     <string name="typography_horizontal">横排</string>
@@ -2145,6 +2164,8 @@
     <string name="stylus_action_quick_menu">快捷菜单</string>
     <string name="stylus_action_ref_window">参考图浮窗</string>
     <string name="stylus_action_pan">挪动画布</string>
+    <string name="stylus_action_pan_hold">按住平移画布喵</string>
+    <string name="stylus_action_zoom_hold">按住缩放画布喵</string>
     <string name="stylus_xiaomi_title">小米触控笔专属设置</string>
     <string name="stylus_xiaomi_model">手写笔硬件型号</string>
     <string name="stylus_xiaomi_auto_model">自动匹配 (%s)</string>
@@ -2341,6 +2362,8 @@
     <string name="theme_quick_slider_height_desc">调绘画界面左下角笔刷大小与不透明度滑块的长度喵</string>
     <string name="theme_left_hand_mode_title">左手作画模式</string>
     <string name="theme_left_hand_mode_desc">把快捷工具栏和滑块停到屏幕右侧，方便左手拿笔喵</string>
+    <string name="theme_top_bar_right_title">顶栏靠右喵</string>
+    <string name="theme_top_bar_right_desc">左手模式下仍把顶栏留在屏幕右侧喵</string>
     <string name="theme_category_layout">界面布局</string>
     <string name="theme_layout_docked">默认贴边布局</string>
     <string name="theme_layout_docked_desc">经典停靠布局，工具栏和滑块贴边停靠喵</string>
@@ -3543,6 +3566,8 @@
     <string name="shortcut_key_group">按键</string>
     <string name="shortcut_cat_all">全部</string>
     <string name="settings_layer_flash">切图层时瞄一眼内容</string>
+    <string name="settings_show_zebra">顯示選區未選中的對角條</string>
+    <string name="settings_show_zebra_sub">使用選區工具時，以 45° 斜條描繪未選中的區域</string>
     <string name="settings_layer_flash_sub">换图层时短暂亮一下那一层的内容，方便确认在哪一层喵</string>
     <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
     <string name="settings_undo_scrub_bar_desc">连续倒退或重抓时在底部冒出滑块，左右滑一滑就能快速穿越历史爪印喵</string>
@@ -5021,6 +5046,7 @@
     <string name="backup_stage_canvas_presets">畫布建立預設喵</string>
     <string name="backup_stage_palettes">自訂色板喵</string>
     <string name="backup_stage_shortcuts">快捷鍵與小畫筆喵</string>
+    <string name="backup_stage_font_state">字體清單與群組喵</string>
     <string name="backup_error_open_target">打不開目標備份檔案喵 (；ω；)</string>
     <string name="backup_error_read_file">讀不到備份檔案喵 (；ω；)</string>
     <string name="backup_error_restore_prefs">偏好設定沒還原成功喵: %s</string>
@@ -5034,6 +5060,7 @@
     <string name="backup_error_restore_autosave_index">自動儲存索引沒還原成功喵: %s</string>
     <string name="backup_error_read_reference_meta">參考圖資訊讀不出來喵: %s</string>
     <string name="backup_error_read_fonts">字體清單讀不出來喵: %s</string>
+    <string name="backup_error_read_font_state">字體清單與群組救不回來喵: %s</string>
     <string name="backup_error_restore_stats">創作統計沒還原成功喵: %s</string>
     <string name="backup_error_parse_canvas_presets">畫布預設沒看懂喵: %s</string>
     <string name="backup_error_restore_extra">附加資訊沒還原成功喵: %s</string>
@@ -5605,4 +5632,6 @@
     <string name="comp_unavailable">先结束编辑或播放，再退出独显和协同模式喵</string>
     <string name="comp_error">没能处理这个图层复合喵</string>
     <string name="comp_model_warning">预览或导出复合前，先把 3D 参考图层栅格化喵</string>
+    <string name="tool_select_polygon">多边形选择</string>
+    <string name="selection_complete_sel">完成选区</string>
 </resources>

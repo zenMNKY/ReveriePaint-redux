@@ -649,8 +649,8 @@
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形选择</string>
     <string name="tool_select_ellipse">椭圆选择</string>
-    <string name="tool_select_polygon">多边形选择</string>
     <string name="tool_lasso">套索选择</string>
+    <string name="tool_path">路径选择</string>
     <string name="tool_magicwand">连续选择</string>
     <string name="tool_select_similar">相似色选择</string>
     <string name="tool_select">选区</string>
@@ -1365,6 +1365,7 @@
     <string name="painting_dialog_import_as_reference">载入参考图窗口</string>
     <string name="painting_dialog_import_as_project">导入为画廊新作品</string>
     <string name="reference_title">参考</string>
+    <string name="reference_minimize">最小化</string>
     <string name="reference_tab_image">图片</string>
     <string name="reference_tab_canvas">画布</string>
     <string name="reference_add_image">添加图片</string>
@@ -1417,6 +1418,8 @@
     <string name="settings_quick_slider_height_long">加长</string>
     <string name="settings_layer_row_height">图层项高度</string>
     <string name="settings_layer_flash">图层切换内容闪现</string>
+    <string name="settings_show_zebra">显示选区未选中区域的对角条纹</string>
+    <string name="settings_show_zebra_sub">使用选区工具时，显示未选中的区域用 45° 斜向条纹描绘</string>
     <string name="settings_layer_flash_sub">切换图层时短暂闪现新层内容，方便确认所在图层</string>
     <string name="settings_layer_height_compact">紧凑</string>
     <string name="settings_layer_height_standard">标准</string>
@@ -1578,6 +1581,7 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">快捷图层</string>
+    <string name="tool_quick_menu">快捷菜单</string>
     <string name="quick_layer_window_title">快捷图层</string>
     <string name="quick_action_toggle_quick_layer">快捷图层</string>
     <string name="quick_layer_open_full_panel">展开图层面板</string>
@@ -1726,6 +1730,12 @@
     <string name="common_copy_suffix">%s (副本)</string>
     <string name="color_pal_rename_title">重命名色卡</string>
     <string name="color_pal_from_image">从图片提取色卡</string>
+    <string name="color_pal_import_swatches">导入色板文件 (.aco / .ase)</string>
+    <string name="color_pal_import_result">已导入 %1$d 个色板，共 %2$d 个色块</string>
+    <string name="color_pal_import_failed">无法从该文件读取色块</string>
+    <string name="color_pal_reorder">拖动调整色板顺序</string>
+    <string name="color_pal_expand">展开色板</string>
+    <string name="color_pal_collapse">折叠色板</string>
     <string name="color_pal_from_camera">从相机拍摄色卡</string>
     <string name="color_pal_empty_hint">暂无色卡，点击右上角 + 创建</string>
     <string name="color_pal_image_default_name">图片色卡</string>
@@ -1767,6 +1777,8 @@
     <string name="layer_op_flip_h">水平翻转</string>
     <string name="layer_op_flip_v">垂直翻转</string>
     <string name="layer_op_merge_down">向下合并图层</string>
+    <string name="layer_toast_transfer_unsupported">无法转移到下方图层</string>
+    <string name="layer_op_transfer_down">向下转移</string>
     <string name="layer_op_select_from_layer">从图层创建选区</string>
     <string name="layer_op_select_from_group">从图层组创建选区</string>
     <string name="layer_op_lock_layer">锁定图层</string>
@@ -1888,7 +1900,6 @@
     <string name="selection_cut_cur">剪切到当前图层</string>
     <string name="selection_copy_cut">复制/剪切</string>
     <string name="selection_complete_close">完成闭合</string>
-    <string name="selection_complete_sel">完成选区</string>
     <string name="selection_undo_point">撤销点</string>
     <string name="selection_discard">放弃</string>
     <string name="selection_current_layer">当前图层</string>
@@ -2211,6 +2222,7 @@
     <string name="brush_studio_toast_imported">笔刷导入成功</string>
     <string name="brush_importing_title">正在导入画笔</string>
     <string name="brush_importing_progress">正在解包预设 (%1$d/%2$d)</string>
+    <string name="brush_importing_progress_archive">正在解包笔刷包 (%1$d/%2$d)</string>
     <string name="brush_import_too_large">画笔包太大 (超过 64MB), 请先在电脑上拆分后再导入</string>
     <string name="brush_import_abr_success">成功导入 %1$d 个画笔预设至分组「%2$s」</string>
     <string name="brush_studio_toast_import_failed">导入失败，请检查文件格式</string>
@@ -2508,6 +2520,15 @@
     <string name="typography_font_import_failed">字体导入失败，请检查文件格式</string>
     <string name="typography_font_empty_custom">暂未导入自定义字体</string>
     <string name="typography_font_delete">删除字体</string>
+    <string name="font_group_all">全部</string>
+    <string name="font_group_new">新建分组</string>
+    <string name="font_group_name_hint">分组名称</string>
+    <string name="font_group_rename">重命名分组</string>
+    <string name="font_group_delete">删除分组</string>
+    <string name="font_group_empty">此分组还没有字体。点按字体上的文件夹图标即可加入。</string>
+    <string name="font_group_assign_title">加入分组</string>
+    <string name="font_group_assign_none">还没有分组，请先新建一个</string>
+    <string name="typography_font_groups_btn">分组</string>
     <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内置)</string>
     <string name="typography_vertical">竖排</string>
     <string name="typography_horizontal">横排</string>
@@ -2918,6 +2939,8 @@
     <string name="stylus_action_quick_menu">快捷菜单</string>
     <string name="stylus_action_ref_window">参考图浮窗</string>
     <string name="stylus_action_pan">移动画布</string>
+    <string name="stylus_action_pan_hold">按住平移画布</string>
+    <string name="stylus_action_zoom_hold">按住缩放画布</string>
 
     <!-- 小米灵感 / 焦点触控笔 -->
     <string name="stylus_xiaomi_title">小米触控笔专属设置</string>
@@ -3391,6 +3414,8 @@
     <string name="theme_corner_scale_desc">调节面板、卡片与弹窗的全局圆角弧度</string>
     <string name="theme_left_hand_mode_title">左手作画模式</string>
     <string name="theme_left_hand_mode_desc">将快捷工具栏与滑块停靠至屏幕右侧，便于左手执笔绘图</string>
+    <string name="theme_top_bar_right_title">顶栏靠右</string>
+    <string name="theme_top_bar_right_desc">左手模式下仍将顶栏保持在屏幕右侧</string>
     <string name="theme_category_layout">界面布局</string>
     <string name="theme_layout_docked">默认贴边布局</string>
     <string name="theme_layout_docked_desc">经典停靠布局，工具栏和滑块贴边停靠</string>
@@ -4022,6 +4047,7 @@
     <string name="backup_stage_canvas_presets">画布创建预设</string>
     <string name="backup_stage_palettes">自定义色板</string>
     <string name="backup_stage_shortcuts">快捷键与手写笔</string>
+    <string name="backup_stage_font_state">字体清单与分组</string>
     <string name="backup_error_open_target">无法打开目标备份文件</string>
     <string name="backup_error_read_file">无法读取备份文件</string>
     <string name="backup_error_restore_prefs">恢复偏好设置失败: %s</string>
@@ -4035,6 +4061,7 @@
     <string name="backup_error_restore_autosave_index">恢复自动保存历史索引失败: %s</string>
     <string name="backup_error_read_reference_meta">读取参考图元数据失败: %s</string>
     <string name="backup_error_read_fonts">读取字体列表失败: %s</string>
+    <string name="backup_error_read_font_state">恢复字体清单失败: %s</string>
     <string name="backup_error_restore_stats">恢复创作统计失败: %s</string>
     <string name="backup_error_parse_canvas_presets">解析画布预设失败: %s</string>
     <string name="backup_error_restore_extra">恢复附加元数据失败: %s</string>
@@ -5656,4 +5683,6 @@
     <string name="comp_unavailable">请先结束编辑或播放，并退出独显和协同模式</string>
     <string name="comp_error">无法处理该图层复合</string>
     <string name="comp_model_warning">预览或导出复合前，请先栅格化 3D 参考图层</string>
+    <string name="tool_select_polygon">多边形选择</string>
+    <string name="selection_complete_sel">完成选区</string>
 </resources>

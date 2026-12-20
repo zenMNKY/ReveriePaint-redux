@@ -444,8 +444,8 @@
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形選択</string>
     <string name="tool_select_ellipse">楕円選択</string>
-    <string name="tool_select_polygon">多角形選択</string>
     <string name="tool_lasso">なげなわ選択</string>
+    <string name="tool_path">パス選択</string>
     <string name="tool_magicwand">自動選択</string>
     <string name="tool_select_similar">近似色選択</string>
     <string name="tool_select">選択</string>
@@ -808,6 +808,7 @@
     <string name="painting_dialog_import_as_reference">参照画像ウィンドウに読み込む</string>
     <string name="painting_dialog_import_as_project">ギャラリーに新規作品としてインポート</string>
     <string name="reference_title">参照</string>
+    <string name="reference_minimize">最小化</string>
     <string name="reference_tab_image">画像</string>
     <string name="reference_tab_canvas">キャンバス</string>
     <string name="reference_add_image">画像を追加</string>
@@ -999,6 +1000,7 @@
 
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">クイックレイヤー</string>
+    <string name="tool_quick_menu">クイックメニュー</string>
     <string name="quick_layer_window_title">クイックレイヤー</string>
     <string name="quick_action_toggle_quick_layer">クイックレイヤー</string>
     <string name="quick_layer_open_full_panel">レイヤーパネルを開く</string>
@@ -1115,6 +1117,12 @@
     <string name="color_pal_create_btn">作成(C)</string>
     <string name="color_pal_rename_title">パレット名を変更</string>
     <string name="color_pal_from_image">画像からパレットを抽出</string>
+    <string name="color_pal_import_swatches">スウォッチファイルを読み込む (.aco / .ase)</string>
+    <string name="color_pal_import_result">%1$d 個のパレット（%2$d 色）を読み込みました</string>
+    <string name="color_pal_import_failed">このファイルからスウォッチを読み込めませんでした</string>
+    <string name="color_pal_reorder">ドラッグしてパレットを並べ替え</string>
+    <string name="color_pal_expand">パレットを展開</string>
+    <string name="color_pal_collapse">パレットを折りたたむ</string>
     <string name="color_pal_from_camera">カメラからパレットを抽出</string>
     <string name="color_pal_empty_hint">パレットがありません。右上の「+」をタップして作成してください</string>
     <string name="color_pal_image_default_name">画像パレット</string>
@@ -1156,6 +1164,8 @@
     <string name="layer_op_flip_h">水平方向</string>
     <string name="layer_op_flip_v">垂直方向</string>
     <string name="layer_op_merge_down">結合</string>
+    <string name="layer_toast_transfer_unsupported">下のレイヤーへ転送できません</string>
+    <string name="layer_op_transfer_down">下のレイヤーへ転送</string>
     <string name="layer_op_select_from_layer">レイヤーから選択範囲を作成</string>
     <string name="layer_op_select_from_group">グループから選択範囲を作成</string>
     <string name="layer_op_lock_layer">レイヤーをロック</string>
@@ -1259,7 +1269,6 @@
     <string name="selection_cut_cur">現在のレイヤーに切り取り</string>
     <string name="selection_copy_cut">コピー/切り取り</string>
     <string name="selection_complete_close">パスを閉じる</string>
-    <string name="selection_complete_sel">選択範囲を確定</string>
     <string name="selection_undo_point">ポイントを取り消し</string>
     <string name="selection_discard">選択を取り消す</string>
     <string name="selection_current_layer">現在のレイヤー</string>
@@ -1461,6 +1470,7 @@
     <string name="brush_studio_toast_imported">ブラシをインポートしました</string>
     <string name="brush_importing_title">ブラシをインポート中</string>
     <string name="brush_importing_progress">プリセットを展開中 (%1$d/%2$d)</string>
+    <string name="brush_importing_progress_archive">バンドルを展開中 (%1$d/%2$d)</string>
     <string name="brush_import_abr_success">%1$d 個のブラシプリセットをグループ「%2$s」にインポートしました</string>
     <string name="brush_studio_toast_import_failed">インポートに失敗しました。ファイル形式を確認してください</string>
     <string name="brush_studio_toast_tip_imported">カスタム先端をインポートしました</string>
@@ -1754,6 +1764,15 @@
     <string name="typography_font_import_failed">フォントのインポートに失敗しました。ファイル形式を確認してください</string>
     <string name="typography_font_empty_custom">カスタムフォントはまだインポートされていません</string>
     <string name="typography_font_delete">フォントを削除</string>
+    <string name="font_group_all">すべて</string>
+    <string name="font_group_new">新しいグループ</string>
+    <string name="font_group_name_hint">グループ名</string>
+    <string name="font_group_rename">グループ名を変更</string>
+    <string name="font_group_delete">グループを削除</string>
+    <string name="font_group_empty">このグループにはまだフォントがありません。フォントのフォルダアイコンをタップして追加します。</string>
+    <string name="font_group_assign_title">グループに追加</string>
+    <string name="font_group_assign_none">グループがありません。先に作成してください。</string>
+    <string name="typography_font_groups_btn">グループ</string>
     <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内蔵)</string>
     <string name="typography_vertical">垂直に</string>
     <string name="typography_horizontal">水平に</string>
@@ -2262,6 +2281,8 @@
     <string name="theme_quick_slider_height_desc">ペイント画面左下のブラシサイズ・不透明度スライダーの長さを調整</string>
     <string name="theme_left_hand_mode_title">左手モード</string>
     <string name="theme_left_hand_mode_desc">ツールバーとスライダーを画面右側に配置し、左手での描画を快適にします</string>
+    <string name="theme_top_bar_right_title">トップバーを右に配置</string>
+    <string name="theme_top_bar_right_desc">左利きモードでもトップバーを画面の右側に維持します</string>
     <string name="theme_category_layout">UIレイアウト</string>
     <string name="theme_layout_docked">デフォルト（固定ドック）</string>
     <string name="theme_layout_docked_desc">ツールバーとスライダーが画面端にドッキングする定番レイアウト</string>
@@ -3501,6 +3522,8 @@
     <string name="shortcut_key_group">キー</string>
     <string name="shortcut_cat_all">すべて</string>
     <string name="settings_layer_flash">レイヤー切り替え時のハイライト表示</string>
+    <string name="settings_show_zebra">選択ツール時の対角バーを表示</string>
+    <string name="settings_show_zebra_sub">選択ツール使用中、未選択領域を 45° 斜条で示す</string>
     <string name="settings_layer_flash_sub">レイヤー切り替え時に新しいレイヤーの内容を一瞬ハイライト表示し、編集中のレイヤーを確認しやすくします</string>
     <string name="settings_undo_scrub_bar_title">履歴スクラブバー</string>
     <string name="settings_undo_scrub_bar_desc">連続して元に戻す / やり直すを実行した際、下部にスライダーを表示して履歴を素早く移動できるようにします</string>
@@ -3568,6 +3591,8 @@
     <string name="stylus_action_quick_menu">クイックメニュー</string>
     <string name="stylus_action_ref_window">参照ウィンドウ</string>
     <string name="stylus_action_pan">キャンバス移動</string>
+    <string name="stylus_action_pan_hold">押している間キャンバスを移動</string>
+    <string name="stylus_action_zoom_hold">押している間キャンバスを拡大縮小</string>
     <string name="stylus_action_eraser_mode">消しゴムモード</string>
     <string name="author_card_anonymous">名称未設定のクリエイター</string>
     <string name="author_card_anonymous_desc">作者クレジットが設定されていません</string>
@@ -5026,6 +5051,7 @@
     <string name="backup_stage_canvas_presets">キャンバス作成プリセット</string>
     <string name="backup_stage_palettes">カスタムパレット</string>
     <string name="backup_stage_shortcuts">ショートカットとスタイラス</string>
+    <string name="backup_stage_font_state">フォント一覧とグループ</string>
     <string name="backup_error_open_target">保存先のバックアップファイルを開けません</string>
     <string name="backup_error_read_file">バックアップファイルを読み込めません</string>
     <string name="backup_error_restore_prefs">環境設定の復元に失敗しました: %s</string>
@@ -5039,6 +5065,7 @@
     <string name="backup_error_restore_autosave_index">自動保存履歴インデックスの復元に失敗しました: %s</string>
     <string name="backup_error_read_reference_meta">参照画像メタデータの読み込みに失敗しました: %s</string>
     <string name="backup_error_read_fonts">フォント一覧の読み込みに失敗しました: %s</string>
+    <string name="backup_error_read_font_state">フォント一覧とグループの復元に失敗しました: %s</string>
     <string name="backup_error_restore_stats">制作統計の復元に失敗しました: %s</string>
     <string name="backup_error_parse_canvas_presets">キャンバスプリセットの解析に失敗しました: %s</string>
     <string name="backup_error_restore_extra">追加メタデータの復元に失敗しました: %s</string>
@@ -5610,4 +5637,6 @@
     <string name="comp_unavailable">先に編集や再生を終了し、単独表示と共同作業モードを解除してください</string>
     <string name="comp_error">このレイヤーカンプを処理できませんでした</string>
     <string name="comp_model_warning">カンプをプレビューまたは書き出す前に、3D 参照レイヤーをラスタライズしてください</string>
+    <string name="tool_select_polygon">多角形選択</string>
+    <string name="selection_complete_sel">選択範囲を確定</string>
 </resources>
