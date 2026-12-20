@@ -16,6 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8D9E8F?style=flat-square" alt="License"></a>
   <a href="https://afdian.com/a/LanRhyme"><img src="https://img.shields.io/badge/Afdian-@LanRhyme-946ce6?style=flat-square" alt="Afdian"></a>
   <a href="https://discord.gg/yUVVJSpMW"><img src="https://img.shields.io/badge/Discord-%E5%8A%A0%E5%85%A5%E7%A4%BE%E5%8C%BA-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://hosted.weblate.org/projects/reveriepaint/"><img src="https://hosted.weblate.org/widget/reveriepaint/app/svg-badge.svg" alt="使用 Weblate 翻译"></a>
   <img src="https://img.shields.io/badge/QQ%E7%BE%A4-729283213-12B7F5?style=flat-square" alt="QQ Group">
 </p>
 
@@ -47,6 +48,8 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **界面层**: Jetpack Compose 构建, 针对平板触控与手势深度定制, 支持 Material You 动态色彩与自定义主题
 - **核心层**: C++ 原生引擎, 封装 Krita 笔刷与图像合成流水线, 文档操作与投影合成均在渲染后台异步执行
 
+Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 libz.so，刷新原生库后请运行 `./scripts/check_native_symbols.sh`。
+
 ---
 
 ## 核心能力
@@ -69,8 +72,17 @@ ReveriePaint 支持通过 `.revplugin` 扩展包按需扩展创作能力, 面向
 - **可扩展内容**: 自定义 GLES Shader 与 WASM 滤镜、QuickJS 脚本工具与自动化宏、悬浮快捷面板, 以及笔刷/色板/渐变/图案资源包
 - **安装与管理**: 在设置中进入「插件管理」从文件导入 `.revplugin` 安装包（或直接用 ReveriePaint 打开插件文件）, 支持随时启用、停用、查看权限与卸载
 - **安全与权限**: 脚本与滤镜运行在独立沙盒中, 涉及画布、图层、文件或网络等能力需经明确授权后方可使用
+- **插件许可**: 附带 [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION)，非商业独立插件与纯创意资源包不受 GPLv3 传染限制，商业闭源代码插件需事先获得书面授权，详见 [插件许可与合规政策](docs/plugin/PLUGIN-POLICY.md)
 
 想了解更多使用说明或自行制作插件, 可参阅 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/) 与 [插件系统文档](docs/plugin/README.md)
+
+---
+
+## 翻译
+
+ReveriePaint 使用 [Weblate](https://hosted.weblate.org/projects/reveriepaint/) 进行社区本地化
+
+日语、繁体中文、西班牙语、巴西葡萄牙语、俄语等语言的翻译都在 Weblate 上维护，参与翻译不需要懂 Git。翻译规范与新语言申请见 [翻译指南](docs/community/TRANSLATION.md) 和 [Weblate 项目页](https://hosted.weblate.org/projects/reveriepaint/app/)
 
 ---
 
@@ -124,7 +136,7 @@ ReveriePaint 多人茶绘基于 EasyTier 实现 P2P 联机, 当双方处于受�
 
 ## 开源许可与致谢
 
-- **应用源码**: [GPL-3.0 License](LICENSE)
+- **应用源码**: [GPL-3.0-or-later](LICENSE) 附带 [ReveriePaint Plugin Exception v1.0](LICENSE-PLUGIN-EXCEPTION)
 - **图像内核**: [Krita](https://invent.kde.org/graphics/krita) (GPL-3.0)
 - **图标资源**: [Tabler Icons](https://tabler.io/icons) (MIT)
 

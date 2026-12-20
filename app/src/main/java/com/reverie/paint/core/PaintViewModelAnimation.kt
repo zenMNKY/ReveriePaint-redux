@@ -25,7 +25,6 @@ import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.AnimationPlaybackMode
-import com.reverie.paint.model.AnimationPlaybackModel
 import com.reverie.paint.model.AudioClip
 import com.reverie.paint.model.TimelineViewMode
 
@@ -336,7 +335,7 @@ internal class AnimationState {
     var flipOriginalTime by mutableIntStateOf(-1)
 
     /** 播放帧缓存 (RAM Playback Cache: 循环播放 JIT 缓存) */
-    val playbackRamCache = HashMap<Int, Bitmap>()
+    val playbackRamCache = HashMap<Int, Bitmap>() // Render thread only
 
     /** 播放代理帧尺寸 (长边 ≤ PROXY_LONG_EDGE); 播放开始时按文档尺寸计算 */
     var playbackProxyW = 0
@@ -346,7 +345,7 @@ internal class AnimationState {
     var playbackCacheRev = -1
 
     /** 空闲预取代际令牌: 每次重新调度自增, 旧批次自行失效 */
-    var prefetchGen = 0
+    val prefetchGen = java.util.concurrent.atomic.AtomicInteger()
 
     /** 代理渲染脏区回传 scratch (热路径零分配) */
     val proxyDirty = IntArray(4)
@@ -380,6 +379,9 @@ internal class AnimationState {
     /** 设置卡当前 tab: 0 播放与显示 / 1 洋葱皮与构图 / 2 图层与媒体 / 3 摄影机 */
     var settingsTab by mutableIntStateOf(0)
     internal var cameraProbeDone = false
+    var motionTracks by mutableStateOf<Map<Long, List<com.reverie.paint.model.LayerPose>>>(emptyMap())
+    var motionEditor by mutableStateOf(false)
+    @Volatile var motionState = LayerMotionState()
     /** onDraw 摄影机插值 scratch (热路径零分配) */
     val drawCameraScratch = CameraKey(0)
 
@@ -505,7 +507,7 @@ internal class AnimationState {
         playbackProxyW = 0
         playbackProxyH = 0
         playbackCacheRev = -1
-        prefetchGen++
+        prefetchGen.incrementAndGet()
         thumbRetry.clear()
         hasFrameClipboard = false
         audioClockFrame = -1
@@ -520,6 +522,9 @@ internal class AnimationState {
         cameraEnabled = false
         settingsTab = 0
         cameraProbeDone = false
+        motionTracks = emptyMap()
+        motionEditor = false
+        motionState = LayerMotionState()
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()
         extractingAudioWaveforms.clear()
@@ -563,6 +568,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     }
 
     anim.keyframeCache = readKeyframeCache()
+    syncLayerMotion()
 
     // 读回关键帧色标与末帧持续帧数
     val tagsArr = ReverieCoreBridge.animationAllKeyframeTags()
@@ -605,11 +611,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     anim.layerOnionModes = onionModesMap
 
     if (!anim.hasCustomPlaybackRange) {
-        val autoRange = AnimationPlaybackModel.computeAutoPlaybackRange(
-            anim.keyframeCache,
-            anim.lastFrameHold,
-            anim.length,
-        )
+        val autoRange = anim.autoRange()
         anim.playbackStart = autoRange.first
         anim.playbackEnd = autoRange.last
     }
@@ -763,7 +765,11 @@ internal fun PaintViewModel.animationSeek(
     val t = time.coerceAtLeast(0)
     runCore(
         after = {
+            val prevTime = anim.currentTime
             anim.currentTime = t
+            if (prevTime != t) {
+                com.reverie.paint.core.plugin.PluginEvents.postThrottled("animation.frameChanged", t.toString(), 80L)
+            }
             if (!anim.isMultiSelectMode) {
                 anim.selectedFrames = emptySet()
             }
@@ -851,11 +857,7 @@ internal fun PaintViewModel.animationSetPlaybackRange(
 /** 恢复自动播放范围 (依据各轨道关键帧及末帧保持时长自动计算)。 */
 internal fun PaintViewModel.animationResetAutoPlaybackRange() {
     anim.hasCustomPlaybackRange = false
-    val autoRange = AnimationPlaybackModel.computeAutoPlaybackRange(
-        anim.keyframeCache,
-        anim.lastFrameHold,
-        anim.length,
-    )
+    val autoRange = anim.autoRange()
     val s = autoRange.first
     val e = autoRange.last
     anim.playbackStart = s
@@ -1105,9 +1107,7 @@ internal fun PaintViewModel.animationClearKeyframe(layerIndex: Int = -1, time: I
     val index = if (layerIndex >= 0) layerIndex else currentLayerIndex
     val id = layers.getOrNull(index)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {
@@ -1136,9 +1136,7 @@ internal fun PaintViewModel.animationRemoveKeyframe(layerIndex: Int = -1, time: 
     val index = if (layerIndex >= 0) layerIndex else currentLayerIndex
     val id = layers.getOrNull(index)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {
@@ -1194,9 +1192,7 @@ internal fun PaintViewModel.animationRippleDeleteKeyframe(layerIndex: Int, time:
     animationPause()
     val id = layers.getOrNull(layerIndex)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {
@@ -1639,9 +1635,7 @@ internal fun PaintViewModel.animationBatchDeleteSelected(
     animationPause()
     val id = layers.getOrNull(layerIndex)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {

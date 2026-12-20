@@ -5,6 +5,13 @@
 package com.reverie.paint.ui.home.stylus
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.ReChevronIcon
 import com.reverie.paint.ui.components.ReDropdownMenu
@@ -41,12 +48,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.core.stylus.StylusAction
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
+
+/** 固定标题与操作区，仅滚动设备配置。 */
+@Composable
+internal fun StylusConfigDialog(
+    iconRes: Int,
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        maxWidth = 500.dp,
+        modifier = Modifier.padding(vertical = 24.dp).heightIn(max = 720.dp),
+        containerColor = Theme.current.panel,
+    ) {
+        StylusDialogHeader(iconRes = iconRes, title = title, onClose = onDismiss)
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier.weight(1f, fill = false)
+                .fillMaxWidth()
+                .animateContentSize(Motion.springSpec(dampingRatio = 1f))
+                .verticalScroll(rememberScrollState()),
+            content = content,
+        )
+        Spacer(Modifier.height(16.dp))
+        StylusDialogDoneButton(onDismiss)
+    }
+}
 
 /** 手写笔配置弹窗分组卡片容器 (底色为 panelHi，彻底杜绝内部多层嵌套圆角) */
 @Composable
@@ -82,7 +116,8 @@ internal fun StylusDialogSectionTitle(title: String) {
 /** 弹窗头部 (品牌徽标 + 标题 + 圆形关闭按钮) */
 @Composable
 internal fun StylusDialogHeader(
-    badgeText: String,
+    badgeText: String = "",
+    iconRes: Int? = null,
     title: String,
     onClose: () -> Unit,
 ) {
@@ -100,10 +135,12 @@ internal fun StylusDialogHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(colors.accent.copy(alpha = 0.15f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(if (iconRes == null) 8.dp else 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                if (iconRes != null) {
+                    Icon(painterResource(iconRes), null, Modifier.size(26.dp), tint = colors.accent)
+                } else Text(
                     text = badgeText,
                     color = colors.accent,
                     fontSize = 11.sp,
@@ -119,21 +156,14 @@ internal fun StylusDialogHeader(
             )
         }
         Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(colors.panelHi)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_x),
-                contentDescription = stringResource(R.string.common_close),
-                tint = colors.subText,
-                modifier = Modifier.size(15.dp),
-            )
-        }
+        ReIconButton(
+            icon = R.drawable.ic_x,
+            desc = stringResource(R.string.common_close),
+            onTap = onClose,
+            size = 40.dp,
+            iconSize = 18.dp,
+            tint = colors.subText,
+        )
     }
 }
 
@@ -183,10 +213,33 @@ internal fun StylusDialogSwitchItem(
     }
 }
 
+@Composable
+internal fun StylusModelPicker(
+    mode: String,
+    models: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+) {
+    val current = models.firstOrNull { it.first == mode } ?: models.first()
+    StylusDialogDropdownItem(
+        currentText = current.second,
+        options = models.map { it.second },
+        onSelect = { onSelect(models[it].first) },
+    )
+}
+
+@Composable
+internal fun StylusModelDetails(content: @Composable () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}
+
 /** 平整下拉选择条目 */
 @Composable
 internal fun StylusDialogDropdownItem(
-    title: String,
+    title: String? = null,
     currentText: String,
     options: List<String>,
     onSelect: (Int) -> Unit,
@@ -202,15 +255,17 @@ internal fun StylusDialogDropdownItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = title,
-            color = colors.text,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box {
+        if (title != null) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        Box(if (title == null) Modifier.fillMaxWidth() else Modifier.weight(1.5f, fill = false)) {
             val triggerInteraction = remember { MutableInteractionSource() }
             val triggerShape = RoundedCornerShape(Theme.corners.sm)
             val triggerBg by animateColorAsState(
@@ -235,6 +290,7 @@ internal fun StylusDialogDropdownItem(
             ) {
                 Text(
                     text = currentText,
+                    modifier = Modifier.weight(1f, fill = title == null),
                     color = colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -383,39 +439,10 @@ internal fun StylusDialogDivider() {
 internal fun StylusDialogDoneButton(
     onClick: () -> Unit,
 ) {
-    val colors = Theme.current
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScale(interaction, pressedScale = Motion.cardPressScale)
-            .clip(RoundedCornerShape(Theme.corners.md))
-            .background(colors.accent)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.common_done),
-            color = colors.onAccent,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-/**
- * 在「无操作」之前追加「按住平移画布 / 按住缩放画布」两项 (按住笔键 + 拖动, 类似 Krita 的中键 / 右键拖动)。
- *
- * 只用于笔键 (按住类) 动作的下拉: 双击 / 挤压 / 隔空手势是瞬时事件, 没有「按住」可言, 不应出现这两项。
- * 所有品牌的配置对话框共用此函数, 新增品牌时对笔键下拉调用一次即可。
- */
-@Composable
-internal fun List<Pair<String, String>>.withHoldNavigationActions(): List<Pair<String, String>> {
-    val hold = listOf(
-        stringResource(R.string.stylus_action_pan_hold) to StylusAction.CANVAS_PAN_HOLD.actionId,
-        stringResource(R.string.stylus_action_zoom_hold) to StylusAction.CANVAS_ZOOM_HOLD.actionId,
+    ReTextButton(
+        text = stringResource(R.string.common_done),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        primary = true,
     )
-    val noneIdx = indexOfFirst { it.second == "none" }
-    return if (noneIdx < 0) this + hold else take(noneIdx) + hold + drop(noneIdx)
 }

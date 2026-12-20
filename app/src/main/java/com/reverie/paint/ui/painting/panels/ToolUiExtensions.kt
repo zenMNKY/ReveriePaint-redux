@@ -51,6 +51,7 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.LIQUIFY -> R.string.tool_liquify
     Tool.MEASURE -> R.string.tool_measure
     Tool.REFERENCE -> R.string.tool_reference
+    Tool.MIXING_PALETTE -> R.string.tool_mixing_palette
     Tool.SHORTCUT -> R.string.tool_quick_action
     Tool.QUICK_BRUSH -> R.string.tool_quick_brush
     Tool.QUICK_COLOR -> R.string.tool_quick_color
@@ -61,7 +62,6 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.DRAWING_GUIDE -> R.string.guide_title
     Tool.SYMMETRY -> R.string.tool_symmetry
     Tool.PERSPECTIVE -> R.string.tool_perspective
-    Tool.SHADING_ASSIST -> R.string.shading_assist_title
     Tool.PANEL -> R.string.tool_panel
     Tool.PLUGIN -> R.string.plugin_tool_title
     Tool.PAN -> R.string.tool_pan
@@ -106,10 +106,10 @@ fun Tool.annotatedName(vm: com.reverie.paint.core.PaintViewModel): String {
 }
 
 internal val Tool.isWindowOrGuideToggle: Boolean
-    get() = this == Tool.REFERENCE || this == Tool.SHORTCUT || this == Tool.QUICK_BRUSH ||
-        this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH || this == Tool.QUICK_LAYER ||
-        this == Tool.COUNTDOWN || this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
-        this == Tool.PERSPECTIVE || this == Tool.SHADING_ASSIST
+    get() = this == Tool.REFERENCE || this == Tool.MIXING_PALETTE || this == Tool.SHORTCUT ||
+        this == Tool.QUICK_BRUSH || this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH ||
+        this == Tool.QUICK_LAYER || this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
+        this == Tool.PERSPECTIVE
 
 /**
  * 形状工具的枚举 → 资源映射。`model/` 里不再保存展示文案，新增图元只需在这里补一项。

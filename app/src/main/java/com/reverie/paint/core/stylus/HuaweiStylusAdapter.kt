@@ -22,7 +22,7 @@ import android.view.MotionEvent
 import androidx.core.content.ContextCompat
 import com.reverie.paint.core.PaintViewModel
 import java.lang.ref.WeakReference
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.huaweiPencilModel
 
 /**
@@ -185,12 +185,7 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
         } catch (e: Throwable) {
             Log.w(TAG, "Failed to register receiver with RECEIVER_EXPORTED, trying fallback: ${e.message}")
             try {
-                ContextCompat.registerReceiver(
-                    targetContext,
-                    stylusBroadcastReceiver,
-                    filter,
-                    ContextCompat.RECEIVER_EXPORTED,
-                )
+                targetContext.registerReceiver(stylusBroadcastReceiver, filter)
                 isReceiverRegistered = true
                 registeredContextRef = WeakReference(targetContext)
                 Log.i(TAG, "Huawei stylus broadcast receiver registered via fallback")
@@ -438,7 +433,7 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
         if (isPrimaryBtnDown && !isButtonCurrentlyDown) {
             isButtonCurrentlyDown = true
             lastButtonDownTime = now
-            strokeHappenedSincePress = false
+            strokeHappenedSincePress = event.actionMasked == MotionEvent.ACTION_DOWN
             return false
         } else if (isPrimaryBtnDown && isButtonCurrentlyDown) {
             val action = event.actionMasked
@@ -476,6 +471,9 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
         val timeSinceLastRelease = now - lastButtonReleaseTime
         lastButtonReleaseTime = now
 
+        if (!vm.huaweiPencilModel.hasDoubleTap || vm.huaweiDoubleTapAction == "none") {
+            return handleSingleClick(vm, feedbackManager)
+        }
         if (timeSinceLastRelease < DOUBLE_CLICK_TIMEOUT_MS && buttonClickCount >= 1) {
             buttonClickCount = 0
             pendingSingleClickRunnable?.let { handler.removeCallbacks(it) }
@@ -592,13 +590,11 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
 
         if (resolvedActionId.trim().equals("none", ignoreCase = true)) return false
 
-        val action = StylusAction.fromActionId(resolvedActionId)
-        if (action != StylusAction.NONE) {
-            Log.i(TAG, "handleDoubleTap executing action: ${action.name} (actionId=$resolvedActionId)")
+        if (vm.executeStylusActionId(resolvedActionId, source = "huawei_double_tap")) {
+            Log.i(TAG, "handleDoubleTap executed actionId=$resolvedActionId")
             if (vm.huaweiHapticsEnabled) {
                 feedbackManager?.triggerActionConfirmation()
             }
-            vm.executeStylusAction(action)
             return true
         }
         return false
@@ -618,13 +614,11 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
             return false
         }
 
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
-            Log.i(TAG, "handleSqueeze executing action: ${action.name} (actionId=$actionId)")
+        if (vm.executeStylusActionId(actionId, source = "huawei_squeeze")) {
+            Log.i(TAG, "handleSqueeze executed actionId=$actionId")
             if (vm.huaweiHapticsEnabled) {
                 feedbackManager?.triggerActionConfirmation()
             }
-            vm.executeStylusAction(action)
             return true
         }
         return false
@@ -633,13 +627,11 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
     fun handleSingleClick(vm: PaintViewModel, feedbackManager: StylusFeedbackManager?): Boolean {
         val actionId = vm.huaweiSingleClickAction
         if (actionId.trim().equals("none", ignoreCase = true)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
-            Log.i(TAG, "handleSingleClick executing action: ${action.name}")
+        if (vm.executeStylusActionId(actionId, source = "huawei_single_click")) {
+            Log.i(TAG, "handleSingleClick executed actionId=$actionId")
             if (vm.huaweiHapticsEnabled) {
                 feedbackManager?.triggerActionConfirmation()
             }
-            vm.executeStylusAction(action)
             return true
         }
         return false
@@ -648,13 +640,11 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
     fun handleLongPress(vm: PaintViewModel, feedbackManager: StylusFeedbackManager?): Boolean {
         val actionId = vm.huaweiLongPressAction
         if (actionId.trim().equals("none", ignoreCase = true)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
-            Log.i(TAG, "handleLongPress executing action: ${action.name}")
+        if (vm.executeStylusActionId(actionId, source = "huawei_long_press")) {
+            Log.i(TAG, "handleLongPress executed actionId=$actionId")
             if (vm.huaweiHapticsEnabled) {
                 feedbackManager?.triggerActionConfirmation()
             }
-            vm.executeStylusAction(action)
             return true
         }
         return false

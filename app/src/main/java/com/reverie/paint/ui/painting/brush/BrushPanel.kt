@@ -102,9 +102,8 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.DragPillHandle
-import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.PinButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -121,6 +120,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import com.reverie.paint.model.BrushReorderLogic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Brush library panel with Krita's real bundled presets (.kpp).
@@ -181,13 +181,14 @@ fun BrushPanel(
     var isBatchMode by remember { mutableStateOf(false) }
     var selectedPresets by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var exportSelection by remember { mutableStateOf<BrushExportSelection?>(null) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var categoryMenuTarget by remember { mutableStateOf<String?>(null) }
     var showCategoryOverflowMenu by remember { mutableStateOf(false) }
     var renameCategoryTarget by remember { mutableStateOf<String?>(null) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<BrushPresetAction?>(null) }
     var movePresetName by remember { mutableStateOf<String?>(null) }
-    var reorderPresetName by remember { mutableStateOf<String?>(null) }
+    var reorderPresetId by remember { mutableStateOf<String?>(null) }
     var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val searchFocusRequester = remember { FocusRequester() }
@@ -529,28 +530,9 @@ fun BrushPanel(
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
-            modifier = cardModifier
-                .systemHoverIcon(context)
-                .width(320.dp)
-                .fillMaxHeight(0.75f)
-                .clip(panelShape)
-                .evadablePanelSurface(
-                    vm = vm,
-                    slot = UiPanelSlot.PINNED_BRUSH_PANEL,
-                    shape = panelShape,
-                    baseOpacity = opacity,
-                    hazeState = hazeState,
-                    isBarStyle = true,
-                    drawBorder = vm.panelPinningEnabled && vm.isBrushPanelPinned,
-                )
-                .evadablePanelContent(vm, UiPanelSlot.PINNED_BRUSH_PANEL)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
+            modifier = cardModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Header Bar: Drag Handle Pill in center, Pin Button & Close Button on right (only when enabled)
             if (vm.panelPinningEnabled) {
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
                 val screenWidthPx = with(density) { config.screenWidthDp.dp.toPx() }
@@ -593,9 +575,72 @@ fun BrushPanel(
                         if (vm.isBrushPanelPinned) {
                             PanelCloseButton(onClose = onClose)
                         }
-                    }
-                }
+                        Toast.makeText(
+                            context,
+                            if (vm.isBrushPanelPinned) context.getString(R.string.brush_pin_hint) else context.getString(R.string.brush_unpin_hint),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onClose = onClose,
+                    onDragStart = { isDraggingPanel = true },
+                    onDrag = { dragAmount ->
+                        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+                        val nextOffset = clampFloatingDragOffset(
+                            restX = restX,
+                            restY = restY,
+                            currentOffset = vm.brushPanelOffset,
+                            dragAmount = dragAmount,
+                            hostW = hostW,
+                            hostH = hostH,
+                            panelW = panelW,
+                            panelH = panelH,
+                            gripLeft = pillGripRect[0],
+                            gripTop = pillGripRect[1],
+                            gripW = pillGripRect[2],
+                            gripH = pillGripRect[3],
+                            keepInsidePx = keepInside,
+                            out = panelClampOut,
+                        )
+                        vm.setBrushPanelOffsetResolved(nextOffset)
+                    },
+                    onDragEnd = {
+                        isDraggingPanel = false
+                        if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
+                            captureEdgeAnchor(
+                                restX + vm.brushPanelOffset.x,
+                                restY + vm.brushPanelOffset.y,
+                                panelW,
+                                panelH,
+                                hostW,
+                                hostH,
+                            )?.let { vm.brushPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
+                        }
+                    },
+                )
             }
+
+            Column(
+                modifier = Modifier
+                    .systemHoverIcon(context)
+                    .width(320.dp)
+                    .fillMaxHeight(0.75f)
+                    .clip(panelShape)
+                    .evadablePanelSurface(
+                        vm = vm,
+                        slot = UiPanelSlot.PINNED_BRUSH_PANEL,
+                        shape = panelShape,
+                        baseOpacity = opacity,
+                        hazeState = hazeState,
+                        isBarStyle = true,
+                        drawBorder = vm.panelPinningEnabled && vm.isBrushPanelPinned,
+                    )
+                    .evadablePanelContent(vm, UiPanelSlot.PINNED_BRUSH_PANEL)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(
@@ -809,7 +854,9 @@ fun BrushPanel(
                                                     onDismiss = { categoryMenuTarget = null },
                                                     onMoveUp = { vm.moveCategoryUp(cat, categories) },
                                                     onMoveDown = { vm.moveCategoryDown(cat, categories) },
-                                                    onExportGroup = { vm.exportBrushGroup(context, cat) },
+                                                    onExportGroup = {
+                                                        exportSelection = vm.brushExportSelection(cat)
+                                                    },
                                                     onBatchManage = {
                                                         selectedCategory = cat
                                                         isBatchMode = true
@@ -832,6 +879,14 @@ fun BrushPanel(
                                             offsetYProvider = { categoryFloatingY }
                                         )
                                     }
+
+                                    ReTopRightScrollIndicator(
+                                        listState = categoryScrollState,
+                                        topPadding = 4.dp,
+                                        endPadding = 2.dp,
+                                        minOverflowRatio = 0.75f,
+                                        minOverflowDp = 180.dp,
+                                    )
                                 }
 
                                 // Right preset list
@@ -1071,7 +1126,9 @@ fun BrushPanel(
                                                         onDismiss = { showCategoryOverflowMenu = false },
                                                         onMoveUp = { vm.moveCategoryUp(selectedCategory, categories) },
                                                         onMoveDown = { vm.moveCategoryDown(selectedCategory, categories) },
-                                                        onExportGroup = { vm.exportBrushGroup(context, selectedCategory) },
+                                                        onExportGroup = {
+                                                            exportSelection = vm.brushExportSelection(selectedCategory)
+                                                        },
                                                         onBatchManage = {
                                                             isBatchMode = true
                                                             selectedPresets = emptySet()
@@ -1299,7 +1356,7 @@ fun BrushPanel(
                                                                         dragPreviewGridList = null
                                                                         draggingPresetGridName = null
                                                                         presetGridAutoScrollSpeed = 0f
-                                                                        reorderPresetName = preset.name
+                                                                        reorderPresetId = preset.id
                                                                     },
                                                                     onDragStart = { offset ->
                                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1383,7 +1440,7 @@ fun BrushPanel(
                                                                     },
                                                                     onLongClick = {
                                                                         if (!isBatchMode) {
-                                                                            reorderPresetName = preset.name
+                                                                            reorderPresetId = preset.id
                                                                         }
                                                                     },
                                                                     itemGestureModifier = itemGesture,
@@ -1420,7 +1477,7 @@ fun BrushPanel(
                                                                     },
                                                                     onLongClick = {
                                                                         if (!isBatchMode) {
-                                                                            reorderPresetName = preset.name
+                                                                            reorderPresetId = preset.id
                                                                         }
                                                                     },
                                                                     itemGestureModifier = itemGesture,
@@ -1459,6 +1516,14 @@ fun BrushPanel(
                                                             )
                                                         }
                                                     }
+
+                                                    ReTopRightScrollIndicator(
+                                                        gridState = presetGridScrollState,
+                                                        topPadding = 6.dp,
+                                                        endPadding = 4.dp,
+                                                        minOverflowRatio = 0.75f,
+                                                        minOverflowDp = 180.dp,
+                                                    )
                                                 }
                                             } else {
                                                 Box(
@@ -1502,7 +1567,7 @@ fun BrushPanel(
                                                                         dragPreviewList = null
                                                                         draggingPresetName = null
                                                                         presetListAutoScrollSpeed = 0f
-                                                                        reorderPresetName = preset.name
+                                                                        reorderPresetId = preset.id
                                                                     },
                                                                     onDragStart = { offset ->
                                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1576,7 +1641,7 @@ fun BrushPanel(
                                                                 },
                                                                 onLongClick = {
                                                                     if (!isBatchMode) {
-                                                                        reorderPresetName = preset.name
+                                                                        reorderPresetId = preset.id
                                                                     }
                                                                 },
                                                                 onToggleFav = {
@@ -1615,6 +1680,14 @@ fun BrushPanel(
                                                             )
                                                         }
                                                     }
+
+                                                    ReTopRightScrollIndicator(
+                                                        listState = presetScrollState,
+                                                        topPadding = 6.dp,
+                                                        endPadding = 4.dp,
+                                                        minOverflowRatio = 0.75f,
+                                                        minOverflowDp = 180.dp,
+                                                    )
                                                 }
                                             }
                                         }
@@ -1656,6 +1729,19 @@ fun BrushPanel(
                                         )
                                     }
 
+                                    Spacer(Modifier.weight(1f))
+                                    ReTextButton(
+                                        text = stringResource(R.string.common_export),
+                                        icon = R.drawable.ic_export,
+                                        enabled = hasSelection,
+                                        fontSize = 11.sp,
+                                        onClick = {
+                                            exportSelection = BrushExportSelection(
+                                                selectedCategory,
+                                                vm.brushPresets.filter { it.name in selectedPresets },
+                                            )
+                                        },
+                                    )
                                     Spacer(Modifier.weight(1f))
 
                                     Row(
@@ -1712,7 +1798,7 @@ fun BrushPanel(
                                     Spacer(Modifier.weight(1f))
 
                                     Text(
-                                        stringResource(R.string.brush_presets_count, filtered.size),
+                                        pluralStringResource(R.plurals.brush_presets_count, filtered.size, filtered.size),
                                         color = Morandi.subText,
                                         fontSize = 11.5.sp,
                                     )
@@ -1762,6 +1848,7 @@ fun BrushPanel(
                             vm = vm,
                             presetIndex = v.index,
                             onBack = { view = BrushView.List },
+                            onReset = { pendingAction = BrushPresetAction.Reset(it) },
                             onOpenStudio = {
                                 if (vm.brushPresetIndex != v.index) {
                                     vm.selectBrushPreset(v.index)
@@ -1773,6 +1860,7 @@ fun BrushPanel(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1896,43 +1984,37 @@ fun BrushPanel(
             },
         )
     }
-    if (reorderPresetName != null) {
-        val rp = reorderPresetName!!
-        val preset = vm.brushPresets.firstOrNull { it.name == rp }
-        val pIdx = preset?.index ?: -1
-        val isBuiltIn = preset?.isBuiltIn == true
-        val isFav = preset?.let { vm.isFavoriteBrush(it.id) } ?: false
-        val isModified = preset?.let { vm.isBrushModified(it.id) } ?: false
-        val context = LocalContext.current
+    reorderPresetId?.let { id -> vm.brushPresets.firstOrNull { it.id == id } }?.let { preset ->
+        val rp = preset.name
         ReorderBrushMenu(
             presetName = rp,
-            isBuiltIn = isBuiltIn,
-            isFavorite = isFav,
-            isModified = isModified,
+            isBuiltIn = preset.isBuiltIn,
+            isFavorite = vm.isFavoriteBrush(preset.id),
+            isModified = vm.isBrushModified(preset.id),
             onDismiss = {
-                reorderPresetName = null
+                reorderPresetId = null
                 dragPreviewList = null
                 dragPreviewGridList = null
                 draggingPresetName = null
                 draggingPresetGridName = null
             },
-            onToggleFavorite = { preset?.let { vm.toggleFavoriteBrush(it.id) } },
-            onShare = { preset?.let { vm.shareBrushPreset(context, it.id) } },
-            onReset = { preset?.let { vm.resetBrushPresetToDefault(it.id) } },
+            onToggleFavorite = { vm.toggleFavoriteBrush(preset.id) },
+            onShare = { vm.shareBrushPreset(context, preset.id) },
+            onReset = { pendingAction = BrushPresetAction.Reset(preset) },
             onUp = { vm.moveBrushUp(rp) },
             onDown = { vm.moveBrushDown(rp) },
             onMoveGroup = { movePresetName = rp },
-            onDuplicate = {
-                if (pIdx >= 0) vm.duplicateBrushPreset(pIdx)
-            },
+            onDuplicate = { vm.duplicateBrushPreset(preset.index) },
             onRename = { renamePresetName = rp },
-            onDelete = {
-                if (pIdx >= 0) vm.deleteBrushPreset(pIdx)
-            },
+            onDelete = { pendingAction = BrushPresetAction.Delete(preset) },
         )
+    }
+    pendingAction?.let { action ->
+        BrushPresetActionDialog(vm, action, onDismiss = { pendingAction = null })
     }
     if (groupPendingDelete != null) {
         val grp = groupPendingDelete!!
+        val failure = stringResource(R.string.brush_group_delete_failed)
         val presetsInGrp = remember(grp, vm.brushPresets) { vm.brushPresets.filter { it.group == grp } }
         val customCount = presetsInGrp.count { !it.isBuiltIn }
         val builtInCount = presetsInGrp.count { it.isBuiltIn }
@@ -2000,8 +2082,12 @@ fun BrushPanel(
                 ReTextButton(
                     stringResource(R.string.common_delete),
                     onClick = {
-                        vm.deleteBrushGroup(grp, deletePresets = (customCount > 0 && deleteGroupWithPresets))
-                        if (selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
+                        vm.deleteBrushGroup(grp, deletePresets = customCount > 0 && deleteGroupWithPresets) { ok ->
+                            if (ok && selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
+                            if (!ok) {
+                                Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         groupPendingDelete = null
                     },
                     containerColor = Morandi.error,
@@ -2011,8 +2097,11 @@ fun BrushPanel(
             }
         }
     }
+    exportSelection?.let { selection ->
+        BrushBundleExportDialog(vm, selection, onDismiss = { exportSelection = null })
+    }
     if (showBatchDeleteConfirm) {
-        val targets = remember(selectedPresets, vm.brushPresets) {
+        val targets = remember(selectedPresets) {
             vm.brushPresets.filter { it.name in selectedPresets }
         }
         val customCount = targets.count { !it.isBuiltIn }
@@ -2030,12 +2119,13 @@ fun BrushPanel(
             confirmText = stringResource(R.string.common_delete),
             isDestructive = true,
             onConfirm = {
-                val deleted = vm.deleteBrushPresetsBatch(selectedPresets.toList())
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.brush_batch_delete_success, deleted),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                val ids = targets.filterNot { it.isBuiltIn }.map { it.id }.toSet()
+                val app = context.applicationContext
+                vm.deleteBrushPresetsBatch(ids) { deleted ->
+                    val text = if (deleted == ids.size) app.getString(R.string.brush_batch_delete_success, deleted)
+                        else app.getString(R.string.brush_batch_delete_partial, deleted, ids.size - deleted)
+                    Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+                }
                 showBatchDeleteConfirm = false
                 isBatchMode = false
                 selectedPresets = emptySet()

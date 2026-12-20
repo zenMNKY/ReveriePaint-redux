@@ -16,6 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8D9E8F?style=flat-square" alt="License"></a>
   <a href="https://afdian.com/a/LanRhyme"><img src="https://img.shields.io/badge/Afdian-@LanRhyme-946ce6?style=flat-square" alt="Afdian"></a>
   <a href="https://discord.gg/yUVVJSpMW"><img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://hosted.weblate.org/projects/reveriepaint/"><img src="https://hosted.weblate.org/widget/reveriepaint/app/svg-badge.svg" alt="Translate with Weblate"></a>
   <img src="https://img.shields.io/badge/QQ%20Group-729283213-12B7F5?style=flat-square" alt="QQ Group">
 </p>
 
@@ -47,6 +48,8 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **UI Layer**: Jetpack Compose optimized for tablet touch gestures, supporting Material You dynamic colors and custom workspace themes
 - **Core Layer**: C++ native engine wrapping Krita brush engines and compositing pipeline, executing rendering asynchronously off the main thread
 
+Android builds use the system zlib for project archives. Keep libz.so out of the prebuilt directories and run `./scripts/check_native_symbols.sh` after refreshing native libraries.
+
 ---
 
 ## Key Capabilities
@@ -69,8 +72,17 @@ ReveriePaint supports `.revplugin` extension packages so users can expand filter
 - **What Plugins Add**: GLES Shader and WASM image filters, QuickJS scripted tools, automation macros, floating panels, and bundled brush/palette/gradient/pattern packs
 - **How to Use**: Open **Plugin Manager** from Settings (or open a `.revplugin` file directly) to install, enable/disable, inspect permissions, and remove extensions anytime
 - **Safety & Permissions**: Scripts and filters run in isolated sandboxes with explicit permission grants for canvas, layers, files, or network access
+- **Plugin Licensing**: Independent non-commercial plugins and pure creative asset packs (`resource_pack`) are exempt from GPLv3 copyleft under the [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION), see [Plugin Policy](docs/plugin/PLUGIN-POLICY.md)
 
 For plugin guides and authoring specs, visit [User Guide](https://reveriepaint.lanrhyme.top/docs/) or [Plugin System Docs](docs/plugin/README.md)
+
+---
+
+## Translations
+
+ReveriePaint uses [Weblate](https://hosted.weblate.org/projects/reveriepaint/) for community translation
+
+Japanese, Traditional Chinese, Spanish, Brazilian Portuguese, Russian and other languages are maintained on Weblate — no Git knowledge needed. See [Translation Guide](docs/community/TRANSLATION.md) and the [Weblate project](https://hosted.weblate.org/projects/reveriepaint/app/) for style guidelines and how to request a new language
 
 ---
 
@@ -123,7 +135,7 @@ ReveriePaint is maintained by independent creators and community contributors, i
 
 ## License & Credits
 
-- **Application Source**: [GPL-3.0 License](LICENSE)
+- **Application Source**: [GPL-3.0-or-later](LICENSE) with [ReveriePaint Plugin Exception v1.0](LICENSE-PLUGIN-EXCEPTION)
 - **Image Engine**: [Krita](https://invent.kde.org/graphics/krita) (GPL-3.0)
 - **Icon Assets**: [Tabler Icons](https://tabler.io/icons) (MIT)
 

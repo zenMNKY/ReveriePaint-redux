@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.ReFab
 import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
@@ -309,7 +311,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         color = Morandi.accent,
                                     )
                                     Text(
-                                        androidx.compose.ui.res.stringResource(R.string.sponsor_total, 0),
+                                        androidx.compose.ui.res.pluralStringResource(R.plurals.sponsor_total, 0, 0),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Morandi.subText,
                                     )
@@ -390,7 +392,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         color = Morandi.accent,
                                     )
                                     Text(
-                                        androidx.compose.ui.res.stringResource(R.string.sponsor_total, sponsors.size),
+                                        androidx.compose.ui.res.pluralStringResource(R.plurals.sponsor_total, sponsors.size, sponsors.size),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Morandi.subText,
                                     )
@@ -418,14 +420,19 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
 
                             // Sponsors List
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(sponsors) { item ->
-                                    SponsorListItem(item)
+                            val sponsorListState = rememberLazyListState()
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                LazyColumn(
+                                    state = sponsorListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(sponsors) { item ->
+                                        SponsorListItem(item)
+                                    }
                                 }
+                                ReTopRightScrollIndicator(listState = sponsorListState, topPadding = 6.dp, endPadding = 4.dp)
                             }
                         }
 

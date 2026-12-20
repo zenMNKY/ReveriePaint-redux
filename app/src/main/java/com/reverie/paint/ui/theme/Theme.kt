@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -22,8 +23,14 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import com.materialkolor.hct.Hct
+import com.materialkolor.scheme.SchemeMonochrome
+import com.materialkolor.scheme.SchemeTonalSpot
 import com.reverie.paint.model.BrushPreset
 import com.reverie.paint.model.CanvasPreset
+import com.reverie.paint.model.MAX_CORNER_SCALE
+import com.reverie.paint.model.MIN_CORNER_SCALE
+import com.reverie.paint.model.ThemeStyle
 
 /**
  * All UI colors as a data class so a theme system (light / dark / accent /
@@ -109,13 +116,6 @@ fun blendColors(base: Color, tint: Color, tintWeight: Float): Color {
     return Color(red = r, green = g, blue = b, alpha = base.alpha)
 }
 
-object ThemeStyle {
-    const val MORANDI_TINTED = "MORANDI_TINTED"
-    const val NEUTRAL_STUDIO = "NEUTRAL_STUDIO"
-    const val WARM_EARTHY = "WARM_EARTHY"
-    const val VIBRANT_GLOW = "VIBRANT_GLOW"
-}
-
 fun colorToHsl(color: Color): FloatArray {
     val r = color.red
     val g = color.green
@@ -196,23 +196,16 @@ fun optimalTextColor(
     return hslToColor(hue, tintSat, 0.18f)
 }
 
-/**
- * Calibrates the accent color for light mode so that:
- * 1. Default Morandi misty blue (#879ED1, lightness 67%) translates to rich Morandi French Blue (#5271AD)
- * 2. Overly bright custom pastel colors are calibrated to ~50% lightness to maintain WCAG AA contrast against white surfaces
- */
-fun adjustAccentForLightMode(accent: Color): Color {
-    val hsl = colorToHsl(accent)
-    // Default Morandi blue hue ~221°: map to calibrated light-mode French blue
-    if (hsl[0] in 210f..230f && hsl[2] > 0.60f) {
-        return Color(0xFF5271AD)
-    }
-    // Deepen high-lightness accents so white text and borders have strong contrast
-    return if (hsl[2] > 0.52f) {
-        hslToColor(hsl[0], (hsl[1] * 1.05f).coerceAtMost(1f), 0.50f)
+/** Resolve a user seed once, just as the system resolves a wallpaper into a Material primary. */
+internal fun monetPrimary(seed: Color, isDark: Boolean): Color {
+    val source = Hct.fromInt(seed.toArgb())
+    // A gray seed has no meaningful hue. Expanding its chroma would invent a color.
+    val scheme = if (source.chroma < 4.0) {
+        SchemeMonochrome(source, isDark, contrastLevel = 0.0)
     } else {
-        accent
+        SchemeTonalSpot(source, isDark, contrastLevel = 0.0)
     }
+    return Color(scheme.primary)
 }
 
 /**
@@ -227,7 +220,7 @@ fun computeOnAccent(accent: Color): Color = optimalTextColor(accent)
 fun Color.optimalTextColor(lightText: Color = Color.White, darkText: Color? = null): Color =
     com.reverie.paint.ui.theme.optimalTextColor(this, lightText, darkText)
 
-/** Build theme colors with algorithmic style generation (Morandi Tinted, Neutral Studio, Warm Earthy, Vibrant Glow) */
+/** Apply the selected surface style and contrast to an already resolved Material primary. */
 fun buildThemeColors(
     isDark: Boolean,
     accent: Color,
@@ -235,8 +228,8 @@ fun buildThemeColors(
     style: String = ThemeStyle.NEUTRAL_STUDIO,
 ): AppColors {
     val hsl = colorToHsl(accent)
-    val hue = hsl[0]
     val accentSat = hsl[1]
+    val hue = if (accentSat == 0f) 220f else hsl[0]
 
     val baseColors: AppColors = if (isDark) {
         when (style) {
@@ -376,7 +369,7 @@ fun buildThemeColors(
             else -> {
                 // MORANDI_TINTED (默认 - 莫兰迪微浸润风格)
                 // 按主色调色相推导低饱和表面 (8%~13% 饱和度上限)
-                val tintSat = (accentSat * 0.40f).coerceIn(0.08f, 0.13f)
+                val tintSat = if (accentSat == 0f) 0f else (accentSat * 0.40f).coerceIn(0.08f, 0.13f)
                 when (contrast) {
                     "SOFT" -> AppColors(
                         bg = hslToColor(hue, tintSat, 0.10f),
@@ -561,7 +554,7 @@ fun buildThemeColors(
             }
             else -> {
                 // MORANDI_TINTED
-                val tintSat = (accentSat * 0.35f).coerceIn(0.06f, 0.11f)
+                val tintSat = if (accentSat == 0f) 0f else (accentSat * 0.35f).coerceIn(0.06f, 0.11f)
                 when (contrast) {
                     "SOFT" -> AppColors(
                         bg = hslToColor(hue, tintSat, 0.95f),
@@ -616,16 +609,10 @@ fun buildThemeColors(
         }
     }
 
-    val effectiveAccent = if (!isDark) {
-        adjustAccentForLightMode(accent)
-    } else {
-        accent
-    }
-
     val accentHi = if (isDark) {
-        blendColors(effectiveAccent, Color.White, 0.18f)
+        blendColors(accent, Color.White, 0.18f)
     } else {
-        blendColors(effectiveAccent, Color.Black, 0.14f)
+        blendColors(accent, Color.Black, 0.14f)
     }
     val hairlineAlpha = if (isDark) {
         when (contrast) {
@@ -644,36 +631,37 @@ fun buildThemeColors(
     val errorColor = if (isDark) Color(0xFFD46A6A) else Color(0xFFD04444)
     val warningColor = if (isDark) Color(0xFFD97757) else Color(0xFFC25E3C)
     return baseColors.copy(
-        accent = effectiveAccent,
+        accent = accent,
         accentHi = accentHi,
-        onAccent = computeOnAccent(effectiveAccent),
+        onAccent = computeOnAccent(accent),
         error = errorColor,
         hairline = hairline,
         warning = warningColor,
     )
 }
 
-/** Build Monet dynamic color theme for Android 12+ (Material You) with style generation */
+/** Wallpaper colors are already tone-mapped by Android. Only manual seeds need local generation. */
 fun getMonetColors(
     context: Context,
     isDark: Boolean = true,
     fallbackAccent: Color = Color(0xFF879ED1),
     contrast: String = "STANDARD",
     style: String = ThemeStyle.MORANDI_TINTED,
+    followWallpaper: Boolean = true,
 ): AppColors {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        return try {
+    val wallpaperPrimary = if (followWallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
             val scheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            buildThemeColors(isDark = isDark, accent = scheme.primary, contrast = contrast, style = style)
-        } catch (_: Throwable) {
-            buildThemeColors(isDark = isDark, accent = fallbackAccent, contrast = contrast, style = style)
+            scheme.primary
+        } catch (_: Exception) {
+            null
         }
+    } else {
+        null
     }
-    return buildThemeColors(isDark = isDark, accent = fallbackAccent, contrast = contrast, style = style)
+    val primary = wallpaperPrimary ?: monetPrimary(fallbackAccent, isDark)
+    return buildThemeColors(isDark, primary, contrast, style)
 }
-
-const val MIN_CORNER_SCALE: Float = 0.0f
-const val MAX_CORNER_SCALE: Float = 1.6f
 
 /**
  * Global UI corner radius tokens scaled by [scale] (clamped to [MIN_CORNER_SCALE]..[MAX_CORNER_SCALE]).
@@ -705,6 +693,9 @@ data class AppCorners(
  */
 object Theme {
     var current by mutableStateOf(MorandiColors)
+
+    // Keep the reference white of the mixing surface constant across light and dark themes.
+    val mixingPaper: Color = Color.White
 
     private var _cornerScale by mutableFloatStateOf(1.0f)
     private var _corners by mutableStateOf(AppCorners(1.0f))
@@ -790,6 +781,5 @@ fun systemNullPointerIcon(context: Context): PointerIcon {
 
 fun Modifier.systemHoverIcon(context: Context): Modifier =
     this.pointerHoverIcon(systemDefaultPointerIcon(context), overrideDescendants = true)
-
 
 

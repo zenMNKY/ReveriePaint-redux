@@ -85,6 +85,7 @@ internal object PluginHostMethods {
             putAll(pluginCollabMethods)
             putAll(pluginAssetMethods)
             putAll(pluginLayerExtrasMethods)
+            putAll(pluginLayerStampMethods)
             putAll(pluginStrokeDrawMethods)
             putAll(pluginViewMethods)
             putAll(pluginModelMethods)
@@ -96,6 +97,13 @@ internal object PluginHostMethods {
             putAll(pluginBusMethods)
             putAll(pluginGestureMethods)
             putAll(pluginWasmMethods)
+            putAll(pluginSettingsMethods)
+            putAll(pluginPanelUiMethods)
+            putAll(pluginPointerMethods)
+            putAll(pluginGamepadMethods)
+            putAll(pluginShortcutMethods)
+            putAll(pluginToolOptionsMethods)
+            putAll(pluginExtrasMethods)
         }
     }
 

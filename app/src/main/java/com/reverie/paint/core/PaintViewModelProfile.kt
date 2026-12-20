@@ -152,7 +152,7 @@ internal fun PaintViewModel.recordCanvasCreated() {
 }
 
 internal fun PaintViewModel.checkSponsorPromptTrigger() {
-    if (!isAppContextReady()) return
+    if (!isAppContextReady() || showWorkspaceSetupDialog) return
     val suppressed = prefs.getBoolean("sponsor_prompt_suppressed", false)
     if (suppressed) return
     val launches = prefs.getInt("launch_count", 0)
@@ -182,7 +182,7 @@ internal fun PaintViewModel.suppressSponsorPrompt() {
 }
 
 internal fun PaintViewModel.checkStarPromptTrigger() {
-    if (!isAppContextReady()) return
+    if (!isAppContextReady() || showWorkspaceSetupDialog) return
     val currentVersionCode = com.reverie.paint.BuildConfig.VERSION_CODE
     val lastSeenVersionCode = prefs.getInt(
         "star_prompt_last_seen_version_code",
@@ -242,7 +242,6 @@ internal fun PaintViewModel.isQuickActionActivated(action: com.reverie.paint.mod
         com.reverie.paint.model.QuickAction.ERASER_MODE -> isEraserMode
         com.reverie.paint.model.QuickAction.ALPHA_LOCK -> isCurrentLayerAlphaLocked()
         com.reverie.paint.model.QuickAction.DISABLE_TOUCH -> isCanvasTouchDisabled
-        com.reverie.paint.model.QuickAction.SHADING_ASSIST -> shadingAssistDialogOpen
         else -> false
     }
 

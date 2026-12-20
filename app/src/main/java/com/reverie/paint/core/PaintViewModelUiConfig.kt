@@ -34,6 +34,28 @@ internal fun PaintViewModel.updatePopupPanelOpacity(v: Float) {
     }
 }
 
+internal fun PaintViewModel.updateAppUiScale(scale: Float) {
+    val sanitized = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(scale)
+    appUiScale = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putFloat("app_ui_scale", sanitized)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateAppFontScale(scale: Float) {
+    val sanitized = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(scale)
+    appFontScale = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putFloat("app_font_scale", sanitized)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updatePaintingUiScale(scale: Float) {
     paintingUiScale = scale.coerceIn(0.70f, 1.40f)
     if (isAppContextReady()) {
@@ -47,11 +69,11 @@ internal fun PaintViewModel.updatePaintingUiScale(scale: Float) {
 internal fun PaintViewModel.updateUiCornerScale(scale: Float) {
     val safe = if (scale.isNaN()) 1.0f else scale
     val clamped = safe.coerceIn(
-        com.reverie.paint.ui.theme.MIN_CORNER_SCALE,
-        com.reverie.paint.ui.theme.MAX_CORNER_SCALE,
+        MIN_CORNER_SCALE,
+        MAX_CORNER_SCALE,
     )
     uiCornerScale = clamped
-    com.reverie.paint.ui.theme.Theme.cornerScale = clamped
+    windowHost?.applyCornerScale(clamped)
     if (isAppContextReady()) {
         prefs
             .edit()
@@ -76,6 +98,16 @@ internal fun PaintViewModel.updateQuickSliderHeight(height: Int) {
         prefs
             .edit()
             .putInt("quickSliderHeightDp", quickSliderHeightDp)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateQuickSliderStyle(style: QuickSliderStyle) {
+    quickSliderStyle = style
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("quick_slider_style", style.id)
             .apply()
     }
 }
@@ -138,8 +170,8 @@ internal fun PaintViewModel.updateFloatingUiScale(scale: Float) {
     persistFloatingUiConfig()
 }
 
-internal fun PaintViewModel.updateFloatingUiTopBarActions(actions: List<com.reverie.paint.model.QuickAction>) {
-    floatingUiConfig = floatingUiConfig.copy(topBarActions = actions)
+internal fun PaintViewModel.updateFloatingUiTopBarActions(actionIds: List<String>) {
+    floatingUiConfig = floatingUiConfig.copy(topBarActionIds = TopBarActions.normalize(actionIds))
     persistFloatingUiConfig()
 }
 
@@ -155,7 +187,7 @@ internal fun PaintViewModel.resetFloatingUiEdges() {
         sliderRailPosition = com.reverie.paint.model.PanelPosition(com.reverie.paint.model.PanelEdge.LEFT, com.reverie.paint.model.PanelAlignment.END),
         marginDp = 12,
         scale = 1.0f,
-        topBarActions = emptyList(),
+        topBarActionIds = emptyList(),
         panelOrder = com.reverie.paint.model.FloatingUiConfig.DEFAULT_PANEL_ORDER,
     )
     persistFloatingUiConfig()
@@ -174,7 +206,7 @@ internal fun PaintViewModel.persistFloatingUiConfig() {
             .putString("floatingUi_sliderRailAlign", floatingUiConfig.sliderRailPosition.alignment.name)
             .putInt("floatingUi_marginDp", floatingUiConfig.marginDp)
             .putFloat("floatingUi_scale", floatingUiConfig.scale)
-            .putString("floatingUi_topBarActions", floatingUiConfig.topBarActions.joinToString(",") { it.id })
+            .putString("floatingUi_topBarActions", floatingUiConfig.topBarActionIds.joinToString(","))
             .putString("floatingUi_panelOrder", floatingUiConfig.panelOrder.joinToString(","))
             .apply()
     }
@@ -221,6 +253,13 @@ internal fun PaintViewModel.updateCanvasBgColor(hex: String) {
     applyCurrentTheme()
 }
 
+internal fun PaintViewModel.updateFitCanvasToEdges(enabled: Boolean) {
+    fitCanvasToEdges = enabled
+    if (isAppContextReady()) {
+        prefs.edit().putBoolean("fit_canvas_to_edges", enabled).apply()
+    }
+}
+
 internal fun PaintViewModel.updateCanvasGridEnabled(enabled: Boolean) {
     canvasGridEnabled = enabled
     if (isAppContextReady()) {
@@ -253,12 +292,17 @@ internal fun PaintViewModel.updateCanvasGridSizeDp(sizeDp: Int) {
     }
 }
 
+// 保留旧版键名，确保主题切换与启动恢复使用相同的偏好设置。
+internal const val PREF_MONET_ENABLED = "monetEnabled"
+
 internal fun PaintViewModel.updateAccentColor(hex: String) {
     accentColorHex = hex
+    monetEnabled = false
     if (isAppContextReady()) {
         prefs
             .edit()
             .putString("accentColor", hex)
+            .putBoolean(PREF_MONET_ENABLED, false)
             .apply()
     }
     applyCurrentTheme()
@@ -269,7 +313,7 @@ internal fun PaintViewModel.updateMonetEnabled(enable: Boolean) {
     if (isAppContextReady()) {
         prefs
             .edit()
-            .putBoolean("monetEnabled", enable)
+            .putBoolean(PREF_MONET_ENABLED, enable)
             .apply()
     }
     applyCurrentTheme()
@@ -326,31 +370,22 @@ internal fun PaintViewModel.isCurrentlyDark(): Boolean {
 
 internal fun PaintViewModel.applyCurrentTheme() {
     if (!isAppContextReady()) return
-    val dark = isCurrentlyDark()
-    val parsedAccent = com.reverie.paint.ui.theme.parseColor(accentColorHex)
-    val baseTheme = if (monetEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-        com.reverie.paint.ui.theme.getMonetColors(appContext, isDark = dark, fallbackAccent = parsedAccent, contrast = themeContrast, style = themeStyle)
-    } else {
-        com.reverie.paint.ui.theme.buildThemeColors(isDark = dark, accent = parsedAccent, contrast = themeContrast, style = themeStyle)
-    }
-
-    com.reverie.paint.ui.theme.Theme.current = if (canvasBgColorHex.isNotBlank() && canvasBgColorHex != "DEFAULT") {
-        try {
-            baseTheme.copy(canvasBg = com.reverie.paint.ui.theme.parseColor(canvasBgColorHex))
-        } catch (_: Exception) {
-            baseTheme
-        }
-    } else {
-        baseTheme
-    }
-    com.reverie.paint.MainActivity.applySystemBarsTheme(com.reverie.paint.ui.theme.Theme.current, dark)
+    val host = windowHost ?: return
+    host.applyTheme(
+        context = appContext,
+        isDark = isCurrentlyDark(),
+        accentColorHex = accentColorHex,
+        monetEnabled = monetEnabled,
+        themeContrast = themeContrast,
+        themeStyle = themeStyle,
+        canvasBgColorHex = canvasBgColorHex,
+    )
 }
 
 internal fun PaintViewModel.updateImmersiveMode(enable: Boolean) {
     immersiveMode = true
     val shouldImmerse = (currentPage == Page.PAINTING)
-    com.reverie.paint.MainActivity
-        .applyImmersive(shouldImmerse, extendToCutout)
+    windowHost?.applyImmersive(shouldImmerse, extendToCutout)
 }
 
 internal fun PaintViewModel.updateExtendToCutout(extend: Boolean) {
@@ -362,8 +397,7 @@ internal fun PaintViewModel.updateExtendToCutout(extend: Boolean) {
             .apply()
     }
     val shouldImmerse = (currentPage == Page.PAINTING)
-    com.reverie.paint.MainActivity
-        .applyImmersive(shouldImmerse, extend)
+    windowHost?.applyImmersive(shouldImmerse, extend)
 }
 
 internal fun PaintViewModel.updateBlurBackground(enable: Boolean) {
@@ -506,6 +540,159 @@ internal fun PaintViewModel.updateHomeBgMaskAlpha(alpha: Float) {
         prefs
             .edit()
             .putFloat("home_custom_bg_mask", clamped)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeShaderEnabled(
+    enabled: Boolean,
+    fromUserSettings: Boolean = false,
+) {
+    homeShaderEnabled = enabled
+    val forced = if (!enabled) false else (fromUserSettings || homeShaderUserForced)
+    homeShaderUserForced = forced
+    if (enabled) {
+        homeShaderAutoDisabledNoticePending = false
+    }
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("home_shader_enabled", enabled)
+            .putBoolean("home_shader_user_forced", forced)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeShaderFollowArtwork(follow: Boolean) {
+    homeShaderFollowArtwork = follow
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("home_shader_follow_artwork", follow)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.autoDisableHomeShaderForPerf() {
+    if (!homeShaderEnabled) return
+    homeShaderEnabled = false
+    homeShaderAutoDisabledNoticePending = true
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("home_shader_enabled", false)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeShaderPreset(preset: com.reverie.paint.model.HomeShaderPreset) {
+    homeShaderPreset = preset
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("home_shader_preset", preset.key)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.currentHomeEntryMode(): com.reverie.paint.model.HomeEntryMode =
+    com.reverie.paint.model.HomeEntryMode.fromPrefs(studioHomeVisible, homeDefaultTab)
+
+internal fun PaintViewModel.updateHomeEntryMode(mode: com.reverie.paint.model.HomeEntryMode) {
+    studioHomeVisible = mode.studioHomeVisible
+    homeDefaultTab = mode.defaultTab
+    homeSelectedTab = mode.sanitizeSelectedTab(homeSelectedTab)
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("studio_home_visible", mode.studioHomeVisible)
+            .putInt("home_default_tab", mode.defaultTab)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeDefaultTab(tab: Int) {
+    val sanitized = tab.coerceIn(0, 1)
+    studioHomeVisible = true
+    homeDefaultTab = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("studio_home_visible", true)
+            .putInt("home_default_tab", sanitized)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.completeWorkspaceSetup(
+    enableStudioHome: Boolean,
+    enableShader: Boolean,
+    uiScale: Float,
+    fontScale: Float,
+) {
+    val mode = if (enableStudioHome) {
+        com.reverie.paint.model.HomeEntryMode.STUDIO
+    } else {
+        com.reverie.paint.model.HomeEntryMode.HIDDEN
+    }
+    val sanitizedUi = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(uiScale)
+    val sanitizedFont = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(fontScale)
+
+    studioHomeVisible = mode.studioHomeVisible
+    homeDefaultTab = mode.defaultTab
+    homeSelectedTab = mode.defaultTab
+    homeDefaultTabApplied = true
+    homeShaderEnabled = enableShader
+    homeShaderUserForced = false
+    homeShaderAutoDisabledNoticePending = false
+    appUiScale = sanitizedUi
+    appFontScale = sanitizedFont
+    showWorkspaceSetupDialog = false
+
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("studio_home_visible", mode.studioHomeVisible)
+            .putInt("home_default_tab", mode.defaultTab)
+            .putBoolean("home_shader_enabled", enableShader)
+            .putBoolean("home_shader_user_forced", false)
+            .putFloat("app_ui_scale", sanitizedUi)
+            .putFloat("app_font_scale", sanitizedFont)
+            .putBoolean("workspace_setup_completed_v1", true)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeCardLayout(config: com.reverie.paint.model.HomeCardLayoutConfig) {
+    val normalized = config.normalized()
+    homeCardLayout = normalized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("home_card_layout", normalized.toJson())
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeHeroProjectPath(path: String?) {
+    val sanitized = path?.takeIf { it.isNotBlank() }
+    if (homeHeroProjectPath == sanitized) return
+    homeHeroProjectPath = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("home_hero_project_path", sanitized)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomePaletteMode(mode: Int) {
+    val sanitized = mode.coerceIn(0, 1)
+    homePaletteMode = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putInt("home_palette_mode", sanitized)
             .apply()
     }
 }

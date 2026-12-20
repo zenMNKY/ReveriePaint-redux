@@ -137,6 +137,7 @@ import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
@@ -294,12 +295,14 @@ internal fun LayerDetailPage(
         return
     }
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-    ) {
+    val detailScroll = rememberScrollState()
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(detailScroll),
+        ) {
         // Header: < 图层设置
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
@@ -1229,15 +1232,24 @@ internal fun LayerDetailPage(
         if (layer?.isGroup == true) {
             // Group-specific page
             Column {
+                OpItem(
+                    R.drawable.ic_copy,
+                    stringResource(R.string.layer_op_duplicate_group),
+                    enabled = !isBg && canCopyInCollab && !vm.isCopyingLayer &&
+                        index != vm.panelRootGroupIdx && index != vm.panelCrossContainerIdx,
+                ) {
+                    vm.copyLayer(index)
+                    onBack()
+                }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
                 if (!isBg) {
                     if (attachedMaskIdx == null) {
-                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
+                        OpItem(R.drawable.ic_mask_add, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
                             vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
                             onBack()
                         }
                     } else {
-                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
+                        OpItem(R.drawable.ic_mask, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
                             vm.setCurrentLayer(attachedMaskIdx)
                             onBack()
                         }
@@ -1281,20 +1293,20 @@ internal fun LayerDetailPage(
                     vm.toggleLayerVisible(index)
                 }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
-                OpItem(R.drawable.ic_image_adjust, stringResource(R.string.layer_op_invert_mask), enabled = canEditMask) {
+                OpItem(R.drawable.ic_contrast, stringResource(R.string.layer_op_invert_mask), enabled = canEditMask) {
                     if (vm.ensureCollabLayerEditable(index)) {
                         vm.invertMask(index)
                         android.widget.Toast.makeText(context, invertedMsg, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                OpItem(R.drawable.ic_fill, stringResource(R.string.layer_op_apply_mask), enabled = canEditMask) {
+                OpItem(R.drawable.ic_mask_apply, stringResource(R.string.layer_op_apply_mask), enabled = canEditMask) {
                     if (vm.ensureCollabLayerEditable(index)) {
                         vm.applyMask(index)
                         android.widget.Toast.makeText(context, appliedMsg, android.widget.Toast.LENGTH_SHORT).show()
                         onBack()
                     }
                 }
-                OpItem(R.drawable.ic_erase, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
+                OpItem(R.drawable.ic_clear_layer, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
                     vm.clearLayer(index)
                 }
                 val isSelectionMask = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
@@ -1330,12 +1342,12 @@ internal fun LayerDetailPage(
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
                 if (!isBg && !isFilterLayer) {
                     if (attachedMaskIdx == null) {
-                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
+                        OpItem(R.drawable.ic_mask_add, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
                             vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
                             onBack()
                         }
                     } else {
-                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
+                        OpItem(R.drawable.ic_mask, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
                             vm.setCurrentLayer(attachedMaskIdx)
                             onBack()
                         }
@@ -1343,7 +1355,7 @@ internal fun LayerDetailPage(
                 }
                 if (!isTextLayer) {
                     OpItem(
-                        R.drawable.ic_erase,
+                        R.drawable.ic_clear_layer,
                         stringResource(R.string.layer_clear),
                         enabled = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
                     ) {
@@ -1355,10 +1367,10 @@ internal fun LayerDetailPage(
                     onBack()
                 }
                 if ((layer?.depth ?: 0) > 0) {
-                    OpItem(R.drawable.ic_folder, stringResource(R.string.layer_op_move_out_group), enabled = canModifyProps) { vm.moveLayerOut(index) }
+                    OpItem(R.drawable.ic_folder_out, stringResource(R.string.layer_op_move_out_group), enabled = canModifyProps) { vm.moveLayerOut(index) }
                 }
                 if (availableGroups.isNotEmpty()) {
-                    OpItem(R.drawable.ic_folder, stringResource(R.string.layer_op_move_into_group), enabled = canModifyProps) { showGroupPicker = true }
+                    OpItem(R.drawable.ic_folder_in, stringResource(R.string.layer_op_move_into_group), enabled = canModifyProps) { showGroupPicker = true }
                 }
                 if (!isTextLayer) {
                     OpItem(R.drawable.ic_flip_h, stringResource(R.string.layer_op_flip_h), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerHorizontal(index) }
@@ -1394,7 +1406,7 @@ internal fun LayerDetailPage(
                     vm.setLayerLocked(index, !(layer?.locked == true))
                 }
                 if (!isTextLayer) {
-                    OpToggle(R.drawable.ic_grid, stringResource(R.string.layer_op_alpha_lock), layer?.alphaLocked == true, enabled = !isBg && !isFilterLayer && canModifyProps) {
+                    OpToggle(R.drawable.ic_alpha_lock, stringResource(R.string.layer_op_alpha_lock), layer?.alphaLocked == true, enabled = !isBg && !isFilterLayer && canModifyProps) {
                         vm.setLayerAlphaLocked(index, !(layer?.alphaLocked == true))
                     }
                 }
@@ -1412,14 +1424,14 @@ internal fun LayerDetailPage(
                             onBack()
                         }
                     }
-                    OpItem(R.drawable.ic_fill, stringResource(R.string.layer_op_rasterize), enabled = canDelete && canCopyInCollab) {
+                    OpItem(R.drawable.ic_rasterize, stringResource(R.string.layer_op_rasterize), enabled = canDelete && canCopyInCollab) {
                         vm.rasterizeTextLayer(layer.id)
                         onBack()
                     }
                 }
                 val canRasterize = !isTextLayer && (isFilterLayer || isFillLayer || (layer != null && layer.nodeType != 0 && !layer.isGroup))
                 if (canRasterize) {
-                    OpItem(R.drawable.ic_fill, stringResource(R.string.layer_op_rasterize), enabled = canDelete && canCopyInCollab) {
+                    OpItem(R.drawable.ic_rasterize, stringResource(R.string.layer_op_rasterize), enabled = canDelete && canCopyInCollab) {
                         if (isFilterLayer) {
                             showRasterizeConfirm = true
                         } else {
@@ -1441,6 +1453,14 @@ internal fun LayerDetailPage(
                 )
             }
         }
+        }
+        ReTopRightScrollIndicator(
+            scrollState = detailScroll,
+            topPadding = 8.dp,
+            endPadding = 4.dp,
+            minOverflowRatio = 0.75f,
+            minOverflowDp = 180.dp,
+        )
     }
 }
 
@@ -1741,6 +1761,14 @@ internal fun BlendModesPage(
                     }
                 }
             }
+
+            ReTopRightScrollIndicator(
+                listState = listState,
+                topPadding = 6.dp,
+                endPadding = 2.dp,
+                minOverflowRatio = 0.75f,
+                minOverflowDp = 180.dp,
+            )
         }
     }
 }
@@ -1996,19 +2024,19 @@ private fun Layer3DDetailPage(
                 onRename(layer.name)
             }
             if (layer.depth > 0) {
-                OpItem(R.drawable.ic_folder, stringResource(R.string.layer_op_move_out_group)) {
+                OpItem(R.drawable.ic_folder_out, stringResource(R.string.layer_op_move_out_group)) {
                     vm.moveLayerOut(index)
                 }
             }
             if (availableGroups.isNotEmpty()) {
-                OpItem(R.drawable.ic_folder, stringResource(R.string.layer_op_move_into_group)) {
+                OpItem(R.drawable.ic_folder_in, stringResource(R.string.layer_op_move_into_group)) {
                     showGroupPicker = true
                 }
             }
             OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer.locked) {
                 vm.setLayerLocked(index, !layer.locked)
             }
-            OpItem(R.drawable.ic_fill, stringResource(R.string.layer_3d_rasterize)) {
+            OpItem(R.drawable.ic_rasterize, stringResource(R.string.layer_3d_rasterize)) {
                 showRasterizeConfirm = true
             }
             OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_layer)) {

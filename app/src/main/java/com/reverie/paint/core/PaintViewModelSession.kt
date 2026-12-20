@@ -329,3 +329,35 @@ internal fun PaintViewModel.schedulePersistToolBrushStates(delayMs: Long = 250L)
     mainHandler.removeCallbacks(persistToolStatesRunnable)
     mainHandler.postDelayed(persistToolStatesRunnable, delayMs)
 }
+
+/** 每次进入或离开文档都更换实例，同一路径重开也不能接收上次的回调。 */
+internal class DocumentTasks {
+    val layerComps = androidx.compose.runtime.mutableStateOf(LayerComps())
+    var compLayerIds: Set<Long> = emptySet()
+    val shortcutZoom = com.reverie.paint.model.ShortcutZoom()
+    val autoSave = AutoSaveSession()
+    val capture = TimelapseCaptureState()
+    val interactiveSlots = java.util.concurrent.ConcurrentHashMap<Long, Interactive3DSlot>()
+    var filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
+}
+
+internal fun PaintViewModel.resetDocumentTasks() {
+    val previous = documentTasks
+    documentTasks = DocumentTasks()
+    pigmentMixing = false
+    previous.capture.pendingIdleCaptureRunnable?.let { mainHandler.removeCallbacks(it) }
+    previous.capture.buffer.retire()
+    previous.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }
+    isFilterAdjustActive = false
+    transformSession.resetForDocument()
+    if (currentToolId == Tool.TRANSFORM.id) currentToolId = Tool.BRUSH.id
+    canvasEditBusy = false
+    canvasEditCapabilities = 0
+    canvasClipboardAvailable = true
+    clearLayerSelection()
+    layerOpacityDragStarts.clear()
+    lastRepeatActionTime = 0L
+    isAutoSaving = false
+    strokesSinceLastAutoSave = 0
+    resetHistorySession()
+}

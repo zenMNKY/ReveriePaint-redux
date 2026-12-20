@@ -223,7 +223,7 @@ fun PalettesPage(
                     )
                     ReDropdownMenuItem(
                         text = stringResource(R.string.color_pal_from_camera),
-                        icon = R.drawable.ic_image_adjust,
+                        icon = R.drawable.ic_camera,
                         onClick = {
                             showTopPlusMenu = false
                             takeCameraPreviewLauncher.launch(null)

@@ -32,20 +32,14 @@ enum class StylusAction(val actionId: String) {
     ZOOM_IN("zoom_in"),
     ZOOM_OUT("zoom_out"),
     FLIP_CANVAS("flip_canvas"),
+    ROTATE_CW("rotate_fine_cw"),
+    ROTATE_CCW("rotate_fine_ccw"),
     LAYER_PREV("layer_prev"),
     LAYER_NEXT("layer_next"),
     TOGGLE_QUICK_MENU("toggle_quick_menu"),
     TOGGLE_REF_WINDOW("toggle_ref_window"),
     PAN_CANVAS("pan_canvas"),
-    /** 按住笔键并拖动 = 平移画布 (类似 Krita 的中键拖动); 由画布层在按住期间临时切到抓手工具, 单击不执行任何动作 */
-    CANVAS_PAN_HOLD("canvas_pan_hold"),
-
-    /** 按住笔键并拖动 = 缩放画布 (类似 Krita 的右键拖动); 由画布层在按住期间临时切到缩放工具, 单击不执行任何动作 */
-    CANVAS_ZOOM_HOLD("canvas_zoom_hold"),
     NONE("none");
-
-    /** 「按住拖动」型动作: 作用于笔键按住期间, 没有一次性的触发动作 */
-    val isHoldNavigation: Boolean get() = this == CANVAS_PAN_HOLD || this == CANVAS_ZOOM_HOLD
 
     companion object {
         fun fromActionId(id: String): StylusAction {

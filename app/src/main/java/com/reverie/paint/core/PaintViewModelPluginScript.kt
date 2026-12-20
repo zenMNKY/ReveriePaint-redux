@@ -48,33 +48,33 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal var PaintViewModel.pluginScriptBusy: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginScriptLastResult: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginScriptBusy: Boolean
+    get() = pluginScriptState.pluginScriptBusy
+    set(value) { pluginScriptState.pluginScriptBusy = value }
+internal var PaintViewModel.pluginScriptLastResult: String?
+    get() = pluginScriptState.pluginScriptLastResult
+    set(value) { pluginScriptState.pluginScriptLastResult = value }
 
 /**
  * 脚本入口函数名 (单插件多动作): 动作发起方在 [executePluginScript] 前写入,
  * 执行结束清空; null/空白回落默认入口 "main"。不改变 executePluginScript 既有签名。
  */
-internal var PaintViewModel.pluginScriptEntry: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginScriptEntry: String?
+    get() = pluginScriptState.pluginScriptEntry
+    set(value) { pluginScriptState.pluginScriptEntry = value }
 
 /** 脚本请求导出 (EXPORT 权限): 由 UI 宿主消费并走 SAF 确认 */
-internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginExportRequest: String?
+    get() = pluginScriptState.pluginExportRequest
+    set(value) { pluginScriptState.pluginExportRequest = value }
 
 /** 导出请求是否已被宿主弹过 SAF: 页面重挂载 (旋转/切回) 时不得重复弹窗 */
-internal var PaintViewModel.pluginExportRequestConsumed: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginExportRequestConsumed: Boolean
+    get() = pluginScriptState.pluginExportRequestConsumed
+    set(value) { pluginScriptState.pluginExportRequestConsumed = value }
 
-/**
- * 插件运行守卫: 文档代际 / 运行序号 / 事件下限
- *
- * 这些值在 JS 工作线程、引擎线程与主线程之间跨线程读, 故用 @Volatile 普通字段而非 Compose 快照状态
- * (扩展属性没有 backing field, 只能收进持有者对象)。应用内 PaintViewModel 是单实例 (单实例引擎假设),
- * 故用文件级 object 而非 per-VM 字段。
- */
+/** 授权变更作用于同一安装目录中的所有插件运行时，文档和脚本序号则按 ViewModel 隔离。 */
 private object PluginRunGuards {
-    @Volatile var docGeneration: Int = 0
-    @Volatile var scriptDocGen: Int = -1
-    @Volatile var runSeq: Long = 0L
-    @Volatile var eventFloor: Long = 0L
     @Volatile var authEpoch: Int = 0
 }
 
@@ -83,8 +83,8 @@ private object PluginRunGuards {
  *
  * 同步桥在闭包内复核它, 授权集在途被改 (停用/卸载/改授权) 时正在跑的多段操作立刻中止,
  * 避免"停用瞬间已在途的 pixels.write 仍把像素落到图层上"。
+ * 后台路径只读，不参与守卫自校验。
  */
-/** 当前授权纪元 (后台路径复核用; 只读, 不参与守卫自校验) */
 internal fun currentPluginAuthEpoch(): Int = PluginRunGuards.authEpoch
 
 internal fun bumpPluginAuthEpoch() {
@@ -100,9 +100,9 @@ internal fun bumpPluginAuthEpoch() {
 
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
 internal var PaintViewModel.pluginDocGeneration: Int
-    get() = PluginRunGuards.docGeneration
+    get() = pluginScriptState.docGeneration
     set(value) {
-        PluginRunGuards.docGeneration = value
+        pluginScriptState.docGeneration = value
         // 换文档后上一个会话的保持态不得带进新文档
         resetPluginViewHolds()
         // 手势屏蔽与文档无关 (它是输入行为偏好), 换文档**不清**: 插件没有文档切换事件,
@@ -110,8 +110,8 @@ internal var PaintViewModel.pluginDocGeneration: Int
     }
 
 private var PaintViewModel.pluginScriptDocGen: Int
-    get() = PluginRunGuards.scriptDocGen
-    set(value) { PluginRunGuards.scriptDocGen = value }
+    get() = pluginScriptState.scriptDocGen
+    set(value) { pluginScriptState.scriptDocGen = value }
 
 /**
  * 运行序号: 每次脚本/控制台运行与每次会话重置自增
@@ -120,8 +120,8 @@ private var PaintViewModel.pluginScriptDocGen: Int
  * 新运行会重设代际, 旧文档里仍在跑的脚本就能借新代际通过守卫并写进新文档
  */
 internal var PaintViewModel.pluginScriptRunSeq: Long
-    get() = PluginRunGuards.runSeq
-    set(value) { PluginRunGuards.runSeq = value }
+    get() = pluginScriptState.runSeq
+    set(value) { pluginScriptState.runSeq = value }
 
 /**
  * 开启一次脚本/控制台/控件树运行: 自增令牌并对齐代际守卫与事件下限。
@@ -338,18 +338,20 @@ internal fun PaintViewModel.invokePluginHostFromJob(
 }
 
 private fun PaintViewModel.scheduleDrainPendingSurfaceActions() {
-    if (hasPendingSurfaceActions && !pluginWebViewCallActive) {
+    if (pluginSurfacesState.hasPendingSurfaceActions && !pluginWebViewCallActive) {
         mainHandler.post { drainNextPendingSurfaceAction() }
     }
 }
 
 /** 当前插件工具 (Tool.PLUGIN) 选中的脚本插件 id */
-internal var PaintViewModel.activePluginToolId: String? by mutableStateOf(null)
+internal var PaintViewModel.activePluginToolId: String?
+    get() = pluginScriptState.activePluginToolId
+    set(value) { pluginScriptState.activePluginToolId = value }
 
 /** 本次脚本/控制台运行的事件拉取下限: 之前的会话历史 (含其它文档名) 一律不可见 */
 private var PaintViewModel.pluginScriptEventFloor: Long
-    get() = PluginRunGuards.eventFloor
-    set(value) { PluginRunGuards.eventFloor = value }
+    get() = pluginScriptState.eventFloor
+    set(value) { pluginScriptState.eventFloor = value }
 
 /** 可作为工具注册的插件: 启用且已授权的脚本插件 (宏工具, 不落笔) */
 internal fun PaintViewModel.pluginToolCandidates(): List<InstalledPlugin> =
@@ -432,16 +434,22 @@ internal fun PaintViewModel.executePluginScript(
  * 入口名在主线程取快照并立即清空: 早退路径 (忙碌/未找到/停用/待授权) 不得把上一个动作的入口留给下一次运行。
  * 插件面板/对话框的"无状态重入"协议复用这条路径, 只是 params 换成 {surface,id,action,value,state}。
  */
+internal fun PaintViewModel.isPluginScriptHostBusy(): Boolean =
+    pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get() || jobCallActive.get()
+
 internal fun PaintViewModel.runPluginScript(
     id: String,
     entry: String,
     paramsJsonProvider: (InstalledPlugin) -> String,
     onEnvelope: (envelope: String, plugin: InstalledPlugin) -> Unit,
+    silentBusy: Boolean = false,
 ) {
     if (!isAppContextReady()) return
-    if (pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get() || jobCallActive.get()) {
-        // 忙碌时静默丢弃会让用户以为快捷键失灵: 明确提示 (插件入口已被消费清空, 不排队)
-        showActionToast(R.string.plugin_host_busy)
+    if (isPluginScriptHostBusy()) {
+        // 忙碌时静默丢弃会让用户以为快捷键失灵: 明确提示 (后台监听等静默路径传 silentBusy=true 跳过)
+        if (!silentBusy) {
+            showActionToast(R.string.plugin_host_busy)
+        }
         return
     }
     val plugin = installedPlugins.find { it.id == id } ?: return
@@ -492,6 +500,8 @@ internal fun PaintViewModel.runPluginScript(
             onEnvelope(envelope, plugin)
             // 脚本里打开的面板/对话框在脚本运行期间只能入队, 这里收尾时排空一次
             drainNextPendingSurfaceAction()
+            // 按住动作若在 down 尚未跑完时提前松开, 这里顺手补派挂起的 up 回调
+            drainPendingPluginHoldReleases()
         }
     }
 }
@@ -508,10 +518,11 @@ private fun isDeclaredPluginScriptEntry(manifest: PluginManifest, entry: String)
     if (!PluginPathGuard.isValidParamKey(entry)) return false
     if (manifest.type != PluginType.SCRIPT_JS || manifest.scriptPath.isNullOrEmpty()) return false
     if (entry == PluginManifest.DEFAULT_SCRIPT_ENTRY) return true
-    return manifest.actions.any { it.entry == entry } ||
+    return manifest.actions.any { it.entry == entry || it.onRelease == entry } ||
         manifest.tools.any { it.entry == entry } ||
         manifest.panels.any { it.entry == entry } ||
-        manifest.dialogs.any { it.entry == entry }
+        manifest.dialogs.any { it.entry == entry } ||
+        manifest.listeners.any { it.entry == entry }
 }
 
 /**
@@ -776,27 +787,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(
                     .put("currentLayer", extra.optInt("currentLayer"))
                     .put("hasSelection", extra.optBoolean("hasSelection"))
             )
-        }
-        "layers.list" -> {
-            if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
-            val arr = engineSync {
-                val out = JSONArray()
-                val n = ReverieCoreBridge.layerCount()
-                val current = ReverieCoreBridge.currentLayerIndex()
-                for (i in 0 until n) {
-                    out.put(
-                        JSONObject()
-                            .put("index", i)
-                            .put("name", ReverieCoreBridge.layerName(i))
-                            .put("visible", ReverieCoreBridge.layerVisible(i))
-                            .put("locked", ReverieCoreBridge.layerLocked(i))
-                            .put("opacity", ReverieCoreBridge.layerOpacity(i))
-                            .put("current", i == current)
-                    )
-                }
-                out
-            } ?: return pluginSyncFailure("engine timeout")
-            PluginHostBridge.ok(arr)
         }
         "selection.info" -> {
             if (!require(PluginPermission.SELECTION_READ)) return denied(PluginPermission.SELECTION_READ)
@@ -1314,16 +1304,13 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             // 选区不属于图层内容: 不能 notify (那会把文档标脏, 拉起自动保存/延时摄影/缩略图重刷)
             var invalid = false
             var loaded = false
-            var overlay: android.graphics.Bitmap? = null
-            var outline: androidx.compose.ui.graphics.Path? = null
+            var overlay: SelectionOverlay? = null
             val ok = engineSync(
                 // 镜像更新并入 afterMain: 单独再排一次 mainSync 会在超时时出现"报错但镜像稍后仍生效"
                 afterMain = {
                     if (method == "selection.load") {
                         if (loaded) {
-                            hasSelection = true
-                            selectionOverlayBitmap = overlay
-                            selectionOutlinePath = outline
+                            selectionSession.overlay = overlay
                             PluginEvents.post("selection.changed")
                         }
                     } else {
@@ -1342,8 +1329,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(
                     loaded = ReverieCoreBridge.loadStoredSelection(index, mode)
                     if (loaded) {
                         overlay = buildSelectionOverlayLocked()
-                        // 轮廓与位图必须同源: 在引擎线程一并捕获, 不在主线程重读共享的 pending 字段
-                        outline = pendingSelectionOutlinePath
                         refreshDisplay()
                     }
                     loaded
@@ -1632,14 +1617,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
 
         // ---- 插件私有 KV (≈Krita Document.readSetting/writeSetting 的插件私有子集, 无需额外权限) ----
-        // ---- 插件自开面板/对话框 (内容仍是它自己的控件树或声明式参数, 不新增能力) ----
-        "panel.open", "dialog.open" -> {
+        // ---- 插件自开对话框 (面板控制已迁至 PluginHostPanelUi.kt) ----
+        "dialog.open" -> {
             val id = args.optString("id", "")
             if (id.isBlank()) return PluginHostBridge.error("id required")
-            val key = if (method == "panel.open") pluginPanelKey(pluginId, id) else pluginDialogKey(pluginId, id)
+            val key = pluginDialogKey(pluginId, id)
             // Compose 状态只能在主线程写, 这里只发起请求
             val done = mainSync {
-                if (method == "panel.open") openPluginPanel(key) else openPluginDialog(key)
+                openPluginDialog(key)
             }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
@@ -1974,7 +1959,7 @@ private fun PaintViewModel.applyPluginViewport(
 ): String? {
     var reject: String? = null
     val done = mainSync {
-        val view = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val view = canvasHost
         when {
             view == null -> reject = "canvas view unavailable"
             isViewTransformLocked -> reject = "view transform locked"
@@ -2025,3 +2010,17 @@ private fun readPluginStore(prefs: android.content.SharedPreferences, pluginId: 
     } catch (_: Exception) {
         JSONObject()
     }
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginScriptState {
+    var pluginScriptBusy: Boolean by mutableStateOf(false)
+    var pluginScriptLastResult: String? by mutableStateOf(null)
+    var pluginScriptEntry: String? by mutableStateOf(null)
+    var pluginExportRequest: String? by mutableStateOf(null)
+    var pluginExportRequestConsumed: Boolean by mutableStateOf(false)
+    var activePluginToolId: String? by mutableStateOf(null)
+    @Volatile var docGeneration: Int = 0
+    @Volatile var scriptDocGen: Int = -1
+    @Volatile var runSeq: Long = 0L
+    @Volatile var eventFloor: Long = 0L
+}

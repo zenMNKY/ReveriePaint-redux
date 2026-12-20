@@ -77,15 +77,16 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.ThemeStyle
-import com.reverie.paint.ui.theme.colorToHsl
-import com.reverie.paint.ui.theme.hslToColor
+import com.reverie.paint.model.ThemeStyle
+import com.reverie.paint.ui.theme.monetPrimary
+import com.reverie.paint.core.isCurrentlyDark
 import com.reverie.paint.ui.theme.optimalTextColor
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.core.updateUiAnimationSpeed
@@ -99,6 +100,9 @@ import com.reverie.paint.core.updateHomeBgBlurDp
 import com.reverie.paint.core.updateHomeBgMaskAlpha
 import com.reverie.paint.core.updateHomeBgOpacity
 import com.reverie.paint.core.updateHomeBgScaleMode
+import com.reverie.paint.core.updateHomeShaderEnabled
+import com.reverie.paint.core.updateHomeShaderFollowArtwork
+import com.reverie.paint.core.updateHomeShaderPreset
 import com.reverie.paint.core.updateMonetEnabled
 import com.reverie.paint.core.updateThemeContrast
 import com.reverie.paint.core.updateThemeMode
@@ -134,6 +138,7 @@ internal fun ThemeSettingsSubPage(
     var showCustomCanvasBgDialog by remember { mutableStateOf(false) }
     var customCanvasBgAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     val presetSwatches = PresetAccentSwatches
+    val isDark = vm.isCurrentlyDark()
 
     val canvasPresetSwatches = listOf(
         "DEFAULT",
@@ -151,13 +156,12 @@ internal fun ThemeSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
+                .widthIn(max = LocalSettingsContentMaxWidth.current)
                 .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(
@@ -274,7 +278,9 @@ internal fun ThemeSettingsSubPage(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             items(presetSwatches) { hex ->
-                                val swatchColor = parseColor(hex)
+                                val swatchColor = remember(hex, isDark) {
+                                    monetPrimary(parseColor(hex), isDark)
+                                }
                                 val isSelected = !vm.monetEnabled && vm.accentColorHex.equals(hex, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
@@ -285,9 +291,6 @@ internal fun ThemeSettingsSubPage(
                                             if (isSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
                                         )
                                         .clickable {
-                                            if (vm.monetEnabled) {
-                                                vm.updateMonetEnabled(false)
-                                            }
                                             vm.updateAccentColor(hex)
                                         },
                                     contentAlignment = Alignment.Center,
@@ -306,7 +309,7 @@ internal fun ThemeSettingsSubPage(
                             // Custom color button
                             item {
                                 val isCustomSelected = !vm.monetEnabled && presetSwatches.none { it.equals(vm.accentColorHex, ignoreCase = true) }
-                                val currentCustomColor = if (isCustomSelected) parseColor(vm.accentColorHex) else colors.panelHi
+                                val currentCustomColor = if (isCustomSelected) colors.accent else colors.panelHi
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
@@ -319,9 +322,6 @@ internal fun ThemeSettingsSubPage(
                                             if (isCustomSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
                                         )
                                         .clickable {
-                                            if (vm.monetEnabled) {
-                                                vm.updateMonetEnabled(false)
-                                            }
                                             showCustomColorDialog = true
                                         },
                                     contentAlignment = Alignment.Center,
@@ -651,13 +651,14 @@ internal fun ThemeSettingsSubPage(
             SettingCategoryTitle(stringResource(R.string.theme_category_effects))
             SettingGroup {
                 val effectSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                val effectsCount = if (vm.homeShaderEnabled) 6 else 4
                 SettingSwitchGroupItem(
                     icon = Icons.Rounded.BlurOn,
                     title = stringResource(R.string.theme_blur_title),
                     summary = if (effectSupported) stringResource(R.string.theme_blur_desc) else stringResource(R.string.theme_blur_unsupported),
                     checked = vm.blurBackground,
                     enabled = effectSupported,
-                    shape = settingGroupShape(0, 3),
+                    shape = settingGroupShape(0, effectsCount),
                     onCheckedChange = { vm.updateBlurBackground(it) },
                 )
 
@@ -667,7 +668,7 @@ internal fun ThemeSettingsSubPage(
                     summary = if (effectSupported) stringResource(R.string.theme_canvas_wave_desc) else stringResource(R.string.theme_canvas_wave_unsupported),
                     checked = vm.canvasOpenWaveEnabled && effectSupported,
                     enabled = effectSupported,
-                    shape = settingGroupShape(1, 3),
+                    shape = settingGroupShape(1, effectsCount),
                     onCheckedChange = { vm.updateCanvasOpenWaveEnabled(it) },
                 )
 
@@ -679,9 +680,48 @@ internal fun ThemeSettingsSubPage(
                         it to stringResource(it.labelRes())
                     },
                     selected = vm.uiAnimationSpeed,
-                    shape = settingGroupShape(2, 3),
+                    shape = settingGroupShape(2, effectsCount),
                     onSelect = { vm.updateUiAnimationSpeed(it) },
                 )
+
+                SettingSwitchGroupItem(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.theme_home_shader_title),
+                    summary = stringResource(R.string.theme_home_shader_desc),
+                    checked = vm.homeShaderEnabled,
+                    shape = settingGroupShape(3, effectsCount),
+                    onCheckedChange = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
+                )
+
+                AnimatedVisibility(
+                    visible = vm.homeShaderEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.Palette,
+                            title = stringResource(R.string.theme_home_shader_preset_title),
+                            options = listOf(
+                                HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
+                                HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
+                                HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
+                            ),
+                            selected = vm.homeShaderPreset,
+                            shape = settingGroupShape(4, effectsCount),
+                            onSelect = { vm.updateHomeShaderPreset(it) },
+                        )
+
+                        SettingSwitchGroupItem(
+                            icon = Icons.Rounded.ColorLens,
+                            title = stringResource(R.string.theme_home_shader_follow_artwork_title),
+                            summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
+                            checked = vm.homeShaderFollowArtwork,
+                            shape = settingGroupShape(5, effectsCount),
+                            onCheckedChange = { vm.updateHomeShaderFollowArtwork(it) },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(80.dp))
@@ -716,5 +756,4 @@ internal fun ThemeSettingsSubPage(
         )
     }
 }
-
 

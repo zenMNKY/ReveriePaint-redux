@@ -27,8 +27,6 @@ import java.io.File
 import java.util.zip.ZipFile
 import kotlin.coroutines.resume
 
-private var cachedBuiltInNames: Set<String>? = null
-
 internal fun PaintViewModel.needsBuiltInBrushSync(): Boolean {
     if (!appContextReady) return false
     val lastInstalledHash = prefs.getString("brush_assets_installed_hash", null)
@@ -405,6 +403,7 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
                 if (rank.isEmpty()) list.toList()
                 else list.toList().sortedBy { rank[it.id] ?: (rank.size + it.index) }
             cachedToolPresetSizes.clear()
+            com.reverie.paint.core.brushstore.BrushApply.invalidateNativeMetaCache()
             brushPresets = ordered
             brushPresetsLoaded = true
             if (ordered.isNotEmpty()) {
@@ -595,7 +594,7 @@ fun PaintViewModel.importDocuments(
                     val msg = if (successCount == 1) {
                         getString(R.string.toast_project_import_single_success, lastImportedName)
                     } else {
-                        getString(R.string.toast_project_import_multiple_success, successCount)
+                        getQuantityString(R.plurals.toast_project_import_multiple_success, successCount, successCount)
                     }
                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                 } else {
@@ -801,6 +800,7 @@ fun PaintViewModel.importImageUriToNewLayer(
     context: android.content.Context,
     activateTransform: Boolean = false,
 ) {
+    val session = documentTasks
     val appCtx = if (isAppContextReady()) appContext else context.applicationContext
     val defaultImportName = if (activateTransform) {
         getString(R.string.layer_default_import_image)
@@ -814,9 +814,13 @@ fun PaintViewModel.importImageUriToNewLayer(
             val bmp = ImageImportHelper.decodeUriSafely(appCtx, uri)
             if (bmp != null) {
                 withContext(Dispatchers.Main) {
+                    if (documentTasks !== session) {
+                        bmp.recycle()
+                        return@withContext
+                    }
                     importImageToNewLayer(bmp, layerName = layerName) {
                         if (activateTransform) {
-                            isImportTransformPending = true
+                            transformSession.importPending = true
                             applyTool(com.reverie.paint.model.Tool.TRANSFORM.id)
                         } else {
                             showActionToast(R.string.toast_project_inserted_layer, R.drawable.ic_check, layerName)
@@ -825,6 +829,7 @@ fun PaintViewModel.importImageUriToNewLayer(
                 }
             } else {
                 withContext(Dispatchers.Main) {
+                    if (documentTasks !== session) return@withContext
                     val errRes = if (activateTransform) {
                         R.string.canvas_toast_image_load_failed
                     } else {
@@ -836,6 +841,7 @@ fun PaintViewModel.importImageUriToNewLayer(
         } catch (t: Throwable) {
             android.util.Log.e("RP_IMPORT", "importImageUriToNewLayer failed", t)
             withContext(Dispatchers.Main) {
+                if (documentTasks !== session) return@withContext
                 android.widget.Toast.makeText(
                     appCtx,
                     getString(R.string.toast_project_import_image_failed, t.localizedMessage ?: ""),

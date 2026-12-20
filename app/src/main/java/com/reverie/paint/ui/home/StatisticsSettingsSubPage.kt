@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.CreationStatsManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.CreationStatsSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.reverie.paint.model.DailyActivity
 import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.theme.Theme
@@ -64,8 +67,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.resetCreationStats
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun StatisticsSettingsSubPage(
@@ -76,22 +79,26 @@ fun StatisticsSettingsSubPage(
 ) {
     val colors = Theme.current
     val context = LocalContext.current
-    // 清空统计后要立刻重算一次汇总 (getSummary 走文件缓存, 没有可观察状态)
+    // 清空统计后要立刻重算一次汇总; 读取与聚合统一放到 IO 线程, 首帧复用上次汇总
     var statsEpoch by remember { mutableStateOf(0) }
-    val stats = remember(vm.projects, statsEpoch) {
-        CreationStatsManager.getSummary(context, vm.projects)
+    val stats by produceState(
+        initialValue = CreationStatsManager.peekCachedSummary() ?: CreationStatsSummary(),
+        key1 = vm.projects,
+        key2 = statsEpoch,
+    ) {
+        val projects = vm.projects
+        value = withContext(Dispatchers.IO) {
+            CreationStatsManager.getSummary(context, projects)
+        }
     }
 
-    val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
-
     SettingsScrollContainer(
-        backgroundColor = if (compact || hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 760.dp)
+                .widthIn(max = LocalSettingsContentMaxWidth.current + 40.dp)
                 .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(
@@ -182,10 +189,10 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
     val items = listOf(
         Triple(R.drawable.ic_clock, stringResource(R.string.stats_total_duration), durationText),
         Triple(R.drawable.ic_pencil, stringResource(R.string.stats_total_strokes), stringResource(R.string.stats_strokes_unit, strokesText)),
-        Triple(R.drawable.ic_image, stringResource(R.string.stats_total_canvases), stringResource(R.string.stats_canvases_unit, stats.totalCanvases)),
-        Triple(R.drawable.ic_share, stringResource(R.string.stats_total_exports), stringResource(R.string.stats_times_unit, stats.totalExports)),
-        Triple(R.drawable.ic_star, stringResource(R.string.stats_current_streak), stringResource(R.string.stats_days_unit, stats.currentStreakDays)),
-        Triple(R.drawable.ic_chart_bar, stringResource(R.string.stats_active_days_year), stringResource(R.string.stats_days_unit, stats.activeDaysPastYear)),
+        Triple(R.drawable.ic_image, stringResource(R.string.stats_total_canvases), pluralStringResource(R.plurals.stats_canvases_unit, stats.totalCanvases, stats.totalCanvases)),
+        Triple(R.drawable.ic_share, stringResource(R.string.stats_total_exports), pluralStringResource(R.plurals.stats_times_unit, stats.totalExports, stats.totalExports)),
+        Triple(R.drawable.ic_star, stringResource(R.string.stats_current_streak), pluralStringResource(R.plurals.stats_days_unit, stats.currentStreakDays, stats.currentStreakDays)),
+        Triple(R.drawable.ic_chart_bar, stringResource(R.string.stats_active_days_year), pluralStringResource(R.plurals.stats_days_unit, stats.activeDaysPastYear, stats.activeDaysPastYear)),
     )
 
     FlowRow(
@@ -346,7 +353,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                         modifier = Modifier.size(12.dp),
                     )
                     Text(
-                        text = "${stringResource(R.string.stats_longest_streak)}: ${stringResource(R.string.stats_days_unit, stats.longestStreakDays)}",
+                        text = "${stringResource(R.string.stats_longest_streak)}: ${pluralStringResource(R.plurals.stats_days_unit, stats.longestStreakDays, stats.longestStreakDays)}",
                         color = colors.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -614,7 +621,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Text(
-                                        text = stringResource(R.string.stats_canvases_unit, count),
+                                        text = pluralStringResource(R.plurals.stats_canvases_unit, count, count),
                                         color = colors.subText,
                                         fontSize = 11.sp,
                                     )
@@ -699,7 +706,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = stringResource(R.string.stats_times_unit, count),
+                                    text = pluralStringResource(R.plurals.stats_times_unit, count, count),
                                     color = colors.accent,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,

@@ -55,10 +55,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -69,10 +71,12 @@ import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginHostBridge
+import com.reverie.paint.core.plugin.PluginPointerTracker
 import com.reverie.paint.core.pluginDocGeneration
 import com.reverie.paint.core.pluginUpgradeRevision
 import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPathGuard
+import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Theme
@@ -80,7 +84,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -92,6 +98,8 @@ private const val PLUGIN_WEB_HOST_SUFFIX = "plugin.reverie.local"
 private const val PLUGIN_WEB_LABEL_MAX = 63
 private const val PLUGIN_WEB_HASH_HEX_LEN = 16
 private const val JS_BRIDGE_NAME = "_ReverieNative"
+private const val MAX_WEB_SELECT_PAYLOAD_CHARS = 262_144
+private const val MAX_WEB_COLOR_PAYLOAD_CHARS = 4_096
 
 private const val PLUGIN_HTML_CSP =
     "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self';"
@@ -135,12 +143,19 @@ private class PluginWebNativeBridge(
     private val docGen: Int,
     private val sessionEventFloor: Long,
     private val scope: CoroutineScope,
+    private val onOpenSelect: (WebSelectRequest) -> Unit,
+    private val onOpenColorPicker: (WebColorPickerRequest) -> Unit,
+    private val onClosePanel: () -> Unit,
+    private val onSubscriptionsChanged: (Set<String>) -> Unit,
 ) {
     @Volatile
     var webView: WebView? = null
 
     @Volatile
     var disposed: Boolean = false
+
+    @Volatile
+    var subscribedTypes: Set<String> = emptySet()
 
     fun attachTo(target: WebView) {
         webView = target
@@ -197,6 +212,64 @@ private class PluginWebNativeBridge(
             PluginDiagnostics.log("webview.log", "id" to pluginId, "msg" to text)
         }
     }
+
+    @JavascriptInterface
+    fun openSelect(payloadJson: String?) {
+        if (disposed || payloadJson == null || payloadJson.length > MAX_WEB_SELECT_PAYLOAD_CHARS) return
+        val req = parseWebSelectRequest(payloadJson) ?: return
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onOpenSelect(req)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun openColorPicker(payloadJson: String?) {
+        if (disposed || payloadJson == null || payloadJson.length > MAX_WEB_COLOR_PAYLOAD_CHARS) return
+        val req = parseWebColorPickerRequest(payloadJson) ?: return
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onOpenColorPicker(req)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun closePanel() {
+        if (disposed) return
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onClosePanel()
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun setSubscriptions(typesJson: String?) {
+        if (disposed) return
+        val next = try {
+            val arr = JSONArray(typesJson ?: "[]")
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val t = arr.optString(i, "").trim()
+                    if (t.isNotEmpty()) add(t)
+                }
+            }
+        } catch (_: Throwable) {
+            emptySet()
+        }
+        subscribedTypes = next
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onSubscriptionsChanged(next)
+            }
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -206,7 +279,9 @@ internal fun PluginWebViewHost(
     plugin: InstalledPlugin,
     htmlPath: String,
     modifier: Modifier = Modifier,
+    onClosePanel: (() -> Unit)? = null,
 ) {
+    val latestOnClosePanel by rememberUpdatedState(onClosePanel)
     val colors = Theme.current
     val corners = Theme.corners
     val docGen = vm.pluginDocGeneration
@@ -241,6 +316,15 @@ internal fun PluginWebViewHost(
 
     key(plugin.id, htmlPath, docGen, plugin.storedVersion, plugin.installedAt, vm.pluginUpgradeRevision) {
         val sessionEventFloor = remember { PluginEvents.latestSeq() }
+        var webViewRef by remember { mutableStateOf<WebView?>(null) }
+        var webViewFocused by remember { mutableStateOf(false) }
+        var webViewSizePx by remember { mutableStateOf(IntSize.Zero) }
+        var selectExpanded by remember { mutableStateOf(false) }
+        var displayedSelect by remember { mutableStateOf<WebSelectRequest?>(null) }
+        var activeColorPicker by remember { mutableStateOf<WebColorPickerRequest?>(null) }
+        var loadError by remember { mutableStateOf<String?>(null) }
+        var subscriptions by remember { mutableStateOf<Set<String>>(emptySet()) }
+        val hasDocMetaPerm = PluginPermission.DOCUMENT_META in plugin.granted
         val bridge: PluginWebNativeBridge = remember {
             PluginWebNativeBridge(
                 vm = vm,
@@ -248,11 +332,17 @@ internal fun PluginWebViewHost(
                 docGen = docGen,
                 sessionEventFloor = sessionEventFloor,
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                onOpenSelect = { req ->
+                    displayedSelect = req
+                    selectExpanded = true
+                },
+                onOpenColorPicker = { req ->
+                    activeColorPicker = req
+                },
+                onClosePanel = { latestOnClosePanel?.invoke() },
+                onSubscriptionsChanged = { next -> subscriptions = next },
             )
         }
-        var webViewRef by remember { mutableStateOf<WebView?>(null) }
-        var webViewFocused by remember { mutableStateOf(false) }
-        var loadError by remember { mutableStateOf<String?>(null) }
 
         if (webViewFocused) {
             TextInputGuard(vm)
@@ -263,9 +353,62 @@ internal fun PluginWebViewHost(
             wv.evaluateJavascript(buildThemeApplyJs(themeCssVars), null)
         }
 
-        DisposableEffect(Unit) {
+        LaunchedEffect(webViewRef, subscriptions, hasDocMetaPerm) {
+            val wv = webViewRef ?: return@LaunchedEffect
+            if (!hasDocMetaPerm || ("pointer" !in subscriptions && "*" !in subscriptions)) return@LaunchedEffect
+            var lastPointerSeq = -1L
+            val density = if (vm.isAppContextReady()) {
+                vm.appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
+            } else {
+                1f
+            }
+            while (!bridge.disposed) {
+                val curSeq = PluginPointerTracker.latestSeq()
+                if (curSeq != lastPointerSeq) {
+                    lastPointerSeq = curSeq
+                    val payload = PluginPointerTracker.snapshot(
+                        density = density,
+                        hostWidthPx = vm.floatingHostWidthPx,
+                        hostHeightPx = vm.floatingHostHeightPx,
+                    )
+                    wv.evaluateJavascript(
+                        "window.__reverieDispatchEvent && window.__reverieDispatchEvent(\"pointer\", $payload)",
+                        null,
+                    )
+                }
+                delay(32)
+            }
+        }
+
+        DisposableEffect(hasDocMetaPerm) {
+            val unsubEvents = if (hasDocMetaPerm) {
+                PluginEvents.addListener { event ->
+                    val subs = bridge.subscribedTypes
+                    if (!bridge.disposed && (event.type in subs || "*" in subs)) {
+                        val wv = webViewRef
+                        if (wv != null) {
+                            val payload = JSONObject()
+                                .put("type", event.type)
+                                .put("detail", event.detail)
+                                .put("seq", event.seq)
+                            val script = "window.__reverieDispatchEvent && window.__reverieDispatchEvent(${JSONObject.quote(event.type)}, $payload)"
+                            wv.post {
+                                if (!bridge.disposed) {
+                                    wv.evaluateJavascript(script, null)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                null
+            }
             onDispose {
+                unsubEvents?.invoke()
                 webViewFocused = false
+                selectExpanded = false
+                displayedSelect = null
+                activeColorPicker = null
                 bridge.dispose()
                 webViewRef?.let { wv ->
                     wv.onFocusChangeListener = null
@@ -278,7 +421,7 @@ internal fun PluginWebViewHost(
             }
         }
 
-        Box(modifier = modifier) {
+        Box(modifier = modifier.onSizeChanged { webViewSizePx = it }) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -425,6 +568,9 @@ internal fun PluginWebViewHost(
                             override fun onPageStarted(view: WebView?, url: String?, favicon: AndroidBitmap?) {
                                 if (url == entryUrl) {
                                     loadError = null
+                                    selectExpanded = false
+                                    displayedSelect = null
+                                    activeColorPicker = null
                                 }
                             }
 
@@ -522,6 +668,54 @@ internal fun PluginWebViewHost(
                     }
                 }
             }
+
+            PluginWebSelectOverlay(
+                request = displayedSelect,
+                expanded = selectExpanded,
+                hostSizePx = webViewSizePx,
+                onSelectSingle = { reqId, optIdx ->
+                    selectExpanded = false
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCommitSelect && window.__reverieCommitSelect($reqId, $optIdx)",
+                        null,
+                    )
+                },
+                onSelectMultiple = { reqId, indices ->
+                    selectExpanded = false
+                    val arr = JSONArray(indices).toString()
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCommitMultiSelect && window.__reverieCommitMultiSelect($reqId, $arr)",
+                        null,
+                    )
+                },
+                onDismiss = { reqId ->
+                    selectExpanded = false
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCancelSelect && window.__reverieCancelSelect($reqId)",
+                        null,
+                    )
+                },
+            )
+
+            PluginWebColorPickerOverlay(
+                vm = vm,
+                request = activeColorPicker,
+                onSelectColor = { reqId, color ->
+                    activeColorPicker = null
+                    val hex = JSONObject.quote(colorToHtmlHex(color))
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCommitColor && window.__reverieCommitColor($reqId, $hex)",
+                        null,
+                    )
+                },
+                onDismiss = { reqId ->
+                    activeColorPicker = null
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCancelColor && window.__reverieCancelColor($reqId)",
+                        null,
+                    )
+                },
+            )
         }
     }
 }
@@ -621,6 +815,30 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
               resolve({ ok: false, error: "bad bridge response" });
             }
           };
+          var __listeners = Object.create(null);
+          function __syncSubs() {
+            try {
+              var keys = [];
+              for (var k in __listeners) {
+                if (__listeners[k] && __listeners[k].length > 0) keys.push(k);
+              }
+              $JS_BRIDGE_NAME.setSubscriptions(JSON.stringify(keys));
+            } catch (_) {}
+          }
+          window.__reverieDispatchEvent = function(type, payload) {
+            var exact = __listeners[type];
+            if (exact) {
+              for (var i = 0; i < exact.length; i++) {
+                try { exact[i](payload); } catch (_) {}
+              }
+            }
+            var star = __listeners["*"];
+            if (star) {
+              for (var j = 0; j < star.length; j++) {
+                try { star[j](payload); } catch (_) {}
+              }
+            }
+          };
           if (!window.reverie) {
             window.reverie = {
               invoke: function(method, args) {
@@ -640,6 +858,27 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
                   }
                 });
               },
+              on: function(type, fn) {
+                var key = String(type || "").trim();
+                if (!key || typeof fn !== "function") return function(){};
+                var arr = __listeners[key] || (__listeners[key] = []);
+                if (arr.indexOf(fn) < 0) arr.push(fn);
+                __syncSubs();
+                return function() { window.reverie.off(key, fn); };
+              },
+              off: function(type, fn) {
+                var key = String(type || "").trim();
+                var arr = __listeners[key];
+                if (!arr) return;
+                if (typeof fn !== "function") {
+                  delete __listeners[key];
+                } else {
+                  var idx = arr.indexOf(fn);
+                  if (idx >= 0) arr.splice(idx, 1);
+                  if (arr.length === 0) delete __listeners[key];
+                }
+                __syncSubs();
+              },
               log: function() {
                 var parts = [];
                 for (var i = 0; i < arguments.length; i++) {
@@ -647,6 +886,9 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
                   parts.push(typeof a === "string" ? a : JSON.stringify(a));
                 }
                 $JS_BRIDGE_NAME.log(parts.join(" "));
+              },
+              closePanel: function() {
+                try { $JS_BRIDGE_NAME.closePanel(); } catch (_) {}
               }
             };
           }
@@ -664,18 +906,19 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
         })();
         </script>
     """.trimIndent()
+    val fullPrelude = "$prelude\n${buildWebViewWidgetStyleTag()}\n${buildWebViewWidgetScriptTag(JS_BRIDGE_NAME)}"
 
     val headRegex = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
     val headMatch = headRegex.find(html)
     if (headMatch != null) {
         val idx = headMatch.range.last + 1
-        return html.substring(0, idx) + prelude + html.substring(idx)
+        return html.substring(0, idx) + fullPrelude + html.substring(idx)
     }
     val htmlRegex = Regex("<html(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
     val htmlMatch = htmlRegex.find(html)
     if (htmlMatch != null) {
         val idx = htmlMatch.range.last + 1
-        return html.substring(0, idx) + "<head>$prelude</head>" + html.substring(idx)
+        return html.substring(0, idx) + "<head>$fullPrelude</head>" + html.substring(idx)
     }
-    return prelude + html
+    return fullPrelude + html
 }

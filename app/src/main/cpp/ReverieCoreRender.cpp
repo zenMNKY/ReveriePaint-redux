@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "LayerMotion.h"
 #include "PixelAlpha.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreFilterKernels.h"
@@ -163,6 +164,18 @@ void ReverieCore::compositeDirtyRegions(KisPaintDeviceSP out)
         return;
     }
     const QRect docRect(0, 0, image->width(), image->height());
+    // A source dirty rectangle no longer bounds its transformed output. Expand only while
+    // a live layer actually moves, leaving ordinary documents on the sparse tile path.
+    if (!m_dirtyRect.isEmpty() && m_dirtyRect != docRect && LayerMotion::present(m_revAssets)) {
+        const int frame = animationCurrentTime();
+        for (const auto &entry : std::as_const(m_layers)) {
+            const auto it = m_revAssets.constFind(LayerMotion::prefix + entry.uuid);
+            if (it != m_revAssets.cend() && !LayerMotion::at(it.value(), frame).isIdentity()) {
+                setDirtyFullFrame();
+                break;
+            }
+        }
+    }
     const int stopIdx = strokeStaticUnderlayStop(*this);
     const int n = dirtyRegionCount(m_dirtyRects, m_dirtyRect);
     const KoColor defaultBg = image->defaultProjectionColor();
@@ -216,6 +229,7 @@ void ReverieCore::compositeDirtyRegions(KisPaintDeviceSP out)
 
 bool ReverieCore::hasSpecialCompositeLayer(int startIdx, int endIdx) const
 {
+    if (LayerMotion::present(m_revAssets)) return true;
     const int n = m_layers.size();
     const int s = qMax(0, startIdx);
     const int e = (endIdx < 0 || endIdx > n) ? n : endIdx;
@@ -472,10 +486,9 @@ bool ReverieCore::renderToBuffer(quint8 *buffer, int w, int h, bool forceFull)
         // 预览混进刚写好的缓冲区域, 于是旋转/缩放/平移都沿用画布自身的变换。
         // Phase 2B: 主机侧(AGSL)绘制时引擎不叠加, 否则会和 GPU 覆盖层叠两次。
         const bool blendPreview = !m_liquifyPreviewOut.isEmpty() && !liquifyPreviewHostDraw();
-        // Solo mode always re-composites the full frame: the filtered
-        // composite is rebuilt every call, so a dirty sub-region read would
-        // only refresh part of the raw-mode switch and leave the rest stale
-        if (m_soloedNode || !m_bitmapInited || m_dirtyRect == QRect(0, 0, iw, ih)) {
+        // compositeSoloProjection() marks full frame dirty on rebuild; subsequent
+        // frames only recomposite & read back discrete dirty regions.
+        if (!m_bitmapInited || m_dirtyRect == QRect(0, 0, iw, ih)) {
             // Full frame update: direct in-place read and SIMD conversion
             readLiquifyDisplayRegion(proj, buffer, QRect(0, 0, iw, ih));
             PixelAlpha::toDisplayRows(buffer, iw * 4, buffer, w * 4, iw, ih);
@@ -656,24 +669,18 @@ int ReverieCore::beginTileFrame(QRect *outRects, int cap)
     m_tileFrameProjection = proj;
 
     int n = 0;
-    if (m_soloedNode) {
-        // solo 每次调用都重建整幅过滤投影, 说不上哪一块与上一帧相同: 只能整幅算脏。
-        outRects[0] = QRect(0, 0, iw, ih);
-        n = 1;
-    } else {
-        const QRect docRect(0, 0, iw, ih);
-        const int count = dirtyRegionCount(m_dirtyRects, m_dirtyRect);
-        for (int i = 0; i < count; ++i) {
-            const QRect r = dirtyRegionAt(m_dirtyRects, m_dirtyRect, i).intersected(docRect);
-            if (r.isEmpty()) {
-                continue;
-            }
-            if (n < cap) {
-                outRects[n++] = r;
-            } else {
-                // 块数超过调用方容量: 剩余部分并进最后一块, 不能丢脏区。
-                outRects[cap - 1] = outRects[cap - 1].united(r);
-            }
+    const QRect docRect(0, 0, iw, ih);
+    const int count = dirtyRegionCount(m_dirtyRects, m_dirtyRect);
+    for (int i = 0; i < count; ++i) {
+        const QRect r = dirtyRegionAt(m_dirtyRects, m_dirtyRect, i).intersected(docRect);
+        if (r.isEmpty()) {
+            continue;
+        }
+        if (n < cap) {
+            outRects[n++] = r;
+        } else {
+            // 块数超过调用方容量: 剩余部分并进最后一块, 不能丢脏区。
+            outRects[cap - 1] = outRects[cap - 1].united(r);
         }
     }
     // 脏区在这里一次性取走: 同一帧后面的每个瓦片都拿同一份快照, 不会因为先写的
@@ -1566,8 +1573,11 @@ static void applyGroupMaskModulation(KisPaintDeviceSP groupBuf, KisPaintDeviceSP
 }
 } // namespace
 
-void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &full)
+void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &r)
 {
+    if (!out || r.isEmpty() || !m_document) {
+        return;
+    }
     int i = startIdx;
     while (i < endIdx) {
         const LayerEntry &e = m_layers[i];
@@ -1576,6 +1586,10 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
             int j = i + 1;
             while (j < endIdx && m_layers[j].depth > e.depth) {
                 ++j;
+            }
+            if (!m_soloKeepNodes.contains(e.node)) {
+                i = j;
+                continue;
             }
             // 组级透明蒙版 (分格裁剪): 查找口径与 compositeLayersRange 主循环一致,
             // 消费同样以分格组 (reverie_panel 非空) 为前提, 与普通合成路径对称
@@ -1593,35 +1607,31 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
             // 例外与 compositeLayersRange 相同: 带蒙版的分格穿透组退化为下方
             // 隔离路径, 否则蒙版无处施加 (直接调制 out 会波及已合成的下层像素)。
             if (nodeIsPassThroughGroup(KisNodeWSP(e.node)) && !panelMasked) {
-                compositeSoloRange(out, i + 1, j, full);
+                compositeSoloRange(out, i + 1, j, r);
                 i = j;
                 continue;
             }
-            KisPaintDeviceSP tmp(new KisPaintDevice(m_document->colorSpace()));
-            tmp->fill(full, KoColor(Qt::transparent, m_document->colorSpace()));
-            compositeSoloRange(tmp, i + 1, j, full);
-            // 分格组级蒙版: 独显的组隔离合成结果与普通合成一样被格框约束,
-            // 否则独显分格内容会溢出格框
-            // 蒙版钳制 (T2): 调制与最终 blit 同用收窄矩形 (等价性论证见
-            // panelMaskClampRect, 仅空/normal 混合模式)。递归组合保持 full:
-            // solo 路径的子层 blit 硬编码 (0,0) 起点 (坐标语义只在 full 为原点
-            // 全画布时成立), tmp 收窄矩形外的未调制像素不会被 blit 读到。
-            // 调整层不需要 spanHasAdjustment 守卫: 递归组合仍走 full, 调整层
-            // margin 越界读到的是真实合成内容, 调制+blit 钳制依旧逐像素等价。
-            QRect soloR = full;
+            QRect workR = r;
             if (panelMasked) {
                 const QString soloOp = e.node->compositeOpId();
-                if (soloOp.isEmpty() || soloOp == QLatin1String("normal")) {
-                    soloR = panelMaskClampRect(maskEntryIdx, full);
+                if ((soloOp.isEmpty() || soloOp == QLatin1String("normal")) && !spanHasAdjustment(i + 1, j)) {
+                    workR = panelMaskClampRect(maskEntryIdx, r);
                 }
-                if (!soloR.isEmpty()) {
-                    applyGroupMaskModulation(tmp, groupMaskDeviceFor(maskEntryIdx, soloR), soloR, m_subRegionBuffer);
+                if (workR.isEmpty()) {
+                    // 蒙版在独显范围内无内容 ⇒ 调制因子恒 0 ⇒ 本组无可见贡献
+                    i = j;
+                    continue;
                 }
             }
-            if (soloR.isEmpty()) {
-                // 蒙版在独显范围内无内容 ⇒ 调制因子恒 0 ⇒ 本组无可见贡献
+            ScratchDeviceGuard tmpGuard(this, workR);
+            KisPaintDeviceSP tmp = tmpGuard.device();
+            if (!tmp) {
                 i = j;
                 continue;
+            }
+            compositeSoloRange(tmp, i + 1, j, workR);
+            if (panelMasked) {
+                applyGroupMaskModulation(tmp, groupMaskDeviceFor(maskEntryIdx, workR), workR, m_subRegionBuffer);
             }
             KisPainter painter(out);
             painter.setOpacityF(qreal(e.node->opacity()) / 255.0);
@@ -1630,7 +1640,7 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
             if (layer && !layer->channelFlags().isEmpty()) {
                 painter.setChannelFlags(layer->channelFlags());
             }
-            painter.bitBlt(soloR.x(), soloR.y(), tmp, soloR.x(), soloR.y(), soloR.width(), soloR.height());
+            painter.bitBlt(workR.topLeft(), tmp, workR);
             painter.end();
             i = j;
         } else {
@@ -1647,49 +1657,155 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
                     continue;
                 }
                 if (!m_soloRawMode && (e.isStrokeLayer || e.nodeType == NodeTypeStroke)) {
-                    compositeStrokeLayer(out, e, full);
+                    compositeStrokeLayer(out, e, r);
                 } else {
                     KisPaintDeviceSP dev = layerPaintDeviceFor(e);
                     if (dev) {
-                        KisPaintDeviceSP blitDev = dev;
-                        if (dev->pixelSize() == 1) {
-                            // 原生 alpha8 蒙版独显: 转成不透明灰度 RGBA (白=透光 黑=遮挡),
-                            // 避免 Android 无 GrayA 时 alpha8->RGBA8 跨空间 bitBlt 无转换路径
-                            blitDev = strokeMergeScratchDevice();
-                            if (blitDev) {
-                                const size_t px = size_t(full.width()) * full.height();
-                                QByteArray a8(int(px), 0);
-                                dev->readBytes(reinterpret_cast<quint8 *>(a8.data()),
-                                               full.x(), full.y(), full.width(), full.height());
-                                QByteArray rgba(int(px * 4), 0);
-                                const quint8 *a = reinterpret_cast<const quint8 *>(a8.constData());
-                                quint8 *o = reinterpret_cast<quint8 *>(rgba.data());
-                                for (size_t pi = 0; pi < px; ++pi) {
-                                    o[pi * 4] = a[pi];
-                                    o[pi * 4 + 1] = a[pi];
-                                    o[pi * 4 + 2] = a[pi];
-                                    o[pi * 4 + 3] = 255;
-                                }
-                                blitDev->writeBytes(reinterpret_cast<const quint8 *>(rgba.constData()),
-                                                    full.x(), full.y(), full.width(), full.height());
-                            }
+                        const bool rawOverride = (m_soloRawMode && e.node == m_soloedNode);
+                        const qreal opacity = rawOverride ? 1.0 : (qreal(e.node->opacity()) / 255.0);
+                        const QString opId = rawOverride ? QStringLiteral("normal") : e.node->compositeOpId();
+                        QBitArray chanFlags;
+                        KisLayer *layer = dynamic_cast<KisLayer *>(e.node);
+                        if (!rawOverride && layer && !layer->channelFlags().isEmpty()) {
+                            chanFlags = layer->channelFlags();
                         }
-                        if (blitDev) {
-                            KisPainter painter(out);
-                            if (m_soloRawMode && e.node == m_soloedNode) {
-                                // 取消所有效果：纯净原色（100% 不透明 + Normal 混合）
-                                painter.setOpacityF(1.0);
-                                painter.setCompositeOpId(QStringLiteral("normal"));
-                            } else {
-                                painter.setOpacityF(qreal(e.node->opacity()) / 255.0);
-                                painter.setCompositeOpId(e.node->compositeOpId());
-                                KisLayer *layer = dynamic_cast<KisLayer *>(e.node);
-                                if (layer && !layer->channelFlags().isEmpty()) {
-                                    painter.setChannelFlags(layer->channelFlags());
+
+                        if (dev->pixelSize() == 1) {
+                            // 原生 alpha8 蒙版独显: 先合并运笔中的 temporaryTarget,
+                            // 再按脏区 r 转成不透明灰度 RGBA (白=透光 黑=遮挡),
+                            // 避免 Android 无 GrayA 时 alpha8->RGBA8 跨空间 bitBlt 无转换路径
+                            KisPaintDeviceSP srcDev = dev;
+                            KisIndirectPaintingSupport *indirect = dynamic_cast<KisIndirectPaintingSupport *>(e.node);
+                            if (indirect && indirect->hasTemporaryTarget()) {
+                                if (KisPaintDeviceSP mTemp = indirect->temporaryTarget()) {
+                                    if (!m_maskTempScratch || *m_maskTempScratch->colorSpace() != *dev->colorSpace()) {
+                                        m_maskTempScratch = new KisPaintDevice(dev->colorSpace());
+                                    }
+                                    m_maskTempScratch->setDefaultPixel(dev->defaultPixel());
+                                    m_maskTempScratch->clear(r);
+                                    KisPainter bp(m_maskTempScratch);
+                                    bp.setCompositeOpId(COMPOSITE_COPY);
+                                    bp.bitBlt(r.topLeft(), dev, r);
+                                    bp.end();
+
+                                    KisPainter tp(m_maskTempScratch);
+                                    indirect->setupTemporaryPainter(&tp);
+                                    if (tp.compositeOpId().isEmpty()) tp.setCompositeOpId(QStringLiteral("normal"));
+                                    if ((m_toolMode == ToolEraser || m_indirectTempCompositeOp == QLatin1String("erase")) && i == m_currentLayer) {
+                                        tp.setCompositeOpId(QStringLiteral("erase"));
+                                    }
+                                    if (m_selection) tp.setSelection(m_selection);
+                                    tp.bitBlt(r.topLeft(), mTemp, r);
+                                    tp.end();
+                                    srcDev = m_maskTempScratch;
                                 }
                             }
-                            painter.bitBlt(0, 0, blitDev, 0, 0, full.width(), full.height());
-                            painter.end();
+                            if (KisPaintDeviceSP blitDev = strokeMergeScratchDevice()) {
+                                const size_t px = size_t(r.width()) * r.height();
+                                if (size_t(m_subRegionBuffer.size()) < px * 5) {
+                                    m_subRegionBuffer.resize(int(px * 5));
+                                }
+                                quint8 *a8 = reinterpret_cast<quint8 *>(m_subRegionBuffer.data());
+                                quint8 *rgba = a8 + px;
+                                srcDev->readBytes(a8, r.x(), r.y(), r.width(), r.height());
+                                for (size_t pi = 0; pi < px; ++pi) {
+                                    const quint8 v = a8[pi];
+                                    rgba[pi * 4] = v;
+                                    rgba[pi * 4 + 1] = v;
+                                    rgba[pi * 4 + 2] = v;
+                                    rgba[pi * 4 + 3] = 255;
+                                }
+                                blitDev->writeBytes(rgba, r.x(), r.y(), r.width(), r.height());
+
+                                KisPainter painter(out);
+                                painter.setOpacityF(opacity);
+                                painter.setCompositeOpId(opId);
+                                if (!chanFlags.isEmpty()) {
+                                    painter.setChannelFlags(chanFlags);
+                                }
+                                painter.bitBlt(r.topLeft(), blitDev, r);
+                                painter.end();
+                            }
+                        } else {
+                            KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(e.node);
+                            KisIndirectPaintingSupport *indirect = dynamic_cast<KisIndirectPaintingSupport *>(e.node);
+                            const bool hasTemp = indirect && indirect->hasTemporaryTarget();
+                            const bool hasRemote = m_collabActive && hasRemotePreviewForLayer(e.uuid);
+                            const bool canDirectTempOver = hasTemp && !hasRemote && pl && opacity >= 0.999 &&
+                                (opId.isEmpty() || opId == QLatin1String("normal")) && chanFlags.isEmpty() &&
+                                !pl->alphaLocked() && m_toolMode != ToolEraser &&
+                                (m_indirectTempCompositeOp.isEmpty() || m_indirectTempCompositeOp == QLatin1String("normal"));
+
+                            if (!hasTemp && !hasRemote) {
+                                const QRect devExt = dev->extent();
+                                const KoColorSpace *cs = dev->colorSpace();
+                                const bool isDefaultTransparent = !cs || cs->opacityU8(dev->defaultPixel().data()) == 0;
+                                if (!isDefaultTransparent || (!devExt.isEmpty() && devExt.intersects(r)) ||
+                                    opId == COMPOSITE_COPY || opId == COMPOSITE_CLEAR) {
+                                    KisPainter painter(out);
+                                    painter.setOpacityF(opacity);
+                                    painter.setCompositeOpId(opId);
+                                    if (!chanFlags.isEmpty()) {
+                                        painter.setChannelFlags(chanFlags);
+                                    }
+                                    painter.bitBlt(r.topLeft(), dev, r);
+                                    painter.end();
+                                }
+                            } else if (canDirectTempOver) {
+                                KisPainter devPainter(out);
+                                devPainter.setCompositeOpId(QStringLiteral("normal"));
+                                devPainter.setOpacityToUnit();
+                                devPainter.bitBlt(r.topLeft(), dev, r);
+                                devPainter.end();
+                                if (KisPaintDeviceSP tempTarget = pl->temporaryTarget()) {
+                                    KisPainter tempPainter(out);
+                                    pl->setupTemporaryPainter(&tempPainter);
+                                    if (tempPainter.compositeOpId().isEmpty()) {
+                                        tempPainter.setCompositeOpId(QStringLiteral("normal"));
+                                    }
+                                    if (m_selection) {
+                                        tempPainter.setSelection(m_selection);
+                                    }
+                                    tempPainter.bitBlt(r.topLeft(), tempTarget, r);
+                                    tempPainter.end();
+                                }
+                            } else if (KisPaintDeviceSP scratch = strokeMergeScratchDevice()) {
+                                {
+                                    KisPainter basePainter(scratch);
+                                    basePainter.setCompositeOpId(COMPOSITE_COPY);
+                                    basePainter.bitBlt(r.topLeft(), dev, r);
+                                    basePainter.end();
+                                }
+                                if (hasTemp) {
+                                    if (KisPaintDeviceSP tempTarget = indirect->temporaryTarget()) {
+                                        KisPainter tempPainter(scratch);
+                                        indirect->setupTemporaryPainter(&tempPainter);
+                                        if (tempPainter.compositeOpId().isEmpty()) {
+                                            tempPainter.setCompositeOpId(QStringLiteral("normal"));
+                                        }
+                                        if (m_toolMode == ToolEraser || m_indirectTempCompositeOp == QLatin1String("erase")) {
+                                            tempPainter.setCompositeOpId(QStringLiteral("erase"));
+                                        }
+                                        if (m_selection) {
+                                            tempPainter.setSelection(m_selection);
+                                        }
+                                        tempPainter.bitBlt(r.topLeft(), tempTarget, r);
+                                        tempPainter.end();
+                                    }
+                                }
+                                if (hasRemote) {
+                                    const QBitArray layerAlphaFlags = (pl && pl->alphaLocked()) ? pl->channelLockFlags() : QBitArray();
+                                    compositeRemotePreviewsForLayer(e.uuid, scratch, r, layerAlphaFlags);
+                                }
+                                KisPainter painter(out);
+                                painter.setOpacityF(opacity);
+                                painter.setCompositeOpId(opId);
+                                if (!chanFlags.isEmpty()) {
+                                    painter.setChannelFlags(chanFlags);
+                                }
+                                painter.bitBlt(r.topLeft(), scratch, r);
+                                painter.end();
+                            }
                         }
                     }
                 }
@@ -2047,6 +2163,70 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         }
     };
 
+    // Transform isolated content before applying its opacity, blend mode and clipping.
+    // Children recurse normally, so nested groups compose in local-to-parent order.
+    const bool motion = LayerMotion::present(m_revAssets);
+    const int motionTime = motion ? animationCurrentTime() : 0;
+    auto drawMotion = [&](int idx, int subtreeEnd, int mask, KisPaintDeviceSP dst,
+                          const QRect &area, bool base, bool clipped) {
+        const auto &entry = m_layers[idx];
+        if (!motion || entry.uuid.isEmpty() || area.isEmpty()) return false;
+        const auto it = m_revAssets.constFind(LayerMotion::prefix + entry.uuid);
+        if (it == m_revAssets.cend()) return false;
+        const QTransform pose = LayerMotion::at(it.value(), motionTime);
+        if (pose.isIdentity() || dst->pixelSize() != 4) return false;
+        const QRect doc(0, 0, image->width(), image->height());
+        QRect source = pose.inverted().mapRect(QRectF(area)).toAlignedRect()
+            .adjusted(-2, -2, 2, 2).intersected(doc);
+        if (!entry.isGroup && mask < 0 && !m_drawing && !m_collabActive) {
+            auto *paint = dynamic_cast<KisPaintLayer *>(entry.node);
+            const auto device = layerPaintDeviceFor(entry);
+            if (paint && !paint->onionSkinEnabled() && !paint->hasTemporaryTarget() && device &&
+                device->colorSpace()->opacityU8(device->defaultPixel().data()) == 0) {
+                source &= device->extent();
+            }
+        }
+        if (source.isEmpty()) return true;
+        ScratchDeviceGuard input(this, source);
+        auto content = input.device();
+        if (!content) return false;
+        if (entry.isGroup) {
+            compositeLayersRange(content, idx + 1, subtreeEnd, source, excludeIdx);
+            if (mask >= 0) applyGroupMask(content, mask, source);
+        } else {
+            compositePaintLayer(content, entry, idx, false, 1.0, QStringLiteral("normal"), mask, source);
+        }
+        const QRect bounds = content->extent().intersected(source);
+        if (bounds.isEmpty()) return true;
+        const QRect dest = pose.mapRect(QRectF(bounds)).toAlignedRect().adjusted(-1,-1,1,1).intersected(area);
+        if (dest.isEmpty()) return true;
+        QImage src(bounds.size(), QImage::Format_ARGB32), result(dest.size(), QImage::Format_ARGB32);
+        if (src.isNull() || result.isNull()) return false;
+        content->readBytes(src.bits(), bounds.x(), bounds.y(), bounds.width(), bounds.height());
+        result.fill(Qt::transparent);
+        {
+            QPainter p(&result);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            p.translate(-dest.topLeft());
+            p.setTransform(pose, true);
+            p.drawImage(bounds.topLeft(), src);
+        }
+        ScratchDeviceGuard output(this, dest);
+        auto transformed = output.device();
+        if (!transformed) return false;
+        transformed->writeBytes(result.constBits(), dest.x(), dest.y(), dest.width(), dest.height());
+        KisPainter painter(dst);
+        painter.setOpacityF(base ? 1.0 : qreal(entry.node->opacity()) / 255.0);
+        painter.setCompositeOpId(base ? QStringLiteral("normal") : entry.node->compositeOpId());
+        QBitArray flags = dst->colorSpace()->channelFlags(true, !clipped);
+        auto *layer = dynamic_cast<KisLayer *>(entry.node);
+        if (layer && !layer->channelFlags().isEmpty()) flags &= layer->channelFlags();
+        painter.setChannelFlags(flags);
+        painter.bitBlt(dest.topLeft(), transformed, dest);
+        painter.end();
+        return true;
+    };
+
     int i = startIdx;
     while (i < endIdx) {
         if (i < 0 || i >= m_layers.size()) break;
@@ -2115,6 +2295,10 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
 
         // 分支 A: 无剪切蒙版层, 走快速既有路径
         if (clipEnd == eEnd) {
+            if (motion && drawMotion(i, eEnd, maskEntryIdx, out, r, false, false)) {
+                i = eEnd;
+                continue;
+            }
             if (e.isGroup) {
                 // 穿透混合模式: 子层各自按自身混合模式直接合成到父级上下文,
                 // 组自身的混合模式/不透明度被忽略 (与 Krita 原生 merger 语义一致)。
@@ -2240,8 +2424,9 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         // 穿透组作为剪切基底: 其子层直接合成到 clipScratch, 仍由第 3 步按组的属性合入 out,
         // 保证"被剪切的层"能正确透过基底内容显示
         int remMargin = clipAdjMargin;
-        if (e.isGroup && nodeIsPassThroughGroup(KisNodeWSP(e.node))) {
-            compositeLayersRange(clipScratch, i + 1, eEnd, panelBaseR, excludeIdx);
+        const bool movedBase = motion && drawMotion(i, eEnd, maskEntryIdx, clipScratch, chainR, true, false);
+        if (movedBase) {
+            // The group mask was sampled in source coordinates.
         } else if (e.isGroup) {
             compositeLayersRange(clipScratch, i + 1, eEnd, panelBaseR, excludeIdx);
         } else if (e.nodeType == NodeTypeAdjustment) {
@@ -2257,7 +2442,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         }
         // 组作为剪切基底时同样消费组级蒙版 (分格或原生 KisMask): 先调制基底内容,
         // 之后的剪切链以 alpha 锁叠加, 使整条"基底+剪切"都被组蒙版约束
-        if (e.isGroup && maskEntryIdx >= 0 &&
+        if (!movedBase && e.isGroup && maskEntryIdx >= 0 &&
             (e.panelGroup || dynamic_cast<const KisMask *>(m_layers[maskEntryIdx].node) != nullptr)) {
             applyGroupMask(clipScratch, maskEntryIdx, panelBaseR);
         }
@@ -2274,6 +2459,17 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                 continue;
             }
 
+            if (motion) {
+                int mask = -1;
+                for (int j = cIdx + 1; j < cEnd; ++j) {
+                    if (m_layers[j].depth == c.depth + 1 && m_layers[j].visible &&
+                        m_layers[j].nodeType == NodeTypeTransparencyMask) { mask = j; break; }
+                }
+                if (drawMotion(cIdx, cEnd, mask, clipScratch, chainR, false, true)) {
+                    cIdx = cEnd;
+                    continue;
+                }
+            }
             if (c.isGroup) {
                 // 穿透组作为被剪切层: 子层直接合成到 clipScratch, 跳过组的属性包裹,
                 // 否则组会退化成隔离组, 剪切成片丢失
@@ -2740,23 +2936,34 @@ KisPaintDeviceSP ReverieCore::compositeSoloProjection()
     if (!image || !m_soloedNode) {
         return KisPaintDeviceSP();
     }
-    // Keep-set group projections must be fresh: mark them dirty (no state
-    // change) and wait for the async recomposite before reading anything
-    for (KisNode *n : m_soloKeepNodes) {
-        for (const LayerEntry &e : m_layers) {
-            if (e.node == n && e.isGroup && e.node) {
-                e.node->setDirty(QRect(0, 0, image->width(), image->height()));
-            }
+    const QRect docRect(0, 0, image->width(), image->height());
+    if (docRect.isEmpty()) {
+        return KisPaintDeviceSP();
+    }
+    const bool needRebuild = !m_soloProjection || !m_soloProjectionValid ||
+        *m_soloProjection->colorSpace() != *image->colorSpace() ||
+        m_soloProjectionDoc != image.data() ||
+        m_soloProjectionSize != docRect.size();
+    if (needRebuild) {
+        m_soloProjection = new KisPaintDevice(image->colorSpace());
+        m_soloProjectionValid = true;
+        m_soloProjectionDoc = image.data();
+        m_soloProjectionSize = docRect.size();
+        setDirtyFullFrame(docRect);
+    }
+    KisPaintDeviceSP out = m_soloProjection;
+    if (!out) {
+        return KisPaintDeviceSP();
+    }
+    const int n = dirtyRegionCount(m_dirtyRects, m_dirtyRect);
+    for (int i = 0; i < n; ++i) {
+        const QRect r = dirtyRegionAt(m_dirtyRects, m_dirtyRect, i).intersected(docRect);
+        if (r.isEmpty()) {
+            continue;
         }
+        out->clear(r);
+        compositeSoloRange(out, 0, m_layers.size(), r);
     }
-    if (reverie::mayWaitForImage(image->locked())) {
-        image->waitForDone();
-    }
-
-    KisPaintDeviceSP out(new KisPaintDevice(image->colorSpace()));
-    const QRect full(0, 0, image->width(), image->height());
-    out->fill(full, KoColor(Qt::transparent, image->colorSpace()));
-    compositeSoloRange(out, 0, m_layers.size(), full);
     return out;
 }
 

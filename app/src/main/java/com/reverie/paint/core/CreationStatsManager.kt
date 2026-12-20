@@ -23,6 +23,7 @@ object CreationStatsManager {
     private const val FILE_NAME = "creation_stats.json"
 
 
+    @Volatile
     private var cachedSummary: CreationStatsSummary? = null
     private var isBackfilled = false
 
@@ -51,6 +52,9 @@ object CreationStatsManager {
         }
     }
 
+    /** 最近一次成功汇总的结果; 仅用于首帧占位, 调用方仍需在后台刷新 [getSummary] (无锁读取, 不阻塞主线程) */
+    fun peekCachedSummary(): CreationStatsSummary? = cachedSummary
+
     @Synchronized
     fun saveRaw(context: Context, json: JSONObject) {
         try {
@@ -66,7 +70,7 @@ object CreationStatsManager {
                 tmp.delete()
             }
             cachedSummary = null
-            com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(context)
+            context.appServices?.refreshCreationStatsWidget()
         } catch (_: Exception) {}
     }
 
@@ -120,7 +124,7 @@ object CreationStatsManager {
 
         saveRaw(context, root)
         try {
-            com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(context)
+            context.appServices?.refreshCreationStatsWidget()
         } catch (_: Throwable) {}
     }
 
@@ -148,7 +152,7 @@ object CreationStatsManager {
         day.put("canvasesCreated", day.optInt("canvasesCreated", 0) + 1)
         saveRaw(context, root)
         try {
-            com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(context)
+            context.appServices?.refreshCreationStatsWidget()
         } catch (_: Throwable) {}
     }
 
@@ -281,7 +285,7 @@ object CreationStatsManager {
         }
         val topBrushes = brushList.sortedByDescending { it.second }.take(5)
 
-        return CreationStatsSummary(
+        val summary = CreationStatsSummary(
             totalStrokes = totalStrokes,
             totalDurationSeconds = totalDuration,
             totalCanvases = totalCanvases,
@@ -294,6 +298,8 @@ object CreationStatsManager {
             topAspectRatios = topAspects,
             topBrushes = topBrushes,
         )
+        cachedSummary = summary
+        return summary
     }
 
     private fun simplifyRatio(w: Int, h: Int): String {

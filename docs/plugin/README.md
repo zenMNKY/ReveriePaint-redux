@@ -9,9 +9,11 @@
 |---|---|
 | [README.md](./README.md) | 总体架构、安全红线、线程与撤销模型、UI 入口概览（本篇） |
 | [MANIFEST-AND-PACKAGING.md](./MANIFEST-AND-PACKAGING.md) | `.revplugin` 包规范、`manifest.json`、`params.json`、`models.json`、`i18n` 与压缩炸弹预算 |
-| [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 17 项权限枚举与全量 130+ `host.invoke` 方法签名、参数、返回与协同门控 |
-| [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务 |
+| [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 权限枚举与 `host.invoke` 方法表，包括手柄轴、内置快捷键、动作权限与协同限制 |
+| [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务、手柄映射示例 |
 | [SHADER-WASM-AND-ASSETS.md](./SHADER-WASM-AND-ASSETS.md) | `filter_shader` GLES 着色器、`pixel_wasm` wasm3 协议、`resource_pack` 资源包与调试验证 |
+| [PLUGIN-MARKET.md](./PLUGIN-MARKET.md) | 官方插件市场 `ReverieNook/ReveriePaint-Plugins` 索引架构、两段式安全安装与投稿流程 |
+| [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) | 插件许可例外、商业/资源包边界、安全合规规范与官方分发准入要求 |
 
 ---
 
@@ -77,7 +79,7 @@
 - **授权纪元 (`authEpoch`)**: 启停、授权变更或包覆盖升级时递增，立即中止已在途的多段操作与后台定时器（打开插件列表但未发生状态变更的扫描刷新不会触发递增）
 - **同步桥超时预算**:
   - 常规 Host API 引擎等待: `2500 ms` / 主线程等待: `1500 ms`
-  - 像素与几何类操作（`pixels.*` / `layers.flip` / `layers.transform` 等）引擎等待放宽至 `8000 ms`
+  - 像素与几何类操作（`pixels.*` / `layers.stampImage` / `layers.flip` / `layers.transform` 等）引擎等待放宽至 `8000 ms`
   - JS 沙盒默认 `eval 5000 ms` / `call 10000 ms` / QuickJS 堆上限 `32 MiB`（常驻面板与落笔会话为 `16 MiB`）、栈上限 `1 MiB`
 
 ### 3.3 撤销与会话互斥
@@ -90,14 +92,20 @@
 
 ## 4. 宿主 UI 入口与交互集成
 
-- **插件管理与详情**:
+- **插件管理、插件市场与详情**:
   - 主页设置 → 工具组 → 「插件管理」子页；绘画页设置 → 高级 → 「插件管理」对话框
-  - 卡片点击打开「插件详情对话框」，分栏展示元信息、`README.md` Markdown 文档、动作按钮与权限列表
+  - 顶部「插件市场」按钮弹出 `PluginMarketDialog`（对接 `ReverieNook/ReveriePaint-Plugins` `index.json`，支持自定义源、README 预览、兼容校验、两段式确认与进度条下载安装）
+  - 卡片点击打开「插件详情对话框」，分栏展示元信息、`README.md` Markdown 文档、动作与独立持久化「设置」标签页及权限列表
   - 批量「全部启用」支持高危权限插件队列式顺序确认，低风险插件立即启用
 - **插件滤镜**: 滤镜页一级分类末尾「插件滤镜」，支持 `params.json` 参数实时预览、重置、取消与确认应用
 - **独立工具 (`tools[]`)**: 仅已启用且授权的 `script_js` 插件可声明独立工具；激活后底部渲染同款玻璃胶囊 `ToolFloatPanel`，支持独立参数文件与可选实时落笔回调 `stroke`
 - **悬浮面板 (`panels[]`) 与对话框 (`dialogs[]`)**:
   - 悬浮面板最多同时打开两个，占用 `UiPanelSlot.PLUGIN_PANEL_A/B`，接入孔径保护、运笔 50% 避让与可折叠 46dp 悬浮球
   - 内容支持三种形态（按优先级）: ① `html`（沙盒 WebView） ② `params`（声明式参数表单） ③ 脚本控件树（16 MiB 常驻沙盒 `PluginSurfaceSandbox` + 21 种控件节点 + 输入聚焦自动挂载 `TextInputGuard` 防快捷键误删图层）
+- **主页小组件 (`homeWidgets[]`)**:
+  - `script_js` 插件最多声明 8 个主页小组件；内容支持控件树入口 `entry`（`surface == "home_widget"`）或沙盒 WebView `html`（固定 `height`），HTML 优先
+  - 小组件与内建主页卡片共用 `home_card_layout` 布局（键 `plugin:<pluginId>:<widgetId>`），在主页「编辑布局」的「已隐藏卡片」托盘中添加，支持与内建卡片一起自由拖拽排序与隐藏；同时可见的插件小组件上限 4 个
+  - 只有滚动进入视口的小组件才保留常驻沙盒；滚出视口会销毁沙盒并保留控件树缓存以稳定布局高度，HTML 小组件的 WebView 同时卸载，隐藏/离开主页则完全清理，插件停用/卸载同步隐藏并清理，覆盖升级自动刷新控件树或重载 WebView
+  - 主页没有打开的文档，小组件入口只应依赖 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级能力；文档相关 `host.invoke` 可能失败或无效，须检查 `ok` 字段并做好降级
 - **快捷操作与全局快捷键**: 所有启用插件的入口、动作、工具、面板、对话框及滤镜会自动注册进 `ShortcutCatalog`（`plugin_sc:<kind>:<pluginId>[:<itemId>]`）与 `QuickActionCatalog`（`plugin:<pluginId>...`），支持 manifest 内建议快捷键（低优先级兜底，不覆盖内置或用户自定义绑定）
 - **脚本控制台与运行日志**: 管理页内置脚本控制台（64 KiB 输入 / 64 KiB 滚动输出，可绑定已启用脚本插件继承权限）与 `PluginDiagnostics` 运行日志（512 KiB 滚动缓冲，支持一键导出进诊断报告）

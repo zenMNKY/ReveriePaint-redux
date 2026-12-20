@@ -23,7 +23,7 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 | Krita source | `~/Projects/krita-source` (branch `reverie-android`); patches in `patches/krita/` |
 | License | GPL-3.0 (C++ files must carry an SPDX header) |
 
-Current version: `versionCode` 81 / `versionName` 1.13.0 (see `app/build.gradle.kts`).
+Current version: `versionCode` 86 / `versionName` 1.15.0 (see `app/build.gradle.kts`).
 
 Gradle property flags:
 

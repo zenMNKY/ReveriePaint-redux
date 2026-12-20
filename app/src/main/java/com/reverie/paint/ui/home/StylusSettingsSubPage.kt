@@ -4,14 +4,13 @@
 
 package com.reverie.paint.ui.home
 
+import android.hardware.input.InputManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.ControlCamera
 import androidx.compose.material.icons.rounded.Edit
@@ -31,6 +29,8 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +48,11 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.getOrCreateTabletManager
 import com.reverie.paint.core.stylus.StylusBrand
+import com.reverie.paint.core.stylus.StylusDeviceDetected
+import com.reverie.paint.ui.components.ReDropdownMenu
+import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.home.stylus.VolumeKeysDialog
 import com.reverie.paint.ui.home.stylus.CompactPressureCurveCard
 import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
 import com.reverie.paint.ui.home.stylus.HonorStylusConfigDialog
@@ -66,7 +71,6 @@ import com.reverie.paint.core.updateBrushCursorMode
 import com.reverie.paint.core.updateCursorOutlineReflectsActualSize
 import com.reverie.paint.core.updateCursorStyleMode
 import com.reverie.paint.core.updateEraserCursorMode
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.stylusTipOffsetForDisplay
 import com.reverie.paint.core.getOrCreateStylusDriver
 import com.reverie.paint.core.updateCustomPressureCurve
@@ -98,6 +102,7 @@ internal fun StylusSettingsSubPage(
     var showPressureCurveDialog by remember { mutableStateOf(false) }
     var showTipCalibrationDialog by remember { mutableStateOf(false) }
     var activeConfigBrand by remember { mutableStateOf<StylusBrand?>(null) }
+    var showVolumeKeys by remember { mutableStateOf(false) }
     var showTabletConfigDialog by remember { mutableStateOf(false) }
 
     // 笔尖落点校准的读数与微调都按当前屏幕朝向展示 (存储仍是设备自然方向, 见 model/StylusTipOffset.kt)
@@ -110,7 +115,9 @@ internal fun StylusSettingsSubPage(
 
     val stylusDriver = remember { vm.getOrCreateStylusDriver(context) }
     val tabletManager = remember { vm.getOrCreateTabletManager(context) }
+    val inputRevision = rememberInputDeviceRevision()
     val detectedDevices = remember(
+        inputRevision,
         vm.genericStylusEnabled,
         vm.oppoPencilModelMode,
         vm.huaweiPencilModelMode,
@@ -122,6 +129,7 @@ internal fun StylusSettingsSubPage(
         stylusDriver.detectDevices(context)
     }
     val tabletSnapshot = remember(
+        inputRevision,
         vm.tabletStatusRevision,
         vm.tabletUsbStreaming,
         vm.tabletAdapterEnabled,
@@ -147,13 +155,12 @@ internal fun StylusSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
+                .widthIn(max = LocalSettingsContentMaxWidth.current)
                 .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(
@@ -164,56 +171,23 @@ internal fun StylusSettingsSubPage(
                 onBack = onBack,
             )
 
-            // 1. 全局压力曲线
-            SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
-            SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, 2)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SettingIcon(icon = Icons.Rounded.Timeline, tint = colors.icon)
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.stylus_curve_mapping),
-                                    color = colors.text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.stylus_curve_mapping_desc),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // 紧凑只读曲线卡片 (零垂直滚动冲突，点击唤起微调弹窗)
-                        CompactPressureCurveCard(
-                            points = vm.pressureControlPoints,
-                            presetIndex = vm.pressureCurvePreset,
-                            onSelectPreset = { vm.updatePressureCurvePreset(it) },
-                            onOpenEditDialog = { showPressureCurveDialog = true },
-                            onOpenHelpDialog = { showHelpDialog = true },
-                        )
-                    }
-                }
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.Timeline,
-                    title = stringResource(R.string.stylus_pressure_smoothing_title),
-                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
-                    valueText = "${(vm.pressureSmoothing * 100).roundToInt()}%",
-                    sliderFraction = vm.pressureSmoothing,
-                    shape = settingGroupShape(1, 2),
-                    onValueChange = { vm.updatePressureSmoothing(it) },
-                )
-            }
+            StylusDeviceList(
+                devices = detectedDevices,
+                volumeEnabled = vm.physicalButtons.volume(true).enabled || vm.physicalButtons.volume(false).enabled,
+                tabletConnected = tabletSnapshot.connected,
+                tabletEnabled = vm.tabletAdapterEnabled,
+                tabletSummary = if (tabletSnapshot.connected) {
+                    stringResource(
+                        R.string.tablet_row_connected,
+                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
+                    )
+                } else {
+                    stringResource(R.string.tablet_row_summary)
+                },
+                onDevice = { activeConfigBrand = it },
+                onTablet = { showTabletConfigDialog = true },
+                onVolume = { showVolumeKeys = true },
+            )
 
             // 1. 触控与笔画预测
             SettingCategoryTitle(stringResource(R.string.stylus_category_touch_prediction))
@@ -258,27 +232,33 @@ internal fun StylusSettingsSubPage(
                     shape = settingGroupShape(0, speedPressureTotal),
                     onCheckedChange = { vm.updateSpeedSimulatedPressureEnabled(it) },
                 )
-                if (vm.speedSimulatedPressureEnabled) {
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.Speed,
-                        title = stringResource(R.string.setting_speed_pressure_influence_title),
-                        summary = stringResource(R.string.setting_speed_pressure_influence_desc),
-                        valueText = "${(vm.speedPressureInfluence * 100).toInt()}%",
-                        sliderFraction = (vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f),
-                        shape = settingGroupShape(1, speedPressureTotal),
-                        onValueChange = { fraction ->
-                            val value = 0.05f + fraction * (1.0f - 0.05f)
-                            vm.updateSpeedPressureInfluence(value)
-                        },
-                    )
-                    SettingSwitchGroupItem(
-                        icon = R.drawable.ic_hand,
-                        title = stringResource(R.string.setting_speed_pressure_finger_only_title),
-                        summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
-                        checked = vm.speedPressureFingerOnly,
-                        shape = settingGroupShape(2, speedPressureTotal),
-                        onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
-                    )
+                AnimatedVisibility(
+                    visible = vm.speedSimulatedPressureEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    SettingGroup {
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.Speed,
+                            title = stringResource(R.string.setting_speed_pressure_influence_title),
+                            summary = stringResource(R.string.setting_speed_pressure_influence_desc),
+                            valueText = "${(vm.speedPressureInfluence * 100).toInt()}%",
+                            sliderFraction = (vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f),
+                            shape = settingGroupShape(1, 3),
+                            onValueChange = { fraction ->
+                                val value = 0.05f + fraction * (1.0f - 0.05f)
+                                vm.updateSpeedPressureInfluence(value)
+                            },
+                        )
+                        SettingSwitchGroupItem(
+                            icon = R.drawable.ic_hand,
+                            title = stringResource(R.string.setting_speed_pressure_finger_only_title),
+                            summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
+                            checked = vm.speedPressureFingerOnly,
+                            shape = settingGroupShape(2, 3),
+                            onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
+                        )
+                    }
                 }
             }
 
@@ -362,7 +342,7 @@ internal fun StylusSettingsSubPage(
                             summary = stringResource(R.string.stylus_sound_type_desc),
                             currentText = audioTypeOptions.getOrElse(vm.stylusAudioType.ordinal) { audioTypeOptions[0] },
                             options = audioTypeOptions,
-                            shape = settingGroupShape(1, audioTotal),
+                            shape = settingGroupShape(1, 3),
                             onSelect = { vm.updateStylusAudioType(com.reverie.paint.core.stylus.StylusAudioType.fromOrdinal(it)) },
                         )
                         SettingSliderGroupItem(
@@ -371,127 +351,69 @@ internal fun StylusSettingsSubPage(
                             summary = stringResource(R.string.stylus_sound_volume_desc),
                             valueText = "${(vm.stylusAudioVolume * 100).toInt()}%",
                             sliderFraction = vm.stylusAudioVolume,
-                            shape = settingGroupShape(2, audioTotal),
+                            shape = settingGroupShape(2, 3),
                             onValueChange = { vm.updateStylusAudioVolume(it) },
                         )
                     }
                 }
             }
 
-            // 4. 已适配的手写笔品牌与设备
-            SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
+            // 3. 全局压力曲线
+            SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
             SettingGroup {
-                val totalDeviceRows = detectedDevices.size + 1
-                val pinTabletTop = tabletSnapshot.connected
-                val tabletSummary = if (tabletSnapshot.connected) {
-                    stringResource(
-                        R.string.tablet_row_connected,
-                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
-                    )
-                } else {
-                    stringResource(R.string.tablet_row_summary)
-                }
-                if (pinTabletTop) {
-                    SettingStylusDeviceRow(
-                        title = stringResource(R.string.tablet_row_title),
-                        summary = tabletSummary,
-                        isCurrentDevice = true,
-                        isConnected = true,
-                        shape = settingGroupShape(0, totalDeviceRows),
-                        onClick = { showTabletConfigDialog = true },
-                    )
-                }
-                detectedDevices.forEachIndexed { index, device ->
-                    val rowIndex = if (pinTabletTop) index + 1 else index
-                    val shape = settingGroupShape(rowIndex, totalDeviceRows)
-                    when (device.brand) {
-                        StylusBrand.OPPO_ONEPLUS -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_oppo_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.OPPO_ONEPLUS },
-                            )
+                SettingCardBox(shape = settingGroupShape(0, 2)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SettingIcon(icon = Icons.Rounded.Timeline, tint = colors.icon)
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.stylus_curve_mapping),
+                                    color = colors.text,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.stylus_curve_mapping_desc),
+                                    color = colors.subText,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
                         }
-                        StylusBrand.HUAWEI_MPENCIL -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_huawei_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.HUAWEI_MPENCIL },
-                            )
-                        }
-                        StylusBrand.HONOR_MAGIC_PENCIL -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_honor_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.HONOR_MAGIC_PENCIL },
-                            )
-                        }
-                        StylusBrand.SAMSUNG_SPEN -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_samsung_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.SAMSUNG_SPEN },
-                            )
-                        }
-                        StylusBrand.XIAOMI_STYLUS -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_xiaomi_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.XIAOMI_STYLUS },
-                            )
-                        }
-                        StylusBrand.VIVO_PENCIL -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_vivo_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.VIVO_PENCIL },
-                            )
-                        }
-                        StylusBrand.GENERIC -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_generic_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.GENERIC },
-                            )
-                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        // 紧凑只读曲线卡片 (零垂直滚动冲突，点击唤起微调弹窗)
+                        CompactPressureCurveCard(
+                            points = vm.pressureControlPoints,
+                            presetIndex = vm.pressureCurvePreset,
+                            onSelectPreset = { vm.updatePressureCurvePreset(it) },
+                            onOpenEditDialog = { showPressureCurveDialog = true },
+                            onOpenHelpDialog = { showHelpDialog = true },
+                        )
                     }
                 }
-                if (!pinTabletTop) {
-                    SettingStylusDeviceRow(
-                        title = stringResource(R.string.tablet_row_title),
-                        summary = tabletSummary,
-                        isCurrentDevice = false,
-                        isConnected = false,
-                        shape = settingGroupShape(detectedDevices.size, totalDeviceRows),
-                        onClick = { showTabletConfigDialog = true },
-                    )
-                }
+                SettingSliderGroupItem(
+                    icon = Icons.Rounded.Timeline,
+                    title = stringResource(R.string.stylus_pressure_smoothing_title),
+                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
+                    valueText = "${(vm.pressureSmoothing * 100).roundToInt()}%",
+                    sliderFraction = vm.pressureSmoothing,
+                    shape = settingGroupShape(1, 2),
+                    onValueChange = { vm.updatePressureSmoothing(it) },
+                )
             }
 
             Spacer(Modifier.height(80.dp))
         }
     }
+
+    if (showVolumeKeys) VolumeKeysDialog(vm) { showVolumeKeys = false }
 
     if (showHelpDialog) {
         PressureCurveHelpDialog(onDismiss = { showHelpDialog = false })
@@ -547,4 +469,151 @@ internal fun StylusSettingsSubPage(
             onDismiss = { showTabletConfigDialog = false },
         )
     }
+}
+
+@Composable
+internal fun StylusDeviceList(
+    devices: List<StylusDeviceDetected>,
+    volumeEnabled: Boolean,
+    tabletConnected: Boolean,
+    tabletEnabled: Boolean,
+    tabletSummary: String,
+    onDevice: (StylusBrand) -> Unit,
+    onTablet: () -> Unit,
+    onVolume: () -> Unit,
+) {
+    SettingCategoryTitle(stringResource(R.string.physical_keys))
+    SettingGroup {
+        SettingNavGroupItem(
+            icon = R.drawable.ic_pen_generic,
+            selected = devices.any { it.brand == StylusBrand.GENERIC && it.isConnected },
+            title = stringResource(R.string.stylus_generic_title),
+            summary = stringResource(R.string.stylus_generic_features),
+            shape = settingGroupShape(0, 2),
+            onClick = { onDevice(StylusBrand.GENERIC) },
+        )
+        SettingNavGroupItem(
+            icon = R.drawable.ic_pen_volume,
+            selected = volumeEnabled,
+            title = stringResource(R.string.volume_keys),
+            summary = stringResource(R.string.volume_keys_desc),
+            shape = settingGroupShape(1, 2),
+            onClick = onVolume,
+        )
+    }
+    val tablet = DeviceEntry(
+        title = stringResource(R.string.tablet_row_title),
+        icon = R.drawable.ic_pen_tablet,
+        summary = tabletSummary,
+        connected = tabletConnected,
+        enabled = tabletEnabled,
+        onClick = onTablet,
+    )
+    val entries = buildList {
+        if (tabletConnected) add(tablet)
+        for (device in devices) {
+            if (device.brand != StylusBrand.GENERIC) add(penEntry(device, onDevice))
+        }
+        if (!tabletConnected) add(tablet)
+    }
+    val (visible, others) = entries.partition { it.connected || it.supported || it.enabled }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
+        }
+        if (others.isNotEmpty()) {
+            OtherDevicesMenu(others, hasVisibleDevices = visible.isNotEmpty())
+        }
+    }
+    SettingGroup {
+        visible.forEachIndexed { index, item ->
+            SettingStylusDeviceRow(
+                title = item.title,
+                iconRes = item.icon,
+                summary = item.summary,
+                isCurrentDevice = item.supported,
+                isConnected = item.connected,
+                isEnabled = item.enabled,
+                shape = settingGroupShape(index, visible.size),
+                onClick = item.onClick,
+            )
+        }
+    }
+}
+
+private data class DeviceEntry(
+    val title: String,
+    val icon: Int,
+    val summary: String,
+    val connected: Boolean,
+    val supported: Boolean = false,
+    val enabled: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun penEntry(device: StylusDeviceDetected, onDevice: (StylusBrand) -> Unit): DeviceEntry {
+    val (icon, features) = when (device.brand) {
+        StylusBrand.OPPO_ONEPLUS -> R.drawable.ic_pen_oppo to R.string.stylus_oppo_features
+        StylusBrand.HUAWEI_MPENCIL -> R.drawable.ic_pen_huawei to R.string.stylus_huawei_features
+        StylusBrand.HONOR_MAGIC_PENCIL -> R.drawable.ic_pen_honor to R.string.stylus_honor_features
+        StylusBrand.SAMSUNG_SPEN -> R.drawable.ic_pen_samsung to R.string.stylus_samsung_features
+        StylusBrand.XIAOMI_STYLUS -> R.drawable.ic_pen_xiaomi to R.string.stylus_xiaomi_features
+        StylusBrand.VIVO_PENCIL -> R.drawable.ic_pen_vivo to R.string.stylus_vivo_features
+        StylusBrand.GENERIC -> R.drawable.ic_pen_generic to R.string.stylus_generic_features
+    }
+    return DeviceEntry(
+        title = device.deviceName,
+        icon = icon,
+        summary = stringResource(features),
+        connected = device.isConnected,
+        supported = device.isCurrentDeviceSupported,
+        onClick = { onDevice(device.brand) },
+    )
+}
+
+@Composable
+private fun OtherDevicesMenu(devices: List<DeviceEntry>, hasVisibleDevices: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+        ReTextButton(
+            text = stringResource(if (hasVisibleDevices) R.string.stylus_other_devices else R.string.stylus_all_devices),
+            icon = R.drawable.ic_chevron_down,
+            onClick = { expanded = true },
+            fontSize = 12.sp,
+        )
+        ReDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            maxWidth = 340.dp,
+        ) {
+            for (device in devices) {
+                ReDropdownMenuItem(
+                    text = device.title,
+                    icon = device.icon,
+                    onClick = {
+                        expanded = false
+                        device.onClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberInputDeviceRevision(): Int {
+    val context = LocalContext.current
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(InputManager::class.java)
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) { revision++ }
+            override fun onInputDeviceRemoved(deviceId: Int) { revision++ }
+            override fun onInputDeviceChanged(deviceId: Int) { revision++ }
+        }
+        manager?.registerInputDeviceListener(listener, null)
+        onDispose { manager?.unregisterInputDeviceListener(listener) }
+    }
+    return revision
 }

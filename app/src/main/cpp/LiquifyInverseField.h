@@ -71,6 +71,25 @@ public:
                 (a.y + (b.y - a.y) * fx) * (1 - fy) + (c.y + (d.y - c.y) * fx) * fy};
     }
 
+    // In-document integer pixels only. At unit spacing pixel centres are
+    // exactly field nodes, so fetch one contiguous span per tile.
+    void sampleRow(int x, int y, int count, Point *out, SamplingCache &cache) const {
+        if (m_step != 1) {
+            for (int i = 0; i < count; ++i) out[i] = sample(x + i + .5f, y + .5f, &cache);
+            return;
+        }
+        while (count > 0) {
+            const int local = x & (TileSide - 1);
+            const int span = std::min(count, TileSide - local);
+            const Point *tile = tilePoints(x, y, &cache);
+            if (tile) std::copy_n(tile + (y & (TileSide - 1)) * TileSide + local, span, out);
+            else std::fill_n(out, span, Point{});
+            x += span;
+            out += span;
+            count -= span;
+        }
+    }
+
     // Compact C1 mask, identical to the GLES kernel. A midpoint dab is bounded
     // by size * .22, so |grad(delta * mask)| <= 2 * .22 * 1.5 / 2.5 < 1.
     // Each incremental map is orientation preserving, unlike additive displacement.
@@ -98,13 +117,17 @@ public:
         const int steps = std::max(1, int(divisions));
         const float dx = (tx - fx) / steps, dy = (ty - fy) / steps;
         const float amplitude = .2f + .8f * std::min(1.f, distance / size);
-        const float modernGain = !radial ? strength : strength *
+        // Keep the brush faster than the advected pixels, even at full pressure.
+        // Mirror this and the compact radial weight in LiquifyGlesOverlay.
+        const bool smooth = professional && !radial;
+        const float pushGain = smooth ? strength / (1.f + .10f * strength * strength) : strength;
+        const float modernGain = !radial ? pushGain : strength *
             (distance == 0 ? (mode <= 2 ? 1.5f : 2.f) : distance / size * (mode <= 2 ? .8f : 1.2f)) / steps;
         const float gain = professional ? modernGain : mode == 0 ? strength / (1.f + strength) :
             strength * amplitude * (mode <= 2 ? .35f : .6f) / steps;
         for (int i = 0; i < steps; ++i) {
             dab(fx + (i + .5f) * dx, fy + (i + .5f) * dy, dx, dy, gain,
-                size * (professional ? .5f : 2.5f), mode, professional, hardness);
+                size * (professional ? .5f : 2.5f), mode, professional, hardness, smooth);
         }
     }
 
@@ -133,7 +156,7 @@ private:
         return p ? p[(y & (TileSide - 1)) * TileSide + (x & (TileSide - 1))] : Point{};
     }
     void dab(float cx, float cy, float dx, float dy, float gain, float radius, int mode,
-             bool professional, float hardness) {
+             bool professional, float hardness, bool smooth) {
         const int maxNodeX = (m_width + m_step - 1) / m_step - 1;
         const int maxNodeY = (m_height + m_step - 1) / m_step - 1;
         const int x0 = std::max(0, int(std::floor((cx - radius) * m_invStep - .5f)));
@@ -147,6 +170,7 @@ private:
         m_rowSpan.resize(size_t(rows));
         const float h = professional && std::isfinite(hardness)
             ? std::clamp(hardness, 0.f, 1.f) * .85f : 0.f;
+        const float shoulder = .25f + 1.65f * (h / .85f);
         const float radiusSq = radius * radius;
         const float invRadius = 1.f / radius;
         const float invOneMinusH = (h > 0.f && h < 1.f) ? 1.f / (1.f - h) : 0.f;
@@ -186,10 +210,17 @@ private:
             for (int x = rx0; x <= rx1; ++x) {
                 const float px = (x + .5f) * stepF;
                 const float rx = px - cx;
-                const float dist = std::sqrt(rx * rx + rySq) * invRadius;
-                const float r = h == 0.f ? std::min(1.f, dist)
-                    : (dist <= h ? 0.f : (dist >= 1.f ? 1.f : (dist - h) * invOneMinusH));
-                const float t = 1.f - r * r * (3.f - 2.f * r);
+                float t;
+                if (smooth) {
+                    // No flat core or circular join. Zero slope at the centre and outer edge.
+                    const float u = std::min(1.f, (rx * rx + rySq) * invRadius * invRadius);
+                    t = (1.f - u) * (1.f - u) * (1.f + shoulder * u);
+                } else {
+                    const float dist = std::sqrt(rx * rx + rySq) * invRadius;
+                    const float r = h == 0.f ? std::min(1.f, dist)
+                        : (dist <= h ? 0.f : (dist >= 1.f ? 1.f : (dist - h) * invOneMinusH));
+                    t = 1.f - r * r * (3.f - 2.f * r);
+                }
                 if (t <= 0.f) {
                     scratchRow[x] = node(x, y, &cache);
                     continue;

@@ -76,8 +76,10 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickSliderHeight
+import com.reverie.paint.core.updateQuickSliderStyle
 import com.reverie.paint.core.dismissOnboarding
 import com.reverie.paint.core.openMoreSettings
+import com.reverie.paint.ui.components.QuickSliderStyleSelector
 
 private const val TOTAL_STEPS = 7
 
@@ -713,11 +715,11 @@ private fun OnboardingCard(
     }
 
     val icons = when (step) {
-        0 -> listOf(R.drawable.ic_brush, R.drawable.ic_eraser, R.drawable.ic_smudge)
+        0 -> listOf(R.drawable.ic_brush, R.drawable.ic_eraser, R.drawable.ic_finger_smudge)
         1 -> listOf(R.drawable.ic_sliders, R.drawable.ic_picker, R.drawable.ic_palette)
         2 -> listOf(R.drawable.ic_focus_view, R.drawable.ic_palette, R.drawable.ic_sliders)
         3 -> listOf(R.drawable.ic_undo, R.drawable.ic_redo, R.drawable.ic_settings)
-        4 -> listOf(R.drawable.ic_layers, R.drawable.ic_clip, R.drawable.ic_grid)
+        4 -> listOf(R.drawable.ic_layers, R.drawable.ic_clip, R.drawable.ic_alpha_lock)
         5 -> listOf(R.drawable.ic_hand, R.drawable.ic_undo, R.drawable.ic_redo)
         else -> listOf(R.drawable.ic_panel_frame, R.drawable.ic_sliders, R.drawable.ic_settings)
     }
@@ -861,6 +863,21 @@ private fun OnboardingCard(
                         color = Morandi.subText,
                         fontSize = if (isCompact) 10.sp else 11.sp,
                         lineHeight = if (isCompact) 13.5.sp else 15.sp,
+                    )
+                    Spacer(Modifier.height(if (isCompact) 6.dp else 10.dp))
+                    Text(
+                        text = stringResource(R.string.layout_quick_slider_style_title),
+                        color = Morandi.text,
+                        fontSize = if (isCompact) 11.5.sp else 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(if (isCompact) 4.dp else 6.dp))
+                    QuickSliderStyleSelector(
+                        selected = vm.quickSliderStyle,
+                        onSelect = { vm.updateQuickSliderStyle(it) },
+                        height = if (isCompact) 28.dp else 32.dp,
+                        fontSize = if (isCompact) 10.sp else 11.sp,
+                        trackColor = Morandi.bg.copy(alpha = 0.55f),
                     )
                 }
             }

@@ -106,14 +106,13 @@ internal fun SyncSettingsSubPage(
     }
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 680.dp)
+                    .widthIn(max = LocalSettingsContentMaxWidth.current)
                     .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(

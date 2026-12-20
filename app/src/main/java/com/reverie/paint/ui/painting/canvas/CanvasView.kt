@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
 import com.reverie.paint.core.stylus.FrontBufferProbe
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.Tool
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -52,7 +53,6 @@ import com.reverie.paint.ui.theme.systemDefaultPointerIcon
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -136,45 +136,6 @@ fun CanvasView(
     // 分格工具手势 ↔ 覆盖层共享预览状态 (触摸层写, 覆盖层与长按菜单读)
     val panelInteraction = remember { PanelInteractionState() }
 
-    // ---- Transform tool state (document coords, lifted for the panel) ----
-    // Transformed corner points of the rubber band: 0-3 corners (TL,TR,BR,BL),
-    // 4-7 edge midpoints
-    fun tfTransform(p: Offset): Offset {
-        val c = tfState.bounds.center
-        val dx = p.x - c.x
-        val dy = p.y - c.y
-        val sx = dx * tfState.scaleX
-        val sy = dy * tfState.scaleY
-        val rad = Math.toRadians(tfState.rotation.toDouble())
-        val cos = kotlin.math.cos(rad).toFloat()
-        val sin = kotlin.math.sin(rad).toFloat()
-        val rx = sx * cos - sy * sin
-        val ry = sx * sin + sy * cos
-        return Offset(rx + c.x + tfState.tx, ry + c.y + tfState.ty)
-    }
-
-    fun tfHandles(): List<Offset> {
-        if (tfState.mode == TransformMode.PERSPECTIVE) {
-            return tfState.quadCorners
-        }
-        if (tfState.mode == TransformMode.DISTORT) {
-            return tfState.meshPoints
-        }
-        if (tfState.mode == TransformMode.PUPPET) {
-            return tfState.puppetPins.map { Offset(it.curX, it.curY) }
-        }
-        val r = tfState.bounds
-        val corners = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)
-        val mids =
-            listOf(
-                Offset((r.left + r.right) / 2f, r.top),
-                Offset(r.right, (r.top + r.bottom) / 2f),
-                Offset((r.left + r.right) / 2f, r.bottom),
-                Offset(r.left, (r.top + r.bottom) / 2f),
-            )
-        return corners.map { tfTransform(it) } + mids.map { tfTransform(it) }
-    }
-
     // Clear the preview once the committed overlay is ready (no blink), and
     // whenever the active tool is no longer a selection tool
     LaunchedEffect(tool, vm.selectionOverlayBitmap) {
@@ -193,12 +154,13 @@ fun CanvasView(
         }
     }
 
-    LaunchedEffect(vm.docWidth, vm.docHeight, viewW, viewH) {
-        val dw = vm.docWidth
-        val dh = vm.docHeight
-        if (dw > 0 && dh > 0 && viewW > 0 && viewH > 0) {
-            onFitScale(min(viewW.toFloat() / dw, viewH.toFloat() / dh) * 0.88f)
-        }
+    val fitToEdges = vm.fitCanvasToEdges
+    fun reportFitScale(width: Int, height: Int) {
+        CanvasFit.scale(width, height, vm.docWidth, vm.docHeight, fitToEdges)?.let(onFitScale)
+    }
+
+    LaunchedEffect(vm.docWidth, vm.docHeight, viewW, viewH, fitToEdges) {
+        reportFitScale(viewW, viewH)
     }
 
     // Document size changes (crop / preset switch) must recompute the
@@ -207,6 +169,18 @@ fun CanvasView(
         if (viewW > 0 && viewH > 0) {
             vm.setRenderViewport(viewW, viewH)
         }
+    }
+
+    LaunchedEffect(zoom.value, rotation.value, panX.value, panY.value, flipX, flipY) {
+        val detail = String.format(
+            java.util.Locale.US,
+            "{\"zoom\":%.4f,\"rotation\":%.2f,\"mirrorX\":%b,\"mirrorY\":%b}",
+            zoom.value,
+            rotation.value,
+            flipX,
+            flipY,
+        )
+        com.reverie.paint.core.plugin.PluginEvents.postThrottled("viewport.changed", detail, 100L)
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -298,11 +272,7 @@ fun CanvasView(
                     viewH = it.height
                     // 首次布局时 fitScale 还是初值, 真正的值要等上面的 LaunchedEffect 下一帧才算出来:
                     // 中间这一帧 canvasPose 用错的缩放, 瓦片/前缓冲和主画布对不上。先按新视口算好。
-                    val dw = vm.docWidth
-                    val dh = vm.docHeight
-                    if (dw > 0 && dh > 0 && it.width > 0 && it.height > 0) {
-                        onFitScale(min(it.width.toFloat() / dw, it.height.toFloat() / dh) * 0.88f)
-                    }
+                    reportFitScale(it.width, it.height)
                     vm.setRenderViewport(it.width, it.height)
                 }
                 .drawBehind {
@@ -328,7 +298,6 @@ fun CanvasView(
                 val _lr = layerRev
                 @Suppress("UNUSED_VARIABLE")
                 val _dr = displayRev
-                CanvasTouchView.activeTouchView = touchView
                 touchView.vm = vm
                 if (touchView.cursorBarrelRoll != vm.appliedBarrelRoll) {
                     touchView.cursorBarrelRoll = vm.appliedBarrelRoll

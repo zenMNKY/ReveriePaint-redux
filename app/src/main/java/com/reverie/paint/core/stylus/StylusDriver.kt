@@ -7,11 +7,10 @@ package com.reverie.paint.core.stylus
 import android.content.Context
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.model.Tool
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.model.GenericButtonKind
-import com.reverie.paint.model.GenericStylusProtocol
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.oppoPencilModel
 
 /**
@@ -197,102 +196,33 @@ class StylusDriver(
         return getActiveAdapter()?.flushPendingSingleClickOnTouchDown(vm, feedbackManager) ?: false
     }
 
-    /**
-     * Samsung Notes standard semantics: holding the side button while the pen
-     * touches down turns that stroke into a temporary eraser stroke.
-     * Hot-path safe: two bitmask reads, no allocation.
-     */
-    fun isSideButtonEraseActive(event: MotionEvent): Boolean {
-        val brand = cachedPrimaryBrand ?: run {
-            val d = detectDevices().firstOrNull()
-            cachedPrimaryBrand = d?.brand
-            d?.brand
-        }
-        val eraseAllowed = when (brand) {
-            StylusBrand.HUAWEI_MPENCIL -> vm.huaweiSideButtonErase
-            StylusBrand.HONOR_MAGIC_PENCIL -> vm.honorSideButtonErase
-            StylusBrand.SAMSUNG_SPEN -> vm.samsungSideButtonErase
-            StylusBrand.XIAOMI_STYLUS -> vm.xiaomiSideButtonErase
-            StylusBrand.VIVO_PENCIL -> vm.vivoSideButtonErase
-            StylusBrand.GENERIC -> vm.genericStylusEnabled && vm.genericSideButtonErase
-            else -> vm.huaweiSideButtonErase || vm.honorSideButtonErase || vm.samsungSideButtonErase || vm.xiaomiSideButtonErase || vm.vivoSideButtonErase || (vm.genericStylusEnabled && vm.genericSideButtonErase)
-        }
-        if (!eraseAllowed) return false
-        val activeAdapter = getActiveAdapter()
-        if (activeAdapter != null && activeAdapter.isSideButtonPressed) {
-            return true
-        }
-        val btn = event.buttonState
-        if (vm.genericStylusEnabled || brand == StylusBrand.GENERIC) {
-            return com.reverie.paint.model.GenericStylusProtocol.hasAnySideButtonBit(btn)
-        }
-        return (btn and (MotionEvent.BUTTON_STYLUS_PRIMARY or
-                MotionEvent.BUTTON_STYLUS_SECONDARY or
-                MotionEvent.BUTTON_SECONDARY or
-                MotionEvent.BUTTON_TERTIARY)) != 0
-    }
-
-    /**
-     * 按住笔键 + 拖动的画布导航: 当前按住的笔键若绑定了「按住平移 / 缩放画布」, 返回对应的临时工具
-     * (抓手 / 缩放), 否则返回 null。语义对应 Krita 的中键拖动平移、右键拖动缩放 (安卓上悬停拖动不可用, 需按住键落笔)。
-     *
-     * 主键 / 副键的识别优先用适配器自己追踪的状态 (含 KeyEvent 型笔键), 适配器未追踪时回退到
-     * MotionEvent.buttonState, 规则与通用适配器一致: 有 STYLUS_PRIMARY / STYLUS_SECONDARY 位时按它们,
-     * 否则 (数位板 / EMR) BUTTON_SECONDARY 视为主键, BUTTON_TERTIARY / BACK / FORWARD 视为副键。
-     * 绝不把 BUTTON_PRIMARY 视作笔键 (那是笔尖触屏)。
-     */
-    fun heldCanvasNavigationTool(event: MotionEvent): com.reverie.paint.model.Tool? {
-        val brand = cachedPrimaryBrand ?: run {
-            val d = detectDevices().firstOrNull()
-            cachedPrimaryBrand = d?.brand
-            d?.brand
-        }
-        // 各品牌「主 / 副 / 第三」笔键当前绑定的动作 id (第三键目前只有通用手写笔 / 数位板有)
-        val (primaryId, secondaryId, tertiaryId) = when (brand) {
-            StylusBrand.HUAWEI_MPENCIL -> Triple(vm.huaweiSingleClickAction, "none", "none")
-            StylusBrand.HONOR_MAGIC_PENCIL -> Triple(vm.honorSingleClickAction, "none", "none")
-            StylusBrand.SAMSUNG_SPEN -> Triple(vm.samsungSingleClickAction, "none", "none")
-            StylusBrand.XIAOMI_STYLUS -> Triple(vm.xiaomiPrimaryButtonAction, vm.xiaomiSecondaryButtonAction, "none")
-            StylusBrand.VIVO_PENCIL -> Triple(vm.vivoPrimaryClickAction, vm.vivoSecondaryClickAction, "none")
-            StylusBrand.GENERIC ->
-                if (vm.genericStylusEnabled) {
-                    Triple(vm.genericPrimaryButtonAction, vm.genericSecondaryButtonAction, vm.genericTertiaryButtonAction)
-                } else {
-                    Triple("none", "none", "none")
-                }
-            else -> Triple("none", "none", "none")
-        }
-        val primaryHold = StylusAction.fromActionId(primaryId).isHoldNavigation
-        val secondaryHold = StylusAction.fromActionId(secondaryId).isHoldNavigation
-        val tertiaryHold = StylusAction.fromActionId(tertiaryId).isHoldNavigation
-        if (!primaryHold && !secondaryHold && !tertiaryHold) return null
-
+    /** Resolve the temporary tool at contact start without switching the selected tool. */
+    internal fun heldTool(event: MotionEvent): Tool? {
         val adapter = getActiveAdapter()
-        var primaryDown = adapter?.isPrimaryButtonHeld == true
-        var secondaryDown = adapter?.isSecondaryButtonHeld == true
-        var tertiaryDown = adapter?.isTertiaryButtonHeld == true
-        if (!primaryDown && !secondaryDown && !tertiaryDown) {
-            // 适配器没有追踪到按键 (如 vivo 走标准 buttonState): 直接用通用手写笔协议解析 MotionEvent 按键位
-            val st = event.buttonState
-            val action = event.actionMasked
-            val actionButton = event.actionButton
-            val stylusChannel = GenericStylusProtocol.isStylusSpecificChannel(st, actionButton, false)
-            primaryDown = GenericStylusProtocol.isMotionButtonDown(GenericButtonKind.PRIMARY, st, action, actionButton, stylusChannel)
-            secondaryDown = GenericStylusProtocol.isMotionButtonDown(GenericButtonKind.SECONDARY, st, action, actionButton, stylusChannel)
-            tertiaryDown = GenericStylusProtocol.isMotionButtonDown(GenericButtonKind.TERTIARY, st, action, actionButton, stylusChannel)
+        if (adapter is GenericStylusAdapter) return adapter.heldTool(event, vm)
+        val buttons = event.buttonState
+        val pressed = buttons and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
+            MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY) != 0
+        if (!pressed && adapter?.isSideButtonPressed != true) return null
+        val brand = adapter?.brand ?: cachedPrimaryBrand ?: return null
+        val secondary = when (brand) {
+            StylusBrand.XIAOMI_STYLUS -> (adapter as? XiaomiStylusAdapter)?.secondaryHeld == true ||
+                buttons and (MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_SECONDARY) != 0
+            StylusBrand.VIVO_PENCIL ->
+                buttons and (MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_TERTIARY) != 0
+            else -> false
         }
-        val action = when {
-            primaryDown && primaryHold -> StylusAction.fromActionId(primaryId)
-            secondaryDown && secondaryHold -> StylusAction.fromActionId(secondaryId)
-            tertiaryDown && tertiaryHold -> StylusAction.fromActionId(tertiaryId)
-            else -> return null
-        }
-        return when (action) {
-            StylusAction.CANVAS_PAN_HOLD -> com.reverie.paint.model.Tool.PAN
-            StylusAction.CANVAS_ZOOM_HOLD -> com.reverie.paint.model.Tool.ZOOM
-            else -> null
-        }
+        return vm.physicalButtons.brandMapping(brand, secondary).temporaryTool
     }
+
+    fun isSideButtonEraseActive(event: MotionEvent): Boolean = heldTool(event) == Tool.ERASER
+
+    /**
+     * Hold-to-pan / hold-to-zoom: the temporary navigation tool while the pen button is held
+     * ("pan" / "zoom" contact mappings). Returns null when the held button maps to something else.
+     */
+    internal fun heldCanvasNavigationTool(event: MotionEvent): Tool? =
+        heldTool(event)?.takeIf { it == Tool.PAN || it == Tool.ZOOM }
 
     /**
      * Handle physical/bluetooth stylus key events.
@@ -430,10 +360,8 @@ class StylusDriver(
             else -> "none"
         }
         if (actionId.trim().equals("none", ignoreCase = true)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(actionId, source = "${detected?.brand?.name ?: "stylus"}_double_tap")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false
@@ -453,10 +381,8 @@ class StylusDriver(
             else -> "none"
         }
         if (actionId.trim().equals("none", ignoreCase = true)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(actionId, source = "${detected?.brand?.name ?: "stylus"}_single_click")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false

@@ -16,82 +16,7 @@ import com.reverie.paint.model.SettledTilePolicy
 import com.reverie.paint.model.collectAttachedMaskIndices
 import com.reverie.paint.model.computeOptimisticMoveRelative
 import com.reverie.paint.model.computeOptimisticMoveToGroup
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.util.zip.ZipFile
 
-/**
- * Thumbnail lookup with index+name double check: an index-keyed entry is
- * only trusted when the layer name currently at that index matches the
- * requested one (indexes shift after add/remove/move and stale entries
- * would show another layer's thumbnail on a blank layer). Falls back to
- * the name-keyed map, which also avoids the stale-index case.
- */
-internal fun PaintViewModel.thumbFor(
-    layerIndex: Int,
-    layerName: String,
-): Bitmap? {
-    val idxName = layerThumbIndexName[layerIndex]
-    if (idxName != null && idxName == layerName) {
-        val b = layerThumbStates[layerIndex]
-        if (b != null && !b.isRecycled) return b
-    }
-    val b = layerThumbByName[layerName]
-    return if (b != null && !b.isRecycled) b else null
-}
-
-/** 图层缩略图现在是否真的看得见: 完整图层面板, 或常驻的快捷图层小窗。
- *  刷新门控用它而不是只用 layerPanelOpen —— 小窗开着时同样需要缩略图。 */
-internal val PaintViewModel.layerThumbsVisible: Boolean
-    get() = layerPanelOpen || quickLayerWindowOpen || layerSelectPopupVisible
-
-internal fun PaintViewModel.clearLayerThumbs() {
-    layerThumbStates.clear()
-    layerThumbIndexName.clear()
-    layerThumbByName.clear()
-}
-
-private var thumbRefreshJob: Job? = null
-@Volatile
-private var isRefreshingThumbs = false
-
-/** 渲染中的刷新期间又来了请求: 收尾后补跑一次 (见 doRefreshLayerThumbs) */
-@Volatile
-private var thumbRefreshPending = false
-
-/** Thumbnail refresh debounce: thumbs are only visible in the layer panel,
- *  which is never open while actively painting, so we skip refreshes when
- *  the panel is closed, and render on-demand when the panel opens. */
-private const val THUMB_REFRESH_DEBOUNCE_MS = 1_000L
-
-/** 引擎忙时的延后轮询间隔与轮询次数上限 (最多等 3 秒) */
-private const val THUMB_DEFER_POLL_MS = 200L
-
-private const val THUMB_DEFER_MAX_TICKS = 15
-
-/**
- * 渲染线程是否正忙。缩略图必须占用同一个渲染线程逐层渲染, 抢在笔画前面会让
- * 思路: 重活推迟到交互停下来之后
- */
 internal fun PaintViewModel.engineBusy(): Boolean =
     // pendingCoreOps 在笔画批次排队与每次引擎操作期间都 >0 (比 strokeBatchQueued
     // 覆盖面更广), hQueued 则覆盖渲染线程消息队列里还压着的任务
@@ -106,152 +31,6 @@ internal fun PaintViewModel.findLayerAndAncestorIds(targetIndex: Int): Set<Long>
         isGroup = { list[it].isGroup },
     )
     return indices.mapNotNull { list.getOrNull(it)?.id }.toSet()
-}
-
-internal fun PaintViewModel.updatePendingThumbIds(onlyLayerIds: Set<Long>?) {
-    if (onlyLayerIds == null) {
-        pendingThumbRefreshAll = true
-        pendingThumbLayerIds = null
-    } else if (!pendingThumbRefreshAll) {
-        if (pendingThumbLayerIds == null) pendingThumbLayerIds = mutableSetOf()
-        pendingThumbLayerIds?.addAll(onlyLayerIds)
-    }
-}
-
-internal fun PaintViewModel.consumePendingThumbIds(): Set<Long>? {
-    if (pendingThumbRefreshAll) {
-        pendingThumbRefreshAll = false
-        pendingThumbLayerIds = null
-        return null
-    }
-    val ids = pendingThumbLayerIds
-    pendingThumbLayerIds = null
-    return ids
-}
-
-/** (Re)generate layer thumbnails on the render thread. Debounced; triggers
- *  inside the window keep postponing the refresh until the user pauses. */
-internal fun PaintViewModel.refreshLayerThumbs(
-    force: Boolean = false,
-    onlyLayerIds: Set<Long>? = null,
-) {
-    // 门控必须用 layerThumbsVisible (面板 dock 或快捷图层小窗任一可见),
-    // 否则打开工程后只有小窗开着时缩略图不刷新 -> 小窗空白 (见 7705b483)。
-    if (!force && !layerThumbsVisible) {
-        return
-    }
-    updatePendingThumbIds(onlyLayerIds)
-    // 正在落笔/液化/滤镜: 推迟到引擎空闲再刷, 别和笔画抢渲染线程
-    if (!force && engineBusy()) {
-        val vm = this
-        thumbRefreshJob?.cancel()
-        thumbRefreshJob =
-            viewModelScope.launch {
-                repeat(THUMB_DEFER_MAX_TICKS) {
-                    delay(THUMB_DEFER_POLL_MS)
-                    if (!vm.layerThumbsVisible) return@launch
-                    if (!vm.engineBusy()) {
-                        lastThumbRefreshNs = System.nanoTime()
-                        vm.doRefreshLayerThumbs(vm.consumePendingThumbIds())
-                        return@launch
-                    }
-                }
-                // 一直没闲下来也要刷一次, 否则面板会长期停留在旧缩略图
-                if (vm.layerThumbsVisible) {
-                    lastThumbRefreshNs = System.nanoTime()
-                    vm.doRefreshLayerThumbs(vm.consumePendingThumbIds())
-                }
-            }
-        return
-    }
-    val now = System.nanoTime()
-    if (!force && now - lastThumbRefreshNs < THUMB_REFRESH_DEBOUNCE_MS * 1_000_000L) {
-        thumbRefreshJob?.cancel()
-        thumbRefreshJob =
-            viewModelScope.launch {
-                delay(THUMB_REFRESH_DEBOUNCE_MS)
-                lastThumbRefreshNs = System.nanoTime()
-                if (layerThumbsVisible) {
-                    doRefreshLayerThumbs(consumePendingThumbIds())
-                }
-            }
-        return
-    }
-    lastThumbRefreshNs = now
-    doRefreshLayerThumbs(consumePendingThumbIds())
-}
-
-private fun PaintViewModel.doRefreshLayerThumbs(onlyLayerIds: Set<Long>? = null) {
-    if (isRefreshingThumbs) {
-        // 上一轮还在引擎线程上渲染: 直接 return 会把这次请求吞掉, 面板就停在
-        // 旧/空缩略图上直到下一次有人触发 (典型场景: 打开工程时面板已开, 面板
-        // 打开触发的刷新与 loadRevp 抢同一个引擎队列)。记一个待办, 等当前这轮
-        // 收尾后补跑一次。渐进刷新 (onlyLayerIds) 的待办集合由 consume 侧合并。
-        thumbRefreshPending = true
-        return
-    }
-    isRefreshingThumbs = true
-    runCore(render = false, after = {
-        isRefreshingThumbs = false
-        if (thumbRefreshPending) {
-            thumbRefreshPending = false
-            if (layerThumbsVisible) doRefreshLayerThumbs()
-        }
-    }) {
-        try {
-            val t0 = android.os.SystemClock.elapsedRealtime()
-            val n = ReverieCoreBridge.layerCount()
-            if (n <= 0) return@runCore
-            var rendered = 0
-            for (i in 0 until n) {
-                if (onlyLayerIds != null) {
-                    val id = ReverieCoreBridge.layerId(i)
-                    if (id !in onlyLayerIds) continue
-                }
-                // Rule 3 (Double-buffering): always allocate an independent back-buffer Bitmap (12KB)
-                // so the background engine thread never writes into a Bitmap actively drawn by UI/GPU
-                val bmp = Bitmap.createBitmap(56, 56, Bitmap.Config.ARGB_8888)
-                if (ReverieCoreBridge.renderLayerThumb(i, bmp)) {
-                    rendered++
-                    val idx = i
-                    val name = ReverieCoreBridge.layerName(idx)
-                    mainHandler.post {
-                        layerThumbStates[idx] = bmp
-                        layerThumbIndexName[idx] = name
-                        layerThumbByName[name] = bmp
-                    }
-                } else {
-                    bmp.recycle()
-                }
-            }
-            val activeNames = if (onlyLayerIds == null) {
-                (0 until n).mapTo(HashSet(n)) { ReverieCoreBridge.layerName(it) }
-            } else {
-                null
-            }
-            mainHandler.post {
-                val staleIndices = layerThumbStates.keys.filter { it >= n }
-                for (staleIdx in staleIndices) {
-                    layerThumbStates.remove(staleIdx)
-                    layerThumbIndexName.remove(staleIdx)
-                }
-                if (activeNames != null) {
-                    val staleNames = layerThumbByName.keys.filter { it !in activeNames }
-                    for (staleName in staleNames) {
-                        layerThumbByName.remove(staleName)
-                    }
-                }
-            }
-            PerfTrace.event(
-                "layerThumbs",
-                "layers" to n.toLong(),
-                "rendered" to rendered.toLong(),
-                "ms" to (android.os.SystemClock.elapsedRealtime() - t0),
-            )
-        } catch (t: Throwable) {
-            android.util.Log.e("PaintViewModel", "doRefreshLayerThumbs error", t)
-        }
-    }
 }
 
 internal fun PaintViewModel.notifyLayerChanged(
@@ -276,7 +55,6 @@ internal fun PaintViewModel.notifyLayerChanged(
     contentChanged: Boolean = true,
 ) {
     if (contentChanged) {
-        com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
         isModified = true
         hasPendingMajorOp = true
         triggerTimelapseCapture(isChanged = true)
@@ -292,6 +70,7 @@ internal fun PaintViewModel.notifyLayerChanged(
     // floating panel's chips re-highlight immediately after a toggle
     soloRawMode = ReverieCoreBridge.layerSoloRawMode()
     layerRevision++
+    if (contentChanged) com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
     // Structural/attribute changes can shift layer indexes and invalidate
     // index-keyed thumbnails, so force a fresh render (the 400ms throttle
     // would otherwise skip it and show another layer's stale thumbnail).
@@ -317,8 +96,8 @@ internal fun PaintViewModel.notifyLayerChanged(
     scheduleRender(immediate = immediateRender)
     // 撤回条刻度同步: undo/redo 之外的历史变化 (图层结构操作 / undoLimit 修剪
     // 等经本函数出口的路径) 也可能改变 undo/redo 计数, 撤回条显示期间补一次
-    // 镜像刷新 (2 个 O(1) JNI 整数读); 不可见时不调, 隐藏态由打开路径对齐。
-    if (undoBarVisible || collab.isActive) {
+    // 不可见时由下次打开路径对齐。
+    if (historySession.needsCounts) {
         refreshUndoCounts()
     }
 }
@@ -412,9 +191,7 @@ internal inline fun PaintViewModel.executeAddLayerSafely(
 }
 
 internal fun PaintViewModel.addLayer() {
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     clearLayerSelection()
     val defaultName = generateDefaultLayerName()
     Breadcrumbs.record("Layer", "Add layer: $defaultName")
@@ -439,6 +216,7 @@ internal fun PaintViewModel.importImageToNewLayer(
     layerName: String = "",
     onComplete: () -> Unit = {},
 ) {
+    val session = documentTasks
     clearLayerSelection()
     val defaultImportName = getString(R.string.layer_default_import_image).ifBlank { "Imported Image" }
     val finalName = layerName.ifBlank { defaultImportName }
@@ -449,6 +227,7 @@ internal fun PaintViewModel.importImageToNewLayer(
     }
     runCore(
         after = {
+            if (documentTasks !== session) return@runCore
             clearLayerSelection()
             notifyLayerChanged(pixelChanged = true)
             onComplete()
@@ -530,9 +309,7 @@ internal fun PaintViewModel.removeLayer(index: Int) {
         }
         return
     }
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     clearLayerSelection()
     cancelLayerContentFlash()
     if (active3DLayers.containsKey(target.id)) {
@@ -582,9 +359,7 @@ internal fun PaintViewModel.removeSelectedLayers() {
         return
     }
 
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     clearLayerSelection()
     cancelLayerContentFlash()
     for (layer in deletable) {
@@ -640,23 +415,18 @@ internal fun PaintViewModel.selectLayerById(layerId: Long) {
 }
 
 internal fun PaintViewModel.setCurrentLayer(i: Int) {
+    val newLayer = layers.getOrNull(i) ?: return
+    val targetLayerId = newLayer.id
+    val session = documentTasks
     Breadcrumbs.record("Layer", "Set current layer: $i")
-    val prevIdx = currentLayerIndex
-    val changed = prevIdx != i
+    val changed = currentLayerIndex != i
 
     currentLayerIndex = i
-    if (changed && (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection)) {
-        discardTransientTransformSelection()
-    }
-    // 选中索引会写进工程 (selectedLayerIndex), 所以记一笔"只差它没落盘": 不触发自动保存,
-    // 但软件切后台时的静默保存会顺带存上。同一个图层重复点击不算变化。
     if (changed) {
+        discardTransientTransformSelection()
+        // 选中索引随切后台时的静默保存落盘，不单独触发自动保存。
         selectionDirty = true
-        com.reverie.paint.core.plugin.PluginEvents.post("layer.activeChanged", i.toString())
     }
-
-    val newLayer = layers.getOrNull(i)
-    val targetLayerId = newLayer?.id
 
     if (com.reverie.paint.model.TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(
             isTypographyEditing = isTypographyEditing,
@@ -674,19 +444,32 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
 
     // 切层闪现提示: 短暂闪现新层内容, 帮用户确认当前画在哪一层
     // ("隐藏-查看-恢复"确认动作的自动化), 重复点当前层或隐藏层不触发
-    if (changed && layerFlashEnabled && newLayer?.visible == true) {
+    if (changed && layerFlashEnabled && newLayer.visible) {
         requestLayerContentFlash(i)
     }
 
-    if (newLayer != null && active3DLayers.containsKey(newLayer.id) && changed) {
+    if (changed && active3DLayers.containsKey(targetLayerId)) {
         // 进入 3D 参考图层时，清空引擎中可能留存的静止像素，完全交由实时 120Hz Canvas3DDrawer 接管
-        ensure3DLayerClearedInCore(newLayer.id)
+        ensure3DLayerClearedInCore(targetLayerId)
     }
     syncTextLayerToolLockState()
     // 纯选中: 不改内容, 不标脏、不拉自动保存引信 (见 notifyLayerChanged 注释)
-    runLayerCore(after = { notifyLayerChanged(forceThumbs = false, contentChanged = false) }) {
-        val coreIdx = if (targetLayerId != null) findCoreLayerIndexById(targetLayerId).takeIf { it >= 0 } ?: i else i
+    var confirmed = false
+    runLayerCore(after = {
+        if (session !== documentTasks) return@runLayerCore
+        notifyLayerChanged(forceThumbs = false, contentChanged = false)
+        // 异步切层期间可能发生重排或另一次切层。只发布仍选中目标的引擎索引。
+        val active = currentLayerIndex
+        if (changed && confirmed && layers.getOrNull(active)?.id == targetLayerId) {
+            com.reverie.paint.core.plugin.PluginEvents.post("layer.activeChanged", active.toString())
+        }
+    }) {
+        if (session !== documentTasks) return@runLayerCore
+        // 目标已删除时不能回退到旧下标，否则会选中补位的另一层。
+        val coreIdx = findCoreLayerIndexById(targetLayerId)
+        if (coreIdx < 0) return@runLayerCore
         ReverieCoreBridge.setCurrentLayer(coreIdx)
+        confirmed = ReverieCoreBridge.currentLayerIndex() == coreIdx
     }
 }
 
@@ -835,11 +618,17 @@ internal fun PaintViewModel.addGroupLayer() {
 internal fun PaintViewModel.copyLayer(i: Int) {
     if (isCopyingLayer) return
     if (!ensureCollabLayerTypeSupported(i)) return
+    val source = layers.getOrNull(i) ?: return
+    if (source.isGroup) {
+        if (i == panelRootGroupIdx || i == panelCrossContainerIdx) return
+        val panelId = panelIdForGroupRow(i)
+        if (panelId != null) duplicatePanel(panelId) else copyLayerGroup(source)
+        return
+    }
     isCopyingLayer = true
     clearLayerSelection()
-    val srcLayer = layers.getOrNull(i)
-    val src3DState = srcLayer?.let { active3DLayers[it.id] }
-    val srcTextState = srcLayer?.let { activeTextLayers[it.id] }
+    val src3DState = active3DLayers[source.id]
+    val srcTextState = activeTextLayers[source.id]
     runCore(after = {
         isCopyingLayer = false
         clearLayerSelection()
@@ -875,6 +664,12 @@ internal fun PaintViewModel.copyLayer(i: Int) {
 
 internal fun PaintViewModel.clearLayer(i: Int) {
     val layer = layers.getOrNull(i) ?: return
+    if (isHistoryBlockedByTransform || isQuickShapeEditing || isStrokeSessionActive ||
+        isFilterAdjustActive || historySession.busy || isBlockingLoading
+    ) {
+        showActionToast(R.string.layer_toast_finish_edit_before_clear, R.drawable.ic_clear_layer)
+        return
+    }
     if (layer.locked) {
         showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
         return
@@ -886,21 +681,31 @@ internal fun PaintViewModel.clearLayer(i: Int) {
         return
     }
     if (active3DLayers.containsKey(layer.id)) {
-        active3DLayers = active3DLayers - layer.id
+        // 像素撤销无法恢复 3D 模型和姿势，不能在清空时丢弃模型。
+        showActionToast(R.string.layer_toast_clear_3d_unsupported, R.drawable.ic_clear_layer)
+        return
     }
     if (activeTextLayers.containsKey(layer.id)) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
     }
     val isMask = LayerNodeType.isMask(layer.nodeType)
-    runLayerCore(after = {
+    val session = documentTasks
+    var cleared = false
+    runLayerCore(render = false, after = {
+        if (session !== documentTasks || !cleared) return@runLayerCore
         notifyLayerChanged(pixelChanged = true)
         showActionToast(
             if (isMask) R.string.layer_mask_toast_cleared else R.string.layer_toast_cleared,
-            R.drawable.ic_erase,
+            R.drawable.ic_clear_layer,
         )
     }) {
-        ReverieCoreBridge.clearLayer(i)
+        // 等待引擎队列时，文档或图层顺序可能已经改变。
+        if (session === documentTasks && i in 0 until ReverieCoreBridge.layerCount() &&
+            ReverieCoreBridge.layerId(i) == layer.id
+        ) {
+            cleared = ReverieCoreBridge.clearLayer(i)
+        }
     }
 }
 
@@ -1553,9 +1358,7 @@ internal fun PaintViewModel.setGroupPassThrough(
 }
 
 internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     val upper = layers.getOrNull(i)
     if (upper == null || upper.isBackground || upper.locked || upper.nodeType == LayerNodeType.ADJUSTMENT) {
         if (upper?.locked == true) {
@@ -1752,12 +1555,9 @@ internal fun PaintViewModel.cancelSoloIfSwitchingLayer() {
 
 
 internal fun PaintViewModel.selectionFromLayer(i: Int, mode: Int = 0) {
-    var ov: android.graphics.Bitmap? = null
-    var has = false
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = has && ov != null
+        selectionSession.overlay = ov
         com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
         notifyLayerChanged()
         if (hasSelection) {
@@ -1773,17 +1573,14 @@ internal fun PaintViewModel.selectionFromLayer(i: Int, mode: Int = 0) {
         }
     }) {
         val ok = ReverieCoreBridge.selectionFromLayer(i, mode)
-        has = ok && ReverieCoreBridge.hasSelection()
-        if (has) {
+        if (ok && ReverieCoreBridge.hasSelection()) {
             ov = buildSelectionOverlayLocked()
         }
     }
 }
 
 internal fun PaintViewModel.clearSelection() {
-    hasSelection = false
-    selectionOverlayBitmap = null
-    selectionOutlinePath = null
+    selectionSession.overlay = null
     runCore(render = false, after = {
         com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
         notifyLayerChanged()

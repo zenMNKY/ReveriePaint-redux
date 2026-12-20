@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
@@ -89,12 +90,14 @@ import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.launch
 import java.io.File
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 模板工程浏览与管理主视图 (支持左侧标签分类、右侧网格浏览、批量管理、卡片快捷操作与外部导入)。
@@ -404,7 +407,9 @@ fun TemplateStudioSection(
                     }
                 } else {
                     val gridCols = if (isWide) 3 else 2
+                    val templateGridState = rememberLazyGridState()
                     LazyVerticalGrid(
+                        state = templateGridState,
                         columns = GridCells.Fixed(gridCols),
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,6 +449,7 @@ fun TemplateStudioSection(
                             )
                         }
                     }
+                    ReTopRightScrollIndicator(gridState = templateGridState, topPadding = 6.dp, endPadding = 4.dp)
                 }
 
                 // 批量编辑浮动底栏
@@ -585,7 +591,7 @@ fun TemplateStudioSection(
     if (showBatchDeleteConfirm) {
         TemplateConfirmDialog(
             title = stringResource(R.string.template_batch_delete),
-            message = stringResource(R.string.template_batch_delete_confirm, selectedIds.size),
+            message = pluralStringResource(R.plurals.template_batch_delete_confirm, selectedIds.size, selectedIds.size),
             confirmText = stringResource(R.string.common_delete),
             onDismiss = { showBatchDeleteConfirm = false },
             onConfirm = {
@@ -639,7 +645,7 @@ private fun shareTemplateFilesBatch(context: Context, files: List<File>) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(
-            Intent.createChooser(intent, context.getString(R.string.template_batch_share_title, uris.size))
+            Intent.createChooser(intent, context.resources.getQuantityString(R.plurals.template_batch_share_title, uris.size, uris.size))
         )
     } catch (e: Exception) {
         Toast.makeText(
@@ -921,7 +927,7 @@ private fun TemplateCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "${template.width}×${template.height} • ${stringResource(R.string.template_layer_count_format, template.layerCount)}",
+                    text = "${template.width}×${template.height} • ${pluralStringResource(R.plurals.template_layer_count_format, template.layerCount, template.layerCount)}",
                     color = Morandi.subText,
                     fontSize = 11.sp,
                     maxLines = 1,

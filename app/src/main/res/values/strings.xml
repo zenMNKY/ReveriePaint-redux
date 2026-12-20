@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <!-- App & Common -->
-    <string name="app_name">ReveriePaint</string>
+    <string name="app_name" translatable="false">ReveriePaint</string>
     <string name="common_confirm">Confirm</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_none">None</string>
@@ -48,7 +48,7 @@
     <string name="pause">Pause</string>
     <string name="common_rename">Rename</string>
     <string name="brush_preset_custom_tag">Custom</string>
-    <string name="brush_preview_slider_value">%s</string>
+    <string name="brush_preview_slider_value" translatable="false">%s</string>
     <string name="blend_normal">Normal</string>
     <string name="blend_multiply">Multiply</string>
     <string name="blend_screen">Screen</string>
@@ -262,8 +262,14 @@
     <string name="gallery_badge_anim">Anim</string>
     <string name="gallery_time_just_now">Just now</string>
     <string name="gallery_status_autosave">Auto-saved draft</string>
-    <string name="gallery_stack_artworks_count">%d artworks</string>
-    <string name="gallery_stroke_count">%d strokes</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="one">%d artwork</item>
+        <item quantity="other">%d artworks</item>
+    </plurals>
+    <plurals name="gallery_stroke_count">
+        <item quantity="one">%d stroke</item>
+        <item quantity="other">%d strokes</item>
+    </plurals>
     <string name="gallery_action_open_stack">Open Stack</string>
     <string name="gallery_action_open_artwork">Open Artwork</string>
     <string name="gallery_action_replay">Timelapse</string>
@@ -285,7 +291,10 @@
     <string name="gallery_toast_cover_set">Stack cover set to \'%s\'</string>
     <string name="gallery_toast_cover_cleared">Stack cover reset</string>
     <string name="gallery_toast_moved_to_stack">Moved %1$d project(s) to \'%2$s\'</string>
-    <string name="gallery_toast_batch_duplicated">Duplicated %d artwork(s)</string>
+    <plurals name="gallery_toast_batch_duplicated">
+        <item quantity="one">Duplicated %d artwork</item>
+        <item quantity="other">Duplicated %d artwork(s)</item>
+    </plurals>
     <string name="gallery_dialog_choose_cover_title">Choose Stack Cover</string>
     <string name="gallery_cover_badge">Cover</string>
     <string name="gallery_drag_drop_to_stack">Drop to add into stack</string>
@@ -293,7 +302,7 @@
     <string name="gallery_drag_move_out">Drop to move out of stack</string>
     <string name="gallery_toast_stack_merged">Merged into new stack \'%s\'</string>
     <string name="gallery_toast_moved_out">Moved %d project(s) out of stack</string>
-    <string name="gallery_dimen_px">%1$d × %2$d</string>
+    <string name="gallery_dimen_px" translatable="false">%1$d × %2$d</string>
     <string name="gallery_action_details">Details</string>
     <string name="gallery_details_title">Project Details</string>
     <string name="gallery_details_dimensions">Dimensions</string>
@@ -391,7 +400,10 @@
     <string name="template_batch_deselect_all">Deselect All</string>
     <string name="template_batch_move_category">Move Category</string>
     <string name="template_batch_delete">Delete</string>
-    <string name="template_batch_delete_confirm">Are you sure you want to delete %d templates? This cannot be undone</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="one">Are you sure you want to delete %d template? This cannot be undone</item>
+        <item quantity="other">Are you sure you want to delete %d templates? This cannot be undone</item>
+    </plurals>
     <string name="template_batch_share">Share</string>
     <string name="template_action_create">Create Canvas</string>
     <string name="template_action_rename">Rename</string>
@@ -399,7 +411,10 @@
     <string name="template_action_export">Export &amp; Share</string>
     <string name="template_action_delete">Delete Template</string>
     <string name="template_search_hint">Search templates...</string>
-    <string name="template_layer_count_format">%d layers</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="one">%d layer</item>
+        <item quantity="other">%d layers</item>
+    </plurals>
     <string name="create_preset_current_screen">Current Screen</string>
     <string name="create_preset_current_screen_desc">Matches current device physical screen</string>
     <string name="create_preset_square_2k">Square 2K</string>
@@ -464,7 +479,10 @@
     <string name="create_adjust">Adjust</string>
     <string name="create_static_canvas">Static</string>
     <string name="create_anim_tag">Anim</string>
-    <string name="create_max_layers_desc">Up to %d layers</string>
+    <plurals name="create_max_layers_desc">
+        <item quantity="one">Up to %d layer</item>
+        <item quantity="other">Up to %d layers</item>
+    </plurals>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -477,6 +495,8 @@
     <string name="settings_privacy_advanced">Privacy &amp; Advanced</string>
     <string name="settings_privacy_advanced_sub">Crash telemetry, reference cache and developer options</string>
     <string name="settings_group_touch_stylus">Touch &amp; Stylus</string>
+    <string name="pigment_mixing">Pigment mixing</string>
+    <string name="pigment_mixing_hint">Simulate paint mixing when layering colors, painting with watercolors or smudging on the same layer. Takes effect with the next stroke and saves with this project.</string>
     <string name="settings_group_canvas_display">Display &amp; Color</string>
     <string name="settings_group_efficiency">Efficiency &amp; Aids</string>
     <string name="settings_group_advanced">Advanced Settings</string>
@@ -504,8 +524,8 @@
     <string name="settings_general_sub">Auto-save strategy, undo history limit, and exit preferences</string>
     <string name="settings_category_basic">Preferences</string>
     <string name="settings_category_storage_perf">Storage &amp; Performance</string>
-    <string name="settings_stylus">Stylus Settings</string>
-    <string name="settings_nav_stylus_sub">Stylus adaptation, haptic feedback, and global pressure curves</string>
+    <string name="settings_stylus">Stylus and buttons</string>
+    <string name="settings_nav_stylus_sub">Pen gestures, volume keys, pressure and feedback</string>
     <string name="settings_author_profile">Creator Profile</string>
     <string name="crash_share_log_title">Share Crash Diagnostics Log</string>
     <string name="crash_share_log_subject">ReveriePaint Crash Diagnostic Report</string>
@@ -552,8 +572,14 @@
     <string name="settings_schedule_mode_saver_desc">Capped render rate (up to 50-60fps) with higher batching, significantly reduces heat and battery drain</string>
     <string name="settings_max_undo_steps">Max Undo Steps</string>
     <string name="settings_max_undo_steps_sub">Upper limit of undo history; higher values allow longer undo chains</string>
-    <string name="settings_step_unit">%d steps</string>
-    <string name="settings_step_recommend">%d steps (Recommended)</string>
+    <plurals name="settings_step_unit">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="one">%d step (Recommended)</item>
+        <item quantity="other">%d steps (Recommended)</item>
+    </plurals>
     <string name="settings_minute_unit">%d min</string>
     <string name="settings_project_manage">Project Management</string>
     <string name="settings_prompt_save_exit">Prompt Save on Exit</string>
@@ -642,11 +668,18 @@
     <string name="tool_transform">Transform</string>
     <string name="tool_crop">Crop</string>
     <string name="tool_picker">Eyedropper</string>
+    <string name="picker_return_previous">Previous tool</string>
+    <string name="picker_return_brush">Brush</string>
+    <string name="picker_continue">Keep picking</string>
     <string name="tool_text">Text</string>
     <string name="tool_liquify">Liquify</string>
     <string name="tool_measure">Measure</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_stroke_width">Width</string>
+    <string name="tool_mixing_palette">Mixing Palette</string>
+    <string name="mixing_palette_normal">Normal</string>
+    <string name="mixing_palette_area">Paint, blend or pick a color</string>
+    <string name="floating_panel_resize">Drag to resize the panel</string>
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>
@@ -665,7 +698,10 @@
     <string name="project_loading_progress">Loading artwork...</string>
     <string name="project_share_chooser_single">Share Artwork: %s</string>
     <string name="project_share_failed">Share failed: %s</string>
-    <string name="project_share_chooser_batch">Batch Share (%d artworks)</string>
+    <plurals name="project_share_chooser_batch">
+        <item quantity="one">Batch Share (%d artwork)</item>
+        <item quantity="other">Batch Share (%d artworks)</item>
+    </plurals>
     <string name="project_share_batch_failed">Batch share failed: %s</string>
 
     <string name="layer_default_background">Background</string>
@@ -697,7 +733,10 @@
     <string name="toast_project_gallery_create_failed">Failed to create media library entry</string>
     <string name="toast_project_gallery_save_failed">Failed to save to gallery: %s</string>
     <string name="toast_project_import_single_success">Imported successfully: %s</string>
-    <string name="toast_project_import_multiple_success">Imported %d artworks successfully</string>
+    <plurals name="toast_project_import_multiple_success">
+        <item quantity="one">Imported %d artwork successfully</item>
+        <item quantity="other">Imported %d artworks successfully</item>
+    </plurals>
     <string name="toast_project_import_unsupported">Import failed: Unsupported file format</string>
     <string name="toast_project_decode_image_failed">Failed to decode image data</string>
     <string name="toast_project_import_image_failed">Failed to import image: %s</string>
@@ -849,7 +888,7 @@
     <string name="shortcut_def_zoom_in">Zoom In</string>
     <string name="shortcut_def_zoom_out">Zoom Out</string>
     <string name="shortcut_def_flip_canvas">View Flip Horizontal</string>
-    <string name="shortcut_def_rotate_canvas">Rotate Canvas</string>
+    <string name="shortcut_def_rotate_canvas">Rotate 90° Clockwise</string>
     <string name="shortcut_def_save_document">Save</string>
     <string name="shortcut_def_undo">Undo</string>
     <string name="shortcut_def_redo">Redo</string>
@@ -1000,7 +1039,10 @@
     <string name="shortcut_scheme_paste">Paste from clipboard</string>
     <string name="shortcut_scheme_pasted">Clipboard text pasted</string>
     <string name="shortcut_scheme_clipboard_empty">Clipboard has no usable text</string>
-    <string name="shortcut_import_success">Imported %1$d bindings</string>
+    <plurals name="shortcut_import_success">
+        <item quantity="one">Imported %1$d binding</item>
+        <item quantity="other">Imported %1$d bindings</item>
+    </plurals>
     <string name="shortcut_import_invalid">Scheme text not recognized</string>
     <string name="shortcut_default_binding">Default</string>
     <string name="shortcut_custom_binding">Customized</string>
@@ -1014,7 +1056,10 @@
     <string name="shortcut_conflict_message">Key %1$s is already used by</string>
     <string name="shortcut_conflict_replace">Replace</string>
     <string name="shortcut_conflict_keep">Cancel</string>
-    <string name="shortcut_conflict_count">%1$d actions have key conflicts</string>
+    <plurals name="shortcut_conflict_count">
+        <item quantity="one">%1$d action has key conflicts</item>
+        <item quantity="other">%1$d actions have key conflicts</item>
+    </plurals>
     <string name="shortcut_total_count">%1$d bindable actions</string>
     <string name="shortcut_custom_count">%1$d customized</string>
     <string name="shortcut_hold_temporary">Hold tool key for temporary use</string>
@@ -1022,7 +1067,7 @@
     <string name="shortcut_hold_temporary_hint">Hold this key to use the tool temporarily, release to switch back</string>
     <string name="shortcut_auto_repeat">Repeat while key held</string>
     <string name="shortcut_auto_repeat_desc">When off, holding a key triggers once</string>
-    <string name="shortcut_space_hint">Hold Space is fixed: temporary canvas pan</string>
+    <string name="shortcut_space_hint">By default, hold Space and drag to pan the canvas.</string>
     <string name="shortcut_reset_confirm_title">Reset All Shortcuts</string>
     <string name="shortcut_reset_confirm_desc">Clear all custom bindings and restore factory defaults</string>
     <string name="shortcut_add_alt_hint">Tap a key capsule to set primary and alternate keys</string>
@@ -1047,6 +1092,8 @@
     <string name="layer_lock">Lock Layer</string>
     <string name="layer_clear">Clear Contents</string>
     <string name="layer_toast_cleared">Layer content cleared</string>
+    <string name="layer_toast_finish_edit_before_clear">Finish the current edit before clearing the layer</string>
+    <string name="layer_toast_clear_3d_unsupported">Rasterize the 3D layer before clearing it</string>
 
     <!-- Animation -->
     <string name="anim_timeline">Timeline</string>
@@ -1092,7 +1139,10 @@
     <string name="anim_delete_frame">Delete</string>
     <string name="anim_multi_select">Select</string>
     <string name="anim_batch_exit">Exit</string>
-    <string name="anim_batch_selected_count">%d frames selected</string>
+    <plurals name="anim_batch_selected_count">
+        <item quantity="one">%d frame selected</item>
+        <item quantity="other">%d frames selected</item>
+    </plurals>
     <string name="anim_batch_hold_1">On 1s</string>
     <string name="anim_batch_hold_2">On 2s</string>
     <string name="anim_batch_hold_3">On 3s</string>
@@ -1106,10 +1156,33 @@
     <string name="anim_cycle_menu">Cycle…</string>
     <string name="anim_cycle_title">Exposure cycle</string>
     <string name="anim_cycle_range">Frames %1$d–%2$d</string>
-    <string name="anim_cycle_plays">×%1$d</string>
+    <string name="anim_cycle_plays" translatable="false">×%1$d</string>
     <string name="anim_cycle_existing">Existing cycles</string>
-    <string name="anim_cycle_item">%1$d–%2$d ×%3$d</string>
+    <string name="anim_cycle_item" translatable="false">%1$d–%2$d ×%3$d</string>
     <string name="anim_cycle_remove">Remove</string>
+    <string name="anim_motion">Motion</string>
+    <string name="anim_motion_add">Add key · %1$d</string>
+    <string name="anim_motion_delete">Delete key · %1$d</string>
+    <string name="anim_motion_prev">Previous motion key</string>
+    <string name="anim_motion_next">Next motion key</string>
+    <string name="anim_motion_pose">Drag to move · Drag the pivot to reposition it\nX %1$d   Y %2$d</string>
+    <string name="anim_motion_scale">Scale %1$d%%</string>
+    <string name="anim_motion_rotate">Rotate %1$d°</string>
+    <string name="anim_motion_linear">Linear</string>
+    <string name="anim_motion_in">Ease in</string>
+    <string name="anim_motion_out">Ease out</string>
+    <string name="anim_motion_smooth">Ease in-out</string>
+    <string name="anim_motion_hold">Hold</string>
+    <string name="anim_motion_custom">Custom</string>
+    <string name="anim_motion_curve_title">Custom easing</string>
+    <string name="anim_motion_curve_hint">Drag the handles to shape the transition to the next key.</string>
+    <string name="anim_motion_curve_start">Start</string>
+    <string name="anim_motion_curve_end">End</string>
+    <string name="anim_motion_curve_coords">X %1$.2f   Y %2$.2f</string>
+    <string name="anim_motion_curve_sample">Time %1$d%%   ·   Progress %2$d%%</string>
+    <string name="anim_motion_unavailable">Select an unlocked paint layer or group</string>
+    <string name="anim_motion_reset">Reset position</string>
+    <string name="anim_motion_error">Could not save the motion key</string>
     <string name="anim_camera_open">Camera keys</string>
     <string name="anim_camera_title">Camera (preview &amp; export)</string>
     <string name="anim_camera_enable">Enable camera</string>
@@ -1133,13 +1206,13 @@
     <string name="anim_autocolor_menu">Propagate colors</string>
     <string name="anim_autocolor_done">Colors propagated</string>
     <string name="anim_autocolor_none">No regions to fill</string>
-    <string name="export_anim_webp_name">WebP</string>
+    <string name="export_anim_webp_name" translatable="false">WebP</string>
     <string name="export_anim_webp_desc">Animated WebP, smaller than GIF with alpha</string>
     <string name="export_anim_webp_tag">ANIM</string>
     <string name="export_anim_webp_lossless">Lossless (keep alpha)</string>
     <string name="anim_fps">Framerate</string>
     <string name="anim_status_full">%1$dfps · %2$d frames · Frame %3$d</string>
-    <string name="anim_status_compact">%1$df · %2$d/%3$d</string>
+    <string name="anim_status_compact" translatable="false">%1$df · %2$d/%3$d</string>
     <string name="anim_settings">Animation Settings</string>
     <string name="anim_onion_backward">Backward Color</string>
     <string name="anim_onion_forward">Forward Color</string>
@@ -1168,7 +1241,10 @@
     <string name="home_dialog_delete_folder_confirm">Are you sure you want to delete folder \"%s\"? All artworks inside will also be permanently deleted. This cannot be undone</string>
     <string name="home_dialog_delete_project_confirm">Are you sure you want to delete artwork \"%s\"? The file will be permanently deleted. This cannot be undone</string>
     <string name="home_dialog_batch_delete_title">Batch Delete</string>
-    <string name="home_dialog_batch_delete_confirm">Are you sure you want to delete the selected %d items? This cannot be undone</string>
+    <plurals name="home_dialog_batch_delete_confirm">
+        <item quantity="one">Are you sure you want to delete the selected %d item? This cannot be undone</item>
+        <item quantity="other">Are you sure you want to delete the selected %d items? This cannot be undone</item>
+    </plurals>
     <string name="home_dialog_confirm_delete">Confirm Delete</string>
     <string name="home_dialog_delete_final_title">Final Confirmation</string>
     <string name="home_dialog_delete_final_desc">Deletion cannot be undone. Long-press the button below until it fills up to confirm</string>
@@ -1208,7 +1284,10 @@
     <string name="anim_settings_display">Display</string>
     <string name="anim_settings_thumbnails">Frame Thumbnails</string>
     <string name="anim_settings_audio">Audio</string>
-    <string name="anim_audio_with_playback">%d tracks · With playback</string>
+    <plurals name="anim_audio_with_playback">
+        <item quantity="one">%d track · With playback</item>
+        <item quantity="other">%d tracks · With playback</item>
+    </plurals>
     <string name="anim_audio_bar_label">Audio · %1$s</string>
     <string name="anim_audio_remove_title">Remove this audio clip?</string>
     <string name="anim_audio_remove_message">“%1$s” will be removed from the animation and current playback will stop. This cannot be undone</string>
@@ -1377,10 +1456,12 @@
     <string name="settings_layer_header_inherit_alpha_desc">Use inherit alpha for the layer panel header button instead of clipping mask</string>
     <string name="settings_brush_size_scales_with_canvas_title">Brush Max Size Follows Canvas</string>
     <string name="settings_brush_size_scales_with_canvas_desc">Automatically set maximum brush size to 1/2 of the canvas longer side</string>
+    <string name="settings_fit_canvas_to_edges">Fit canvas to screen edges</string>
+    <string name="settings_fit_canvas_to_edges_desc">Fit the whole canvas without extra margins. Floating toolbars stay on top.</string>
     <string name="settings_canvas_rotation">Rotate Canvas</string>
     <string name="settings_canvas_rotation_snap">Snap Rotation to Quarter Turns</string>
     <string name="settings_canvas_rotation_snap_off">Off</string>
-    <string name="settings_canvas_rotation_snap_format">±%d°</string>
+    <string name="settings_canvas_rotation_snap_format" translatable="false">±%d°</string>
     <string name="settings_magnification_interpolation">Interpolate Zoom</string>
     <string name="settings_pixel_grid">Pixel Grid When Zoomed</string>
     <string name="settings_undo_toast">Undo Notifications</string>
@@ -1430,7 +1511,10 @@
     <string name="quick_brush_max_length_desc">Panel scrolls when brush count exceeds this limit</string>
     <string name="quick_brush_add_tip">Tip: Star or long-press brushes in the Brush Panel to add favorites</string>
     <string name="quick_brush_open_brush_panel">Open Brush Panel</string>
-    <string name="quick_brush_count_format">%1$d brushes</string>
+    <plurals name="quick_brush_count_format">
+        <item quantity="one">%1$d brush</item>
+        <item quantity="other">%1$d brushes</item>
+    </plurals>
     <string name="quick_action_window_title">Quick Actions</string>
     <string name="quick_action_edit">Customize Quick Actions</string>
     <string name="quick_action_edit_desc">Reorder actions, add or remove items, and choose layout</string>
@@ -1448,7 +1532,10 @@
     <string name="quick_action_ui_scale">Panel Size</string>
     <string name="quick_action_max_length">Max Visible Actions</string>
     <string name="quick_action_max_length_desc">Scrolls automatically when action count exceeds this limit</string>
-    <string name="quick_action_count_format">%1$d items</string>
+    <plurals name="quick_action_count_format">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="quick_action_enabled_count">%1$d quick actions enabled</string>
     <string name="quick_action_all_added">All actions have been added</string>
     <string name="quick_action_add_all">Add All</string>
@@ -1503,7 +1590,7 @@
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCH Color</string>
-    <string name="quick_oklch_window_title">OKLCH</string>
+    <string name="quick_oklch_window_title" translatable="false">OKLCH</string>
     <string name="quick_action_toggle_quick_oklch">OKLCH Color</string>
     <string name="oklch_view_lc">Slice</string>
     <string name="oklch_view_wheel">Wheel</string>
@@ -1703,6 +1790,8 @@
     <string name="layer_move_into_group_title">Move into Group</string>
     <string name="layer_no_other_groups">No other layer groups in canvas</string>
     <string name="layer_op_rename">Rename</string>
+    <string name="layer_op_duplicate_group">Duplicate Group</string>
+    <string name="layer_group_copy_failed">Could not duplicate group</string>
     <string name="layer_op_delete_group">Delete Group</string>
     <string name="layer_op_merge_group">Merge Group</string>
     <string name="layer_op_lock_group">Lock Group</string>
@@ -1729,7 +1818,7 @@
     <string name="layer_add_group">Add Layer Group</string>
     <string name="layer_batch_delete">Delete Selected Layers</string>
     <string name="layer_batch_delete_undo">Batch Delete Layers</string>
-    <string name="layer_more_types">More Layer Types</string>
+    <string name="layer_more_types">More Layers</string>
     <string name="layer_menu_section_masks">Masks</string>
     <string name="layer_menu_section_layers">Layer Types</string>
     <string name="layer_menu_section_actions">Actions</string>
@@ -1829,6 +1918,9 @@
     <string name="selection_mode_add">Add</string>
     <string name="selection_mode_sub">Subtract</string>
     <string name="selection_mode_intersect">Intersect</string>
+    <string name="selection_erase">Erase</string>
+    <string name="selection_erase_description">Erase selected pixels</string>
+    <string name="selection_deselect">Deselect</string>
     <string name="selection_invert">Invert</string>
     <string name="selection_copy_new">Copy to New Layer</string>
     <string name="selection_copy_cur">Copy to Current Layer</string>
@@ -1847,8 +1939,18 @@
     <string name="selection_smooth">Smooth</string>
     <string name="selection_props">Props</string>
     <string name="selection_collapse">Collapse</string>
-    <string name="selection_count_points">%d pts</string>
-    <string name="selection_count_segments">%d segs</string>
+    <plurals name="selection_count_points">
+        <item quantity="one">%d pt</item>
+        <item quantity="other">%d pts</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="one">%d seg</item>
+        <item quantity="other">%d segs</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="one">%d vertex</item>
+        <item quantity="other">%d vertices</item>
+    </plurals>
     <string name="selection_submode_freehand">Freehand</string>
     <string name="selection_submode_polyline">Polyline</string>
     <string name="selection_submode_hybrid">Hybrid</string>
@@ -1914,7 +2016,10 @@
     <string name="brush_cat_import">Imported</string>
     <string name="brush_cat_custom">Custom</string>
     <string name="brush_library_title">Brush Library</string>
-    <string name="brush_presets_count">%d Presets</string>
+    <plurals name="brush_presets_count">
+        <item quantity="one">%d Preset</item>
+        <item quantity="other">%d Presets</item>
+    </plurals>
     <string name="brush_presets_loading">Loading brush library...</string>
     <string name="brush_presets_updating">Updating brush library...</string>
     <string name="brush_presets_updating_progress">Updating brush library (%1$d/%2$d)...</string>
@@ -2120,11 +2225,28 @@
     <string name="brush_studio_delete_brush">Delete Current Brush</string>
     <string name="brush_share_action">Share &amp; Export Brush</string>
     <string name="brush_share_title">Share Brush: %s</string>
+    <string name="brush_metadata_edit">Edit Brush Info</string>
+    <string name="brush_metadata_author_locked">Author (locked)</string>
+    <string name="brush_metadata_save_failed">Could not save brush information</string>
+    <string name="brush_bundle_title">Export Brush Bundle (%d)</string>
+    <string name="brush_bundle_hint">Leave the bundle author blank to use the brush authors. Each brush keeps its own credits.</string>
+    <string name="brush_bundle_name">Bundle name</string>
+    <string name="brush_bundle_author">Bundle author (optional)</string>
+    <string name="brush_bundle_description">Bundle description (optional)</string>
+    <string name="brush_bundle_exporting">Packing brushes…</string>
+    <string name="brush_export_saved">Brush bundle saved</string>
     <string name="brush_export_group_action">Export Brush Group (.bundle)</string>
     <string name="brush_share_group_title">Export Brush Group: %s</string>
     <string name="brush_group_empty_export">No brushes found in the current group to export</string>
     <string name="brush_export_group_failed">Failed to export brush group</string>
     <string name="brush_reset_action">Reset to Defaults</string>
+    <string name="brush_reset_dialog_msg">Reset \"%s\" to its defaults? This will clear your custom settings for this brush.</string>
+    <string name="brush_import_multiple_groups">Imported %1$d brushes into %2$d groups</string>
+    <string name="brush_studio_revert_failed">Could not restore the original brush settings</string>
+    <string name="brush_batch_delete_partial">Deleted %1$d brushes. Could not delete %2$d</string>
+    <string name="brush_group_delete_failed">Could not delete the brush group</string>
+    <string name="brush_reset_failed">Could not reset \"%s\"</string>
+    <string name="brush_delete_failed">Could not delete \"%s\"</string>
     <string name="brush_reset_toast">Restored \"%s\" to factory defaults</string>
     <string name="brush_share_failed">Failed to export brush: %s</string>
     <string name="brush_studio_scratchpad_clear">Clear</string>
@@ -2489,7 +2611,10 @@
     <string name="guide_symmetry_mode_mirrored">Kaleidoscope</string>
     <string name="guide_symmetry_rays">Symmetry Axes</string>
     <string name="guide_symmetry_rays_rotational_format">%d-fold Rotation</string>
-    <string name="guide_symmetry_rays_mirrored_format">%1$d Axes (%2$d Slices)</string>
+    <plurals name="guide_symmetry_rays_mirrored_format">
+        <item quantity="one">%1$d Axis (%2$d Slices)</item>
+        <item quantity="other">%1$d Axes (%2$d Slices)</item>
+    </plurals>
     <string name="guide_perspective_ray_density">Ray Density</string>
     <string name="guide_perspective_mode_3d">3D Grid</string>
     <string name="guide_perspective_mode_vanish">Vanishing Rays</string>
@@ -2535,7 +2660,10 @@
     <string name="timeline_shift_trace_next">Next</string>
     <string name="timeline_shift_trace_align">Gesture: Align</string>
     <string name="timeline_shift_trace_move_canvas">Gesture: Canvas</string>
-    <string name="timeline_span_tip">%1$d frames · 1\'s on %2$d</string>
+    <plurals name="timeline_span_tip">
+        <item quantity="one">%1$d frame · 1\'s on %2$d</item>
+        <item quantity="other">%1$d frames · 1\'s on %2$d</item>
+    </plurals>
 
     <!-- Replay & Dialogs -->
     <string name="replay_title">Timelapse</string>
@@ -2551,18 +2679,33 @@
     <string name="replay_loop">Loop Playback</string>
     <string name="replay_step_back">Previous frame (Long press for start)</string>
     <string name="replay_step_forward">Next frame (Long press for end)</string>
-    <string name="replay_export_frames_badge">%d frames</string>
-    <string name="replay_export_progress_frames">%1$d / %2$d frames</string>
+    <plurals name="replay_export_frames_badge">
+        <item quantity="one">%d frame</item>
+        <item quantity="other">%d frames</item>
+    </plurals>
+    <plurals name="replay_export_progress_frames">
+        <item quantity="one">%1$d / %2$d frame</item>
+        <item quantity="other">%1$d / %2$d frames</item>
+    </plurals>
     <string name="replay_export_range_frames_origin">%1$d frames · %2$s</string>
     <string name="replay_export_range_frames_timelapse">%1$d frames (timelapse to %2$ds)</string>
     <string name="contributors_title">Contributors</string>
     <string name="contributors_loading">Loading contributors...</string>
     <string name="contributors_load_failed">Failed to load</string>
-    <string name="contributors_total">%d contributors in total</string>
-    <string name="contributors_count">%d contributions</string>
+    <plurals name="contributors_total">
+        <item quantity="one">%d contributor in total</item>
+        <item quantity="other">%d contributors in total</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="one">%d contribution</item>
+        <item quantity="other">%d contributions</item>
+    </plurals>
     <string name="sponsor_title">Sponsors</string>
     <string name="sponsor_loading">Loading sponsor data...</string>
-    <string name="sponsor_total">%d sponsors</string>
+    <plurals name="sponsor_total">
+        <item quantity="one">%d sponsor</item>
+        <item quantity="other">%d sponsors</item>
+    </plurals>
     <string name="sponsor_disclaimer">Only sponsors for project creator LanRhyme on Afdian are shown here</string>
     <string name="sponsor_empty">No sponsors yet, waiting for supporters</string>
     <string name="sponsor_afdian_btn">Sponsor on Afdian</string>
@@ -2594,10 +2737,28 @@
     <string name="shape_star_inner_ratio">Inner Ratio</string>
     <string name="shape_fill_color">Fill</string>
     <string name="shape_stroke_color">Stroke</string>
+    <string name="shape_from_center">From center</string>
+    <string name="shape_from_center_short">Center</string>
+    <string name="shape_duplicate">Duplicate in place</string>
+    <string name="shape_duplicated">Original applied. Drag the copy to adjust it.</string>
+    <string name="shape_pivot">Pivot</string>
+    <string name="shape_pivot_auto">Automatic</string>
+    <string name="shape_pivot_top_left">Top left</string>
+    <string name="shape_pivot_top">Top</string>
+    <string name="shape_pivot_top_right">Top right</string>
+    <string name="shape_pivot_left">Left</string>
+    <string name="shape_pivot_center">Center</string>
+    <string name="shape_pivot_right">Right</string>
+    <string name="shape_pivot_bottom_left">Bottom left</string>
+    <string name="shape_pivot_bottom">Bottom</string>
+    <string name="shape_pivot_bottom_right">Bottom right</string>
     <string name="shape_keep_aspect">Aspect</string>
     <string name="shape_perfect_circle">Circle</string>
     <string name="shape_close">Close</string>
-    <string name="shape_node_count">%d Points</string>
+    <plurals name="shape_node_count">
+        <item quantity="one">%d Point</item>
+        <item quantity="other">%d Points</item>
+    </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_type_linear">Linear</string>
@@ -2647,13 +2808,13 @@
     <string name="enclose_fill_use_current_color">Use Current Brush Color</string>
 
     <!-- Stylus Settings & Hardware -->
-    <string name="stylus_settings_desc">Hardware adaptation, haptic audio and precision pressure mapping</string>
+    <string name="stylus_settings_desc">Choose what each button does and adjust how your pen draws.</string>
     <string name="stylus_touch_and_cursor">Touch &amp; Cursor</string>
     <string name="stylus_category_touch_prediction">Touch &amp; Prediction</string>
     <string name="stylus_category_cursor">Cursor &amp; Crosshair</string>
     <string name="stylus_pen_mode_desc">Disable finger drawing. One finger pans, two fingers zoom and rotate</string>
-    <string name="stylus_prediction_title">Ultra-low Latency Prediction</string>
-    <string name="stylus_prediction_desc">Reduce stroke latency with built-in software prediction to keep ink closer to the pen tip</string>
+    <string name="stylus_prediction_title">Front-Buffer Prediction</string>
+    <string name="stylus_prediction_desc">Reduces stroke latency with front-buffer rendering and software prediction; compatibility or crash issues may occur on some system environments</string>
     <string name="stylus_prediction_algo_hardware">Hardware SDK Algorithm</string>
     <string name="stylus_prediction_algo_hardware_desc">Leverages system and OEM SDK prediction (supports OPPO, vivo, HUAWEI, Xiaomi, etc.)</string>
     <string name="stylus_prediction_algo_software">App Software Algorithm</string>
@@ -2673,7 +2834,7 @@
     <string name="stylus_tip_offset_readout">Offset  X %1$d   Y %2$d  px</string>
     <string name="stylus_tip_offset_reset">Reset</string>
     <string name="stylus_tip_offset_step">Step</string>
-    <string name="stylus_tip_offset_step_unit">%1$d px</string>
+    <string name="stylus_tip_offset_step_unit" translatable="false">%1$d px</string>
     <string name="stylus_tip_offset_fine_hint">Press the arrows to shift the landing point. Applies to the stylus only, never to a mouse or a finger</string>
     <string name="stylus_tip_offset_up">Move landing point up</string>
     <string name="stylus_tip_offset_down">Move landing point down</string>
@@ -2709,14 +2870,17 @@
     <string name="stylus_curve_mapping_desc">Choose soft presets or adjust curve control points for personalized tactile response</string>
     <string name="stylus_pressure_smoothing_title">Pressure Smoothing</string>
     <string name="stylus_pressure_smoothing_desc">Smooth rapid pressure spikes in time to reduce sudden brush size jumps, independent of stroke stabilization</string>
-    <string name="stylus_brand_devices">Adapted Stylus Hardware</string>
-    <string name="stylus_oppo_features">Body gestures, touch slide &amp; realistic haptic vibration config</string>
-    <string name="stylus_huawei_features">Body double-tap, side button mappings &amp; NearLink/Bluetooth pressure</string>
-    <string name="stylus_honor_features">Double-tap gestures, foldable pen side key, and haptic vibration feedback</string>
-    <string name="stylus_samsung_features">Side button mappings &amp; haptic feedback config</string>
-    <string name="stylus_xiaomi_features">Writing, screenshot and focus button mapping, hold-to-erase and tactile feedback</string>
-    <string name="stylus_vivo_features">Body double-tap, writing vibration and ultra-low-latency stroke prediction</string>
-    <string name="stylus_generic_features">Standard Android pressure, tilt, 3 side/tail buttons &amp; double-tap protocol</string>
+    <string name="stylus_brand_devices">Pens and drawing tablets</string>
+    <string name="stylus_other_devices">Other devices</string>
+    <string name="stylus_all_devices">All devices</string>
+    <string name="stylus_device_enabled">Enabled</string>
+    <string name="stylus_oppo_features">Barrel taps, swipes and haptics</string>
+    <string name="stylus_huawei_features">Double-tap, squeeze or side button by model</string>
+    <string name="stylus_honor_features">Barrel taps or a physical side button</string>
+    <string name="stylus_samsung_features">Side button and Air actions</string>
+    <string name="stylus_xiaomi_features">Writing, screenshot and focus buttons or barrel gestures</string>
+    <string name="stylus_vivo_features">Barrel taps, side buttons and feedback</string>
+    <string name="stylus_generic_features">Side and tail buttons on standard Android pens</string>
     <string name="stylus_cursor_mode_none">Hidden</string>
     <string name="stylus_cursor_mode_drawing">While Painting</string>
     <string name="stylus_cursor_mode_hover">While Hovering</string>
@@ -2856,13 +3020,13 @@
     <string name="stylus_xiaomi_hint">Tip: Long-pressing Focus key activates HyperOS system laser pointer; set to None to forward key events to app keyboard shortcuts</string>
 
     <!-- Generic Stylus -->
-    <string name="stylus_generic_title">Generic Stylus Settings</string>
+    <string name="stylus_generic_title">Generic stylus</string>
     <string name="stylus_generic_device_enabled_named">Generic Stylus (%s · Mapping Enabled)</string>
     <string name="stylus_generic_device_enabled">Generic Stylus (3-Button / Double-Tap Mapping Enabled)</string>
     <string name="stylus_generic_device_disabled_named">Generic Stylus (%s · Buttons Disabled)</string>
     <string name="stylus_generic_device_disabled">Generic Stylus (Standard Protocol · Buttons Disabled)</string>
-    <string name="stylus_generic_enable_protocol">Enable Generic Button Mapping</string>
-    <string name="stylus_generic_enable_protocol_desc">Enable 3-button, tail key, double-tap, and hold-to-erase mapping for third-party Android / EMR / HID styluses; takes over button dispatch when enabled</string>
+    <string name="stylus_generic_enable_protocol">Use generic pen controls</string>
+    <string name="stylus_generic_enable_protocol_desc">Overrides brand controls for Android, EMR and Bluetooth pens.</string>
     <string name="stylus_generic_side_key">Side Button Behavior</string>
     <string name="stylus_generic_key_mapping">Buttons &amp; Double-Tap Mappings</string>
     <string name="stylus_generic_primary_action">Button 1 Single-Click (Barrel 1)</string>
@@ -2874,14 +3038,14 @@
     <string name="stylus_generic_hold_eraser_desc">Hold any barrel button while contacting screen to temporarily switch to eraser</string>
     <string name="stylus_generic_haptics">Haptic Feedback on Trigger</string>
     <string name="stylus_generic_haptics_desc">Provide transient tactile feedback when a side button or double-tap action fires</string>
-    <string name="stylus_generic_physical_eraser">Physical Eraser Tip (TOOL_TYPE_ERASER)</string>
-    <string name="stylus_generic_physical_eraser_desc">Supports styluses with physical eraser tail (e.g. Staedtler Noris Digital, Surface Pen, Wacom EMR) flip-to-erase</string>
-    <string name="stylus_generic_hw_status">Detected Stylus Telemetry</string>
+    <string name="stylus_generic_physical_eraser">Eraser end</string>
+    <string name="stylus_generic_physical_eraser_desc">Turn the pen over to erase if it has a physical eraser on the end.</string>
+    <string name="stylus_generic_hw_status">Pen status and capabilities</string>
     <string name="stylus_generic_hw_device">Stylus Device</string>
     <string name="stylus_generic_hw_not_connected">No active stylus detected (touch screen with pen or pair Bluetooth stylus to inspect)</string>
     <string name="stylus_generic_hw_battery">Battery Level</string>
     <string name="stylus_generic_hw_battery_charging">%d%% (Charging)</string>
-    <string name="stylus_generic_hw_battery_pct">%d%%</string>
+    <string name="stylus_generic_hw_battery_pct" translatable="false">%d%%</string>
     <string name="stylus_generic_hw_battery_unknown">Not reported by system</string>
     <string name="stylus_generic_hw_axes">Supported Axes</string>
     <string name="stylus_generic_hw_axis_pressure">Pressure</string>
@@ -2889,7 +3053,7 @@
     <string name="stylus_generic_hw_axis_orientation">Orientation</string>
     <string name="stylus_generic_hw_axis_rotation">Barrel Rotation (RZ)</string>
     <string name="stylus_generic_hw_axis_distance">Hover Distance</string>
-    <string name="stylus_generic_hint">Tip: Double-tap supports both hardware barrel double-tap keys and fast double-clicks on Button 1 (set to None for zero-delay Button 1 single clicks; unmapped keys pass through to app shortcuts)</string>
+    <string name="stylus_generic_hint">Hardware barrel double-taps use the first button’s double-click action. Unassigned buttons pass through to shortcuts.</string>
 
     <!-- Universal Graphics Tablet (USB / PenTablet) -->
     <string name="tablet_row_title">Graphics Tablet (USB / PenTablet)</string>
@@ -3062,7 +3226,7 @@
     <string name="about_oss_group_app">App &amp; Kotlin Dependencies</string>
     <string name="about_oss_group_assets">Bundled Assets</string>
     <string name="about_oss_hint">Tap an entry to open the project homepage</string>
-    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later</string>
+    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later with the ReveriePaint Plugin Exception v1.0</string>
     <string name="about_oss_desc_krita">Professional raster graphics engine providing layers, brush pipeline, filters and color management</string>
     <string name="about_oss_desc_qt">Cross-platform C++ application and graphics framework, the runtime base of the engine</string>
     <string name="about_oss_desc_kf6">KDE base libraries used by Krita, including config, archive, i18n and widgets</string>
@@ -3084,7 +3248,7 @@
     <string name="about_oss_desc_androidx">Android platform extensions including Core, Lifecycle, Activity and Glance widgets</string>
     <string name="about_oss_desc_haze">Fast GPU glassmorphism and background blur for Compose</string>
     <string name="about_oss_desc_okhttp">HTTP client used for update checks, sync and telemetry</string>
-    <string name="about_oss_desc_onnx">On-device neural network inference runtime driving AI assisted features such as smart shading</string>
+    <string name="about_oss_desc_onnx">On-device model inference runtime for plugins</string>
     <string name="about_oss_desc_kotlin">Kotlin standard library and coroutines</string>
     <string name="about_oss_desc_lxgw">Bundled interface font</string>
     <string name="about_oss_desc_kritares">Bundled brush tips, textures and presets from the Krita default resources, attributed to David Revoy, Ramon Miranda and the Blender Foundation under CC-BY 3.0</string>
@@ -3166,8 +3330,8 @@
     <string name="sponsor_prompt_action_view_list">Sponsors</string>
     <string name="sponsor_prompt_next_time">Maybe Later</string>
     <string name="sponsor_prompt_never">Already Supported / Don\'t Remind</string>
-    <string name="sponsor_prompt_stamp_studio">REVERIE</string>
-    <string name="sponsor_prompt_stamp_year">EST. 2026</string>
+    <string name="sponsor_prompt_stamp_studio" translatable="false">REVERIE</string>
+    <string name="sponsor_prompt_stamp_year" translatable="false">EST. 2026</string>
     <string name="sponsor_prompt_toast_suppressed">Sponsorship reminders disabled, thank you for your support</string>
 
     <!-- Star Prompt Dialog -->
@@ -3199,9 +3363,18 @@
     <string name="stats_day_detail">%1$s · Drawing time %2$s · %3$s strokes</string>
     <string name="stats_hours_mins">%1$d h %2$d m</string>
     <string name="stats_mins_only">%1$d min</string>
-    <string name="stats_days_unit">%1$d days</string>
-    <string name="stats_times_unit">%1$d times</string>
-    <string name="stats_canvases_unit">%1$d works</string>
+    <plurals name="stats_days_unit">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="one">%1$d work</item>
+        <item quantity="other">%1$d works</item>
+    </plurals>
     <string name="stats_strokes_unit">%1$s strokes</string>
     <string name="stats_day_mon">Mon</string>
     <string name="stats_day_wed">Wed</string>
@@ -3237,14 +3410,14 @@
     <string name="theme_style_warm_earthy_desc">Warm muted earthen and organic paper tone</string>
     <string name="theme_style_vibrant_glow">Vibrant</string>
     <string name="theme_style_vibrant_glow_desc">Deep rich contrast with luminous glass accents</string>
-    <string name="theme_monet_title">Monet Dynamic Color</string>
+    <string name="theme_monet_title">Monet wallpaper colors</string>
     <string name="theme_monet_summary">Extract theme colors dynamically from system wallpaper and Material You</string>
     <string name="theme_monet_unsupported">Requires Android 12 or above</string>
     <string name="theme_category_accent">Primary Color</string>
     <string name="theme_accent_palette_monet">Preset Tones (Managed by Monet)</string>
     <string name="theme_accent_palette">Accent Palette</string>
-    <string name="theme_monet_override_hint">Tap a color below to disable Monet and apply the specified Morandi color</string>
-    <string name="theme_accent_desc">Applied to buttons, sliders, and highlight colors, low-saturation Morandi colors by default</string>
+    <string name="theme_monet_override_hint">Choose a color below to use it instead of your wallpaper for the theme</string>
+    <string name="theme_accent_desc">Monet adapts your chosen color to light and dark modes for buttons, sliders and highlights</string>
     <string name="theme_category_canvas_bg">Canvas Workspace Background</string>
     <string name="theme_canvas_bg_title">Workspace Background</string>
     <string name="theme_canvas_bg_desc">Customize the workspace color surrounding the canvas in painting and replay</string>
@@ -3285,6 +3458,12 @@
     <string name="theme_ui_scale_desc">Scale toolbars, top bar, and floating panels around the canvas</string>
     <string name="theme_quick_slider_height_title">Side Slider Panel Length</string>
     <string name="theme_quick_slider_height_desc">Adjust the length of brush size and opacity sliders in the bottom-left panel</string>
+    <string name="layout_quick_slider_style_title">Side Slider Style</string>
+    <string name="layout_quick_slider_style_desc">Switch visual style of brush size, opacity, and flow sliders</string>
+    <string name="layout_quick_slider_style_classic">Classic</string>
+    <string name="layout_quick_slider_style_pill">Knob</string>
+    <string name="layout_quick_slider_style_pill_fill">Filled</string>
+    <string name="layout_quick_slider_style_capy" translatable="false">Capy</string>
     <string name="theme_corner_scale_title">UI Corner Radius</string>
     <string name="theme_corner_scale_desc">Adjust global corner roundness for panels, cards, and dialogs</string>
     <string name="theme_left_hand_mode_title">Left-Handed Mode</string>
@@ -3329,6 +3508,7 @@
     <string name="floating_topbar_shortcuts_desc">Add quick action buttons to the floating top bar capsule</string>
     <string name="floating_topbar_shortcuts_btn">Configure Shortcuts</string>
     <string name="floating_topbar_shortcuts_count">%1$d shortcut actions added</string>
+    <string name="floating_topbar_browse_actions">Browse all actions</string>
     <string name="floating_topbar_shortcuts_empty">No shortcuts added yet. Tap to configure</string>
     <string name="floating_topbar_shortcuts_add_title">Available Shortcuts</string>
     <string name="floating_topbar_shortcuts_added_title">Added Shortcuts (Order)</string>
@@ -3388,10 +3568,19 @@
     <string name="curves_delete_point">Delete Point</string>
     <string name="curves_hint">Tap to add control points, drag to adjust smoothly</string>
     <string name="curves_reset_channel">Reset Channel</string>
-    <string name="filter_multi_layers_format">%1$s (%2$d Layers)</string>
-    <string name="filter_library_multi_layers">Filter Library (%d Layers)</string>
+    <plurals name="filter_multi_layers_format">
+        <item quantity="one">%1$s (%2$d Layer)</item>
+        <item quantity="other">%1$s (%2$d Layers)</item>
+    </plurals>
+    <plurals name="filter_library_multi_layers">
+        <item quantity="one">Filter Library (%d Layer)</item>
+        <item quantity="other">Filter Library (%d Layers)</item>
+    </plurals>
     <string name="filter_library_title">Filter Library</string>
-    <string name="filter_count_format">%d filters</string>
+    <plurals name="filter_count_format">
+        <item quantity="one">%d filter</item>
+        <item quantity="other">%d filters</item>
+    </plurals>
     <string name="common_apply">Apply</string>
     <string name="toast_fill_inside_canvas">Please fill within the canvas bounds</string>
 
@@ -3426,15 +3615,27 @@
     <string name="export_format_png_seq_name">PNG Sequence</string>
     <string name="export_format_png_seq_desc">Lossless transparent PNG frames archive for compositing</string>
     <string name="export_format_png_seq_tag">Frame Sequence</string>
-    <string name="export_anim_fps_frames_format">%1$d fps · %2$d frames total</string>
+    <plurals name="export_anim_fps_frames_format">
+        <item quantity="one">%1$d fps · %2$d frame total</item>
+        <item quantity="other">%1$d fps · %2$d frames total</item>
+    </plurals>
     <string name="export_dimensions_pixels_format">%1$d × %2$d px</string>
-    <string name="export_anim_all_frames_range_format">All valid frames: 1 ~ %1$d (%1$d frames)</string>
-    <string name="export_anim_custom_frames_range_format">Custom range: %1$d ~ %2$d (%3$d frames)</string>
+    <plurals name="export_anim_all_frames_range_format">
+        <item quantity="one">All valid frames: 1 ~ %1$d (%1$d frame)</item>
+        <item quantity="other">All valid frames: 1 ~ %1$d (%1$d frames)</item>
+    </plurals>
+    <plurals name="export_anim_custom_frames_range_format">
+        <item quantity="one">Custom range: %1$d ~ %2$d (%3$d frame)</item>
+        <item quantity="other">Custom range: %1$d ~ %2$d (%3$d frames)</item>
+    </plurals>
     <string name="export_anim_frames_unlimited_tip">Animation supports unlimited frames; exports all drawn frames by default</string>
     <string name="export_mp4_no_alpha_tip">MP4 video does not support transparent background</string>
     <string name="export_alpha_channel_tip">Hide canvas background layer and export Alpha channel</string>
     <string name="export_anim_preparing">Preparing…</string>
-    <string name="export_anim_frame_progress_format">%1$d / %2$d frames</string>
+    <plurals name="export_anim_frame_progress_format">
+        <item quantity="one">%1$d / %2$d frame</item>
+        <item quantity="other">%1$d / %2$d frames</item>
+    </plurals>
     <string name="export_anim_range_playback">Playback</string>
     <string name="export_anim_playback_range_format">Playback range: %1$d ~ %2$d (%3$d frames)</string>
     <string name="export_anim_bg_color">Background Color</string>
@@ -3660,6 +3861,7 @@
     <string name="create_expected_max_layers">Estimated Max Layers</string>
     <string name="create_preset_default_title_format">Preset %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">Custom Preset · %s</string>
+    <string name="create_pigment_mixing_hint">Mix paint when layering or smudging</string>
     <string name="create_anim_canvas_title">Animation Canvas</string>
     <string name="create_anim_timeline_active">Timeline</string>
     <string name="create_anim_single_frame">Static Frame</string>
@@ -3667,7 +3869,10 @@
     <string name="create_custom_badge">Custom</string>
     <string name="create_no_saved_presets_title">No Saved Presets</string>
     <string name="create_no_saved_presets_desc">Configure your canvas size in Custom and save it as a preset to access anytime</string>
-    <string name="create_preset_stat_format">%1$d DPI · %2$d Layers</string>
+    <plurals name="create_preset_stat_format">
+        <item quantity="one">%1$d DPI · %2$d Layer</item>
+        <item quantity="other">%1$d DPI · %2$d Layers</item>
+    </plurals>
     <string name="create_dpi_label">Resolution (DPI)</string>
     <string name="create_unit_px">Pixels (PX)</string>
     <string name="create_unit_mm">Millimeters (mm)</string>
@@ -3721,7 +3926,10 @@
     <string name="selection_toast_deleted">Selection deleted</string>
     <string name="selection_rename_title">Rename Selection</string>
     <string name="selection_rename_hint">Enter selection name</string>
-    <string name="selection_count_label">%d selections</string>
+    <plurals name="selection_count_label">
+        <item quantity="one">%d selection</item>
+        <item quantity="other">%d selections</item>
+    </plurals>
     <string name="selection_bottom_action_save">Save Selection</string>
 
     <!-- Theme Selection Mask Settings -->
@@ -3931,7 +4139,7 @@
     <string name="backup_progress_inspecting">Inspecting backup archive…</string>
     <string name="backup_progress_exporting">Packaging backup…</string>
     <string name="backup_progress_restoring">Restoring data…</string>
-    <string name="backup_progress_count">%1$d / %2$d (%3$d%%)</string>
+    <string name="backup_progress_count" translatable="false">%1$d / %2$d (%3$d%%)</string>
     <string name="backup_export_btn">Export Backup File</string>
     <string name="backup_action_restore_confirm">Start Restore</string>
     <string name="backup_export_success_toast">Backup exported successfully</string>
@@ -3942,7 +4150,10 @@
     <string name="backup_restore_failed_toast">Failed to restore data</string>
     <string name="backup_outcome_title">Restore Summary</string>
     <string name="backup_outcome_subtitle_ok">Selected modules have been restored and applied</string>
-    <string name="backup_outcome_subtitle_errors">Restore completed with %1$d warning(s) or error(s)</string>
+    <plurals name="backup_outcome_subtitle_errors">
+        <item quantity="one">Restore completed with %1$d warning or error</item>
+        <item quantity="other">Restore completed with %1$d warning(s) or error(s)</item>
+    </plurals>
     <string name="backup_outcome_done">Done</string>
     <string name="backup_outcome_projects">Artworks: %1$d restored (copies %2$d, skipped %3$d)</string>
     <string name="backup_outcome_autosaves">Autosaves: %1$d drafts, %2$d history snapshots</string>
@@ -3952,7 +4163,10 @@
     <string name="backup_outcome_shortcuts">Shortcuts &amp; stylus mappings restored</string>
     <string name="backup_outcome_references">References: %1$d images, %2$d fonts, %3$d 3D models</string>
     <string name="backup_outcome_timelapse">Timelapse frames restored: %1$d</string>
-    <string name="backup_outcome_checksum_mismatch">Checksum verification failed for %1$d file(s)</string>
+    <plurals name="backup_outcome_checksum_mismatch">
+        <item quantity="one">Checksum verification failed for %1$d file</item>
+        <item quantity="other">Checksum verification failed for %1$d file(s)</item>
+    </plurals>
     <string name="backup_outcome_errors_title">Issues</string>
     <string name="backup_outcome_none">No new items were written</string>
 
@@ -3999,6 +4213,22 @@
     <string name="settings_smoothing_mode_off">Off</string>
     <string name="settings_smoothing_mode_basic">Basic</string>
     <string name="settings_smoothing_mode_weighted">Weighted (Krita)</string>
+    <string name="settings_smoothing_mode_dynamic">Dynamic (Krita)</string>
+    <string name="settings_smoothing_mode_stabilizer">Stabilizer (Krita)</string>
+    <string name="settings_smoothing_mode_pixel">Pixel perfect</string>
+    <string name="settings_smoothing_strength">Strength</string>
+    <string name="settings_smoothing_mass">Mass</string>
+    <string name="settings_smoothing_drag">Drag</string>
+    <string name="settings_smoothing_dynamic_hint">More mass adds inertia. More drag reduces overshoot on turns.</string>
+    <string name="settings_smoothing_samples">Samples</string>
+    <string name="settings_smoothing_delay">Delay radius</string>
+    <string name="settings_smoothing_finish">Finish curve on lift</string>
+    <string name="settings_smoothing_sensors">Smooth pressure, tilt and rotation</string>
+    <string name="settings_smoothing_delay_hint">The brush waits until the pen moves beyond the delay radius. Set it to zero for an immediate response.</string>
+    <string name="settings_smoothing_pixel_hint">Snap to pixel centers and remove extra corner pixels. Best with a 1 px pixel brush.</string>
+    <string name="settings_smoothing_speed">Speed at minimum distance</string>
+    <string name="settings_smoothing_speed_hint">Faster strokes use the minimum distance. Slower strokes use the maximum distance.</string>
+    <string name="settings_smoothing_speed_value">%1$s px/ms</string>
     <string name="settings_smoothing_distance">Distance</string>
     <string name="settings_smoothing_distance_min">Min Distance</string>
     <string name="settings_smoothing_distance_max">Max Distance</string>
@@ -4013,16 +4243,22 @@
     <string name="liquify_push_right">Push right</string>
     <string name="liquify_hardness">Hardness</string>
     <string name="project_copying_progress">Copying artworks (%1$d/%2$d)</string>
-    <string name="project_copy_result">Copied %1$d artworks, %2$d failed</string>
+    <plurals name="project_copy_result">
+        <item quantity="one">Copied %1$d artwork, %2$d failed</item>
+        <item quantity="other">Copied %1$d artworks, %2$d failed</item>
+    </plurals>
     <string name="quick_shape_setting">QuickShape</string>
-    <string name="quick_shape_setting_hint">Draw with the brush, hold still, then lift to edit\nInactive with drawing assistance or airbrush</string>
+    <string name="quick_shape_setting_hint">Hold to snap, then drag to adjust or lift to edit</string>
+    <string name="quick_shape_equilateral">Equilateral</string>
+    <string name="quick_shape_edit_action">Edit %1$s</string>
     <string name="quick_shape_ready">Shape recognized — lift to edit</string>
+    <string name="quick_shape_drag_hint">%1$s · Drag to adjust</string>
     <string name="quick_shape_context_changed">Canvas changed; shape editing ended</string>
     <string name="quick_shape_failed">Could not draw the shape. Retry or keep the freehand stroke</string>
     <string name="quick_shape_edit_hint">Drag to move; drag handles to resize or rotate\nOriginal stroke stays as reference; Done replaces it with your current brush</string>
     <string name="quick_shape_snap_horizontal">Horizontal</string>
     <string name="quick_shape_snap_vertical">Vertical</string>
-    <string name="quick_shape_snap_diagonal">45°</string>
+    <string name="quick_shape_snap_diagonal" translatable="false">45°</string>
     <string name="quick_shape_rotate_ccw">Rotate -15°</string>
     <string name="quick_shape_rotate_cw">Rotate +15°</string>
     <string name="quick_shape_scale_down">Smaller</string>
@@ -4037,7 +4273,7 @@
     <string name="quick_shape_triangle">Triangle</string>
     <string name="canvas_edit_previous_page">Previous actions</string>
     <string name="canvas_edit_next_page">Next actions</string>
-    <string name="canvas_edit_page">%1$d / %2$d</string>
+    <string name="canvas_edit_page" translatable="false">%1$d / %2$d</string>
     <string name="pattern_title">Patterns</string>
     <string name="pattern_hint">Tiles the image, including transparency; large images are reduced to a maximum dimension of 2048 px</string>
     <string name="pattern_import">Import pattern</string>
@@ -4121,7 +4357,10 @@
 
     <!-- AutoSave and Snapshot Recovery Enhancements -->
     <string name="auto_save_history_stats">%1$d snapshots · %2$s MB</string>
-    <string name="auto_save_history_stats_with_limit">%1$d / %2$d snapshots · %3$s MB</string>
+    <plurals name="auto_save_history_stats_with_limit">
+        <item quantity="one">%1$d / %2$d snapshot · %3$s MB</item>
+        <item quantity="other">%1$d / %2$d snapshots · %3$s MB</item>
+    </plurals>
     <string name="auto_save_capacity_pill">Limit: %1$d</string>
     <string name="settings_auto_save_max_snapshots">Snapshot Retention Count</string>
     <string name="settings_auto_save_max_snapshots_sub">Maximum number of snapshots to keep, oldest will be evicted when limit is reached</string>
@@ -4184,90 +4423,6 @@
     <string name="srt_pdf_export_success">Storyboard PDF exported</string>
     <string name="srt_pdf_export_failed">Could not export storyboard PDF</string>
     <string name="srt_pdf_mapping_error">Storyboard and keyframes do not match; PDF export is unavailable</string>
-    <string name="countdown_title">Drawing countdown</string>
-    <string name="countdown_minutes">%1$d min</string>
-    <string name="countdown_custom_minutes">Custom minutes</string>
-    <string name="countdown_start">Start</string>
-    <string name="countdown_pause">Pause</string>
-    <string name="countdown_resume">Resume</string>
-    <string name="countdown_reset">Reset</string>
-    <string name="countdown_finished">Countdown finished</string>
-
-    <!-- 智能阴影辅助 Shading Assist -->
-    <string name="shading_assist_title">Shading Assist</string>
-    <string name="shading_assist_desc">Intelligent lighting &amp; normal estimation, generates clipped multiply shadow layer</string>
-    <string name="shading_assist_light_source">Light Source &amp; Elevation</string>
-    <string name="shading_assist_azimuth">Azimuth %1$d°</string>
-    <string name="shading_assist_elevation">Elevation %1$d°</string>
-    <string name="shading_assist_mode_cel">Cel Shading</string>
-    <string name="shading_assist_mode_smooth">Smooth</string>
-    <string name="shading_assist_steps_1">1-Step</string>
-    <string name="shading_assist_steps_2">2-Step</string>
-    <string name="shading_assist_threshold">Shadow Coverage</string>
-    <string name="shading_assist_threshold_sub">2nd Step Threshold</string>
-    <string name="shading_assist_softness">Edge Softness</string>
-    <string name="shading_assist_opacity">Shadow Opacity</string>
-    <string name="shading_assist_shadow_color">Shadow Color</string>
-    <string name="shading_assist_lineart_layer">Reference Line Art</string>
-    <string name="shading_assist_lineart_none">None (Base layer only)</string>
-    <string name="shading_assist_lineart_occlusion">Line Art Occlusion (Cast Shadow)</string>
-    <string name="shading_assist_line_cast_dist">Line Art Cast Distance</string>
-    <string name="shading_assist_line_cast_intensity">Line Art Cast Intensity</string>
-    <string name="shading_assist_volume_smoothness">Volume Smoothness</string>
-    <string name="shading_assist_preset_front_left">Front-Left</string>
-    <string name="shading_assist_preset_front_right">Front-Right</string>
-    <string name="shading_assist_preset_top">Top</string>
-    <string name="shading_assist_preset_side">Side</string>
-    <string name="shading_assist_preset_back">Backlight</string>
-    <string name="shading_assist_apply">Generate Shadow Layer</string>
-    <string name="shading_assist_generating">Generating shadow layer...</string>
-    <string name="shading_assist_model_ready">Model Ready</string>
-    <string name="shading_assist_model_download">Download Model</string>
-    <string name="shading_assist_model_uninstall">Uninstall Current Model</string>
-    <string name="shading_assist_model_uninstalled">Model uninstalled</string>
-    <string name="shading_assist_model_card_title">AI Neural Model</string>
-    <string name="shading_assist_model_status_ready">Ready</string>
-    <string name="shading_assist_model_status_not_downloaded">Not Installed</string>
-    <string name="shading_assist_model_status_downloading">Downloading</string>
-    <string name="shading_assist_model_not_installed">AI model not installed</string>
-    <string name="shading_assist_model_not_installed_desc">Download neural network model to estimate surface normals and smart shadows</string>
-    <string name="shading_assist_import_model">Import Local .onnx</string>
-    <string name="shading_assist_downloading">Downloading model (%1$d%%)</string>
-    <string name="shading_assist_custom_model_active">Custom model: %s</string>
-    <string name="shading_assist_reset_model">Reset to Preset</string>
-    <string name="shading_assist_layer_name">Smart Shadow</string>
-    <string name="shading_assist_toast_success">Clipped shadow layer generated above base layer</string>
-    <string name="shading_assist_toast_need_layer">Please select a layer with color content first</string>
-    <string name="shading_assist_toast_failed">Failed to generate shading: canvas resolution too large or low memory</string>
-    <string name="shading_assist_import_failed">Failed to import custom model</string>
-    <string name="shading_assist_ai_hint">Depth Anything V2 neural network, on-device inference</string>
-    <string name="shading_assist_model_fallback_toast">AI model incompatible, fallen back to 2.5D geometric shading</string>
-    <string name="shading_assist_model_depth_anything">Depth Anything V2 (Spatial Depth 34MB)</string>
-    <string name="shading_assist_model_custom">Custom Imported Model</string>
-    <string name="shading_assist_model_switch">Switch Model</string>
-    <string name="shading_assist_section_anime_cel">Anime Cel Shading Tuning</string>
-    <string name="shading_assist_color_edge_snapping">Color Edge Snapping</string>
-    <string name="shading_assist_color_edge_snap_tol">Snap Tolerance</string>
-    <string name="shading_assist_morphological_smooth">Cel Smoothing</string>
-    <string name="shading_assist_ambient_occlusion">Crevice AO</string>
-    <string name="shading_assist_material_metering">Material Adaptive Metering</string>
-    <string name="shading_assist_material_metering_desc">Relative metering by color family, preventing dark clothes from turning pure black</string>
-    <string name="shading_assist_material_metering_strength">Metering Strength</string>
-    <string name="shading_assist_artist_experience_curve">Artist Lighting Curve</string>
-    <string name="shading_assist_artist_experience_curve_desc">Empirical anime cel lighting angle mapping, clean front light and bold backlight</string>
-    <string name="shading_assist_rolling_ball_contour">Rolling Ball Contour Closure</string>
-    <string name="shading_assist_rolling_ball_contour_desc">Bridges loose lineart gaps &amp; opaque borders to prevent shadow leaks</string>
-    <string name="shading_assist_clean_small_islands">Island Cleanup &amp; Level-set Smoothing</string>
-    <string name="shading_assist_clean_small_islands_desc">Eliminates isolated shadow debris &amp; pinholes, smoothing terminator lines</string>
-    <string name="shading_assist_preview_shading">Shadow</string>
-    <string name="shading_assist_preview_normals">Normals</string>
-    <string name="shading_assist_preview_wireframe">Wireframe</string>
-    <string name="shading_assist_anime_face_clean">Clean Anime Face</string>
-    <string name="shading_assist_anime_face_clean_desc">Suppresses harsh facial shadows for clean anime aesthetics</string>
-    <string name="shading_assist_chin_shadow">Chin Shadow on Neck</string>
-    <string name="shading_assist_chin_shadow_desc">Casts iconic anime triangular chin shadow onto neck</string>
-    <string name="shading_assist_clothing_folds">Clothing Fold Occlusion</string>
-    <string name="shading_assist_clothing_folds_desc">Detects fabric creases to enhance clothing folds</string>
 
     <!-- 3D Reference Layer -->
     <string name="layer_new_3d_reference">New 3D Reference Layer</string>
@@ -4537,7 +4692,10 @@
     <string name="panel_crop_state_off">Crop · Off</string>
     <string name="panel_reset_style">Reset</string>
     <string name="panel_longpress_hint">Long-press a panel for the menu</string>
-    <string name="panel_multi_selected">%1$d panels selected</string>
+    <plurals name="panel_multi_selected">
+        <item quantity="one">%1$d panel selected</item>
+        <item quantity="other">%1$d panels selected</item>
+    </plurals>
     <string name="panel_cancel_multi">Cancel multi-select</string>
     <string name="panel_menu_move_up">Link with Previous Frame</string>
     <string name="panel_menu_link_prev">Link with Previous</string>
@@ -4564,8 +4722,14 @@
     <string name="undo_bar_a11y">Undo history slider</string>
     <string name="undo_bar_position_a11y">History position %1$d of %2$d steps</string>
     <string name="undo_bar_bubble_current">Current</string>
-    <string name="undo_bar_bubble_undo">-%1$d steps</string>
-    <string name="undo_bar_bubble_redo">+%1$d steps</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="one">-%1$d step</item>
+        <item quantity="other">-%1$d steps</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="one">+%1$d step</item>
+        <item quantity="other">+%1$d steps</item>
+    </plurals>
 
     <string name="settings_abr_blend_policy_title">ABR Blend Mode Policy</string>
     <string name="settings_abr_blend_policy_desc">Mapping algorithm for dual brush and texture during ABR import</string>
@@ -4577,10 +4741,16 @@
     <string name="widget_dashboard_desc">Shows creation streaks, total duration and recent activity heatmap</string>
     <string name="widget_compact_name">Creation Streak</string>
     <string name="widget_compact_desc">Shows creation streak and today\'s progress</string>
-    <string name="widget_streak_days">%1$d days</string>
+    <plurals name="widget_streak_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="widget_streak_title">day streak</string>
     <string name="widget_streak_active">Streak</string>
-    <string name="widget_today_done">%1$d strokes today</string>
+    <plurals name="widget_today_done">
+        <item quantity="one">%1$d stroke today</item>
+        <item quantity="other">%1$d strokes today</item>
+    </plurals>
     <string name="widget_today_pending">Not drawn today</string>
     <string name="widget_total_duration">%1$s drawn</string>
     <string name="widget_total_strokes">%1$s strokes</string>
@@ -4614,7 +4784,10 @@
     <string name="widget_recent_tag">Recent</string>
     <string name="widget_recent_tag_autosave">Auto Draft</string>
     <string name="widget_recent_tag_animation">Animation</string>
-    <string name="widget_recent_layers_count">%1$d layers</string>
+    <plurals name="widget_recent_layers_count">
+        <item quantity="one">%1$d layer</item>
+        <item quantity="other">%1$d layers</item>
+    </plurals>
     <string name="widget_time_just_now">Just now</string>
     <string name="widget_time_minutes_ago">%1$dm ago</string>
     <string name="widget_time_today">Today %1$s</string>
@@ -4631,21 +4804,27 @@
     <string name="settings_timelapse_resolution_sub">Max dimension of captured frames, affects sharpness and storage</string>
     <string name="settings_timelapse_quality">Recording Quality</string>
     <string name="settings_timelapse_quality_sub">WebP compression quality per frame</string>
-    <string name="settings_timelapse_res_720p">720P</string>
-    <string name="settings_timelapse_res_1080p">1080P</string>
-    <string name="settings_timelapse_res_2k">2K</string>
-    <string name="settings_timelapse_res_4k">4K</string>
+    <string name="settings_timelapse_res_720p" translatable="false">720P</string>
+    <string name="settings_timelapse_res_1080p" translatable="false">1080P</string>
+    <string name="settings_timelapse_res_2k" translatable="false">2K</string>
+    <string name="settings_timelapse_res_4k" translatable="false">4K</string>
     <string name="settings_timelapse_quality_standard">Standard</string>
     <string name="settings_timelapse_quality_high">High</string>
     <string name="settings_timelapse_quality_ultra">Ultra</string>
     <string name="settings_timelapse_max_frames">Max Frames Per Project</string>
     <string name="settings_timelapse_max_frames_sub">Samples 1 in 5 frames after reaching limit</string>
-    <string name="settings_timelapse_frames_unit">%d frames</string>
+    <plurals name="settings_timelapse_frames_unit">
+        <item quantity="one">%d frame</item>
+        <item quantity="other">%d frames</item>
+    </plurals>
     <string name="timelapse_export_title">Timelapse</string>
     <string name="timelapse_export_desc">Export timelapse as MP4 video</string>
-    <string name="timelapse_export_tag">MP4</string>
+    <string name="timelapse_export_tag" translatable="false">MP4</string>
     <string name="timelapse_export_preview">Timelapse Preview</string>
-    <string name="timelapse_export_frame_counter">%1$d / %2$d frames</string>
+    <plurals name="timelapse_export_frame_counter">
+        <item quantity="one">%1$d / %2$d frame</item>
+        <item quantity="other">%1$d / %2$d frames</item>
+    </plurals>
     <string name="timelapse_export_btn">Export MP4</string>
     <string name="timelapse_export_to_gallery">Save to Gallery</string>
     <string name="timelapse_export_success">Timelapse video saved to gallery</string>
@@ -4654,7 +4833,10 @@
     <string name="timelapse_exporting">Encoding timelapse video…</string>
     <string name="timelapse_clear_title">Clear Timelapse</string>
     <string name="timelapse_clear_desc">Are you sure you want to delete all timelapse frames for this project? This action cannot be undone</string>
-    <string name="timelapse_clear_info">%1$d frames · approx. %2$s</string>
+    <plurals name="timelapse_clear_info">
+        <item quantity="one">%1$d frame · approx. %2$s</item>
+        <item quantity="other">%1$d frames · approx. %2$s</item>
+    </plurals>
     <string name="timelapse_clear_btn">Clear Timelapse</string>
     <string name="timelapse_clear_confirm">Confirm Clear</string>
     <string name="timelapse_cleared_toast">Timelapse frames cleared successfully</string>
@@ -4670,7 +4852,7 @@
     <string name="onboarding_prev">Previous</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_finish">Start Painting</string>
-    <string name="onboarding_step_format">%1$d / %2$d</string>
+    <string name="onboarding_step_format" translatable="false">%1$d / %2$d</string>
     <string name="onboarding_step1_title">Tool Rail &amp; Brush Studio</string>
     <string name="onboarding_step1_desc">Primary drawing tools (Brush, Eraser, Smudge). Tip: Tap the selected brush icon again to open Brush Presets &amp; Brush Studio; tap the bottom \"···\" to reveal all tools</string>
     <string name="onboarding_step2_title">Sliders &amp; Color Palette</string>
@@ -4729,7 +4911,7 @@
     <string name="collab_title">Collab</string>
     <string name="collab_create_room">Host Room</string>
     <string name="collab_join_room">Join Room</string>
-    <string name="collab_beta_badge">Beta</string>
+    <string name="collab_beta_badge" translatable="false">Beta</string>
     <string name="collab_room_code">Room Code</string>
     <string name="collab_room_code_hint">Enter 6-char room code</string>
     <string name="collab_nickname">Nickname</string>
@@ -4838,7 +5020,10 @@
     <string name="collab_layer_reclaim_share_all">Share All</string>
     <string name="collab_layer_reclaim_claim_all">Claim All</string>
     <string name="collab_layer_reclaim_set_shared">Make Shared</string>
-    <string name="collab_toast_reclaimed_layers">Updated %1$d orphaned layer(s)</string>
+    <plurals name="collab_toast_reclaimed_layers">
+        <item quantity="one">Updated %1$d orphaned layer</item>
+        <item quantity="other">Updated %1$d orphaned layer(s)</item>
+    </plurals>
     <string name="collab_toast_autofocus_layer">Focused editable layer "%1$s"</string>
     <string name="collab_toast_autocreate_personal_layer">Created personal layer "%1$s"</string>
     <string name="collab_default_personal_layer_name">%1$s\'s Layer</string>
@@ -4874,10 +5059,12 @@
     <string name="canvas_memory_row_system">System Free / Total</string>
     <string name="canvas_memory_row_canvas_tiles">Canvas Layers</string>
     <string name="canvas_memory_row_history">Undo History</string>
+    <string name="canvas_memory_row_pool">Tile pool</string>
+    <string name="canvas_memory_row_playback">Animation cache</string>
     <string name="canvas_memory_row_swap">Disk Swap</string>
     <string name="canvas_memory_btn_release">Release Cache</string>
     <string name="canvas_memory_btn_clear_history">Clear History</string>
-    <string name="canvas_memory_release_hint">Releasing cache only clears rebuildable buffers and swaps idle tiles to disk without affecting artwork or undo history</string>
+    <string name="canvas_memory_release_hint">Releasing the cache keeps your artwork and undo history intact.</string>
     <string name="canvas_memory_toast_released">Cache released, now %1$s (freed ~%2$s)</string>
     <string name="canvas_memory_toast_released_simple">Reclaimable cache released, now %1$s</string>
     <string name="canvas_memory_clear_history_title">Clear Undo History?</string>
@@ -4898,7 +5085,7 @@
     <string name="collab_toggle_password_vis">Toggle password visibility</string>
     <string name="collab_use_suggested_name">Retry as "%1$s"</string>
     <string name="collab_pending_banner_title">%1$s wants to join</string>
-    <string name="collab_pending_banner_more">+%1$d</string>
+    <string name="collab_pending_banner_more" translatable="false">+%1$d</string>
     <string name="collab_confirm_close_room_title">Close Collab Room?</string>
     <string name="collab_confirm_close_room_desc">All peers will be disconnected immediately. Unsaved canvas changes will not be saved automatically</string>
     <string name="collab_confirm_kick_title">Remove Member?</string>
@@ -4993,15 +5180,24 @@
     <!-- UI unification: create -->
     <string name="template_share_title">Share Template</string>
     <string name="template_share_failed">Share failed: %s</string>
-    <string name="template_batch_share_title">Batch Share (%d templates)</string>
+    <plurals name="template_batch_share_title">
+        <item quantity="one">Batch Share (%d template)</item>
+        <item quantity="other">Batch Share (%d templates)</item>
+    </plurals>
     <string name="template_batch_share_failed">Batch share failed: %s</string>
 
     <!-- UI unification: home & dialogs -->
     <string name="backup_detail_projects">%1$d artwork projects</string>
     <string name="backup_detail_autosaves">%1$d auto-save snapshots</string>
-    <string name="backup_detail_autosaves_history">%1$d drafts, %2$d history</string>
+    <plurals name="backup_detail_autosaves_history">
+        <item quantity="one">%1$d draft, %2$d history</item>
+        <item quantity="other">%1$d drafts, %2$d history</item>
+    </plurals>
     <string name="backup_detail_brushes">%1$d presets, %2$d brush tips &amp; textures</string>
-    <string name="backup_detail_palettes">%1$d palettes</string>
+    <plurals name="backup_detail_palettes">
+        <item quantity="one">%1$d palette</item>
+        <item quantity="other">%1$d palettes</item>
+    </plurals>
     <string name="backup_detail_settings">General preferences &amp; personalization</string>
     <string name="backup_detail_shortcuts">%1$d shortcut &amp; key bindings</string>
     <string name="backup_detail_references">Reference images &amp; custom fonts</string>
@@ -5012,7 +5208,7 @@
     <string name="diagnostics_expand_full">Show full log</string>
     <string name="diagnostics_omitted_lines">... (%1$d lines omitted, tap Show full log to expand) ...</string>
     <string name="stats_strokes_wan">%.1fW</string>
-    <string name="stats_strokes_k">%.1fk</string>
+    <string name="stats_strokes_k" translatable="false">%.1fk</string>
     <string name="stats_date_pattern">MMM d, yyyy</string>
 
     <!-- ===== 插件系统 (Plugin System) ===== -->
@@ -5082,13 +5278,22 @@
     <string name="plugin_install_error_title">Cannot install plugin</string>
     <string name="plugin_sandbox_notice">Plugins run in a sandbox and cannot access your files directly</string>
     <string name="plugin_palette_import">Import palettes</string>
-    <string name="plugin_palette_imported">Imported %1$d palette(s)</string>
+    <plurals name="plugin_palette_imported">
+        <item quantity="one">Imported %1$d palette</item>
+        <item quantity="other">Imported %1$d palette(s)</item>
+    </plurals>
     <string name="plugin_palette_import_failed">Cannot read the palette file</string>
     <string name="plugin_gradient_import">Import gradients</string>
-    <string name="plugin_gradient_imported">Imported %1$d gradient(s)</string>
+    <plurals name="plugin_gradient_imported">
+        <item quantity="one">Imported %1$d gradient</item>
+        <item quantity="other">Imported %1$d gradient(s)</item>
+    </plurals>
     <string name="plugin_gradient_import_failed">Cannot read the gradient file</string>
     <string name="plugin_pattern_import">Import patterns</string>
-    <string name="plugin_pattern_imported">Imported %1$d pattern(s)</string>
+    <plurals name="plugin_pattern_imported">
+        <item quantity="one">Imported %1$d pattern</item>
+        <item quantity="other">Imported %1$d pattern(s)</item>
+    </plurals>
     <string name="plugin_pattern_import_failed">Cannot import the pattern files</string>
     <string name="plugin_filters_entry">Plugin filters</string>
     <string name="plugin_filters_empty">No enabled shader filter plugins</string>
@@ -5116,7 +5321,7 @@
     <string name="plugin_actions_title">Actions</string>
     <string name="plugin_console">Script console</string>
     <string name="plugin_console_hint">Run JavaScript in the plugin sandbox: define main(params), or end with an expression to print its value</string>
-    <string name="plugin_console_placeholder">1 + 1</string>
+    <string name="plugin_console_placeholder" translatable="false">1 + 1</string>
     <string name="plugin_console_run">Run</string>
     <string name="plugin_console_running">Running…</string>
     <string name="plugin_console_clear">Clear output</string>
@@ -5127,7 +5332,7 @@
     <string name="plugin_host_busy">Another plugin task is running</string>
     <string name="plugin_perm_brush_write">Create, modify or delete brush presets</string>
     <string name="plugin_perm_stylus_write">Read and change stylus and tablet behaviour</string>
-    <string name="plugin_perm_model_infer">Download and run AI models on layer pixels</string>
+    <string name="plugin_perm_model_infer">Download models and run inference on layer pixels</string>
     <string name="plugin_perm_file_io">Let you pick and save files</string>
     <string name="plugin_perm_workspace">Store its own working files</string>
     <string name="plugin_perm_plugin_bus">Send and receive messages with other plugins</string>
@@ -5142,7 +5347,10 @@
     <string name="plugin_manager_group_pending">Awaiting permission</string>
     <string name="plugin_manager_group_broken">Broken</string>
     <string name="plugin_manager_stats">%1$d installed · %2$d enabled</string>
-    <string name="plugin_manager_perm_count">%1$d permissions</string>
+    <plurals name="plugin_manager_perm_count">
+        <item quantity="one">%1$d permission</item>
+        <item quantity="other">%1$d permissions</item>
+    </plurals>
     <string name="plugin_manager_perm_highrisk">%1$d high-risk</string>
     <string name="plugin_manager_enable_all">Enable all</string>
     <string name="plugin_manager_disable_all">Disable all</string>
@@ -5184,8 +5392,12 @@
     <string name="plugin_script_main_entry">Main script</string>
     <string name="plugin_sandbox_info_toggle">Sandbox info</string>
     <string name="plugin_detail_tab_overview">Overview</string>
+    <string name="plugin_detail_tab_settings">Settings</string>
     <string name="plugin_detail_tab_actions">Actions</string>
     <string name="plugin_detail_tab_permissions">Permissions</string>
+    <string name="plugin_settings_enable_first">Enable this plugin to configure its settings</string>
+    <string name="plugin_settings_reset">Reset defaults</string>
+    <string name="plugin_settings_empty">No configurable settings</string>
     <string name="plugin_detail_status_pending">Needs permission</string>
     <string name="plugin_detail_id">Plugin ID</string>
     <string name="plugin_detail_compatibility">Compatibility</string>
@@ -5200,6 +5412,7 @@
     <string name="plugin_detail_enable_now">Enable</string>
     <string name="plugin_detail_tools_summary">Registered tools (%1$d)</string>
     <string name="plugin_detail_panels_summary">Registered panels (%1$d)</string>
+    <string name="plugin_detail_home_widgets">Home widgets</string>
     <string name="plugin_detail_broken_code">Error code: %1$s</string>
     <string name="plugin_webview_load_failed">Failed to load plugin view</string>
     <string name="plugin_detail_filter_run">Launch filter</string>
@@ -5208,6 +5421,39 @@
     <string name="plugin_detail_tool_active">Active</string>
     <string name="plugin_log_refresh">Refresh</string>
     <string name="plugin_copied">Copied to clipboard</string>
+    <string name="plugin_market_open">Plugin Market</string>
+    <string name="plugin_market_open_with_updates">Plugin Market (%1$d)</string>
+    <string name="plugin_market_title">Plugin Market</string>
+    <string name="plugin_market_subtitle" translatable="false">ReverieNook / ReveriePaint-Plugins</string>
+    <string name="plugin_market_contribute">Contribute</string>
+    <string name="plugin_market_refresh">Refresh</string>
+    <string name="plugin_market_search_hint">Search market plugins, authors, tags…</string>
+    <string name="plugin_market_filter_updates">Updates (%1$d)</string>
+    <string name="plugin_market_loading">Loading plugin market…</string>
+    <string name="plugin_market_load_failed">Failed to load market: %1$s</string>
+    <string name="plugin_market_retry">Retry</string>
+    <string name="plugin_market_empty">No plugins in the market yet</string>
+    <string name="plugin_market_install">Install</string>
+    <string name="plugin_market_installed">Installed</string>
+    <string name="plugin_market_update_available">Update</string>
+    <string name="plugin_market_update_badge">Update v%1$s</string>
+    <string name="plugin_market_update_to">Update to v%1$s</string>
+    <string name="plugin_market_update_confirm">Update</string>
+    <string name="plugin_market_incompatible">Incompatible</string>
+    <string name="plugin_market_requires_app">Requires ReveriePaint %1$s+</string>
+    <string name="plugin_market_readme">README</string>
+    <string name="plugin_market_cancel_pct">Cancel (%1$d%%)</string>
+    <string name="plugin_market_download_failed">Download failed: %1$s</string>
+    <string name="plugin_market_confirm_install_title">Install %1$s (v%2$s)</string>
+    <string name="plugin_market_confirm_update_title">Update %1$s to v%2$s</string>
+    <string name="plugin_market_confirm_source">Download: %1$s</string>
+    <string name="plugin_market_confirm_trust_notice">Installing runs third-party plugin packages from the source above. Verify the author and permissions before continuing</string>
+    <string name="plugin_market_confirm_permissions_title">Requested permissions</string>
+    <string name="plugin_market_no_permissions">This plugin requests no special permissions</string>
+    <string name="plugin_market_source_title">Market Source</string>
+    <string name="plugin_market_source_desc">Configure the index.json URL used by Plugin Market (official ReverieNook source or a mirror/custom index)</string>
+    <string name="plugin_market_source_reset">Reset Official</string>
+    <string name="plugin_market_source_invalid">Please enter a valid http:// or https:// URL</string>
     <string name="joint_offset_group_spine">Spine / Torso</string>
     <string name="joint_offset_title">Joint Position Fine-Tune</string>
     <string name="joint_offset_axis_hint">Vertical · unit 1/100 of model</string>
@@ -5224,9 +5470,312 @@
     <string name="quick_action_alpha_locked">Alpha locked</string>
     <string name="export_default_category">Illustration</string>
     <string name="export_custom_category">+ Custom</string>
-    <string name="export_layer_count">%d layers</string>
+    <plurals name="export_layer_count">
+        <item quantity="one">%d layer</item>
+        <item quantity="other">%d layers</item>
+    </plurals>
     <string name="joint_offset_group_forelegs">Forelegs</string>
     <string name="joint_offset_group_hindlegs">Hind Legs</string>
     <string name="joint_offset_group_tail">Tail</string>
     <string name="joint_offset_group_ears">Ears</string>
+    <string name="stylus_action_plugin_prefix">Plugin · %1$s</string>
+    <string name="home_tab_title">Home</string>
+    <string name="home_greeting_morning">Good morning, %s</string>
+    <string name="home_greeting_afternoon">Good afternoon, %s</string>
+    <string name="home_greeting_evening">Good evening, %s</string>
+    <string name="home_greeting_late_night">Still creating late, %s</string>
+    <string name="home_default_artist_name">Artist</string>
+    <string name="home_studio_subtitle">Ready to bring a new idea to life</string>
+    <string name="home_streak_days_chip">%d day streak</string>
+    <string name="home_today_duration_chip">Today %s</string>
+    <string name="home_shader_cycle_desc">Switch backdrop shader</string>
+    <string name="home_shader_preset_toast">Backdrop: %s</string>
+    <string name="home_hero_badge_active">ACTIVE DRAFT</string>
+    <string name="home_hero_continue">Continue Painting</string>
+    <string name="home_hero_recent_switcher">Recent Canvases</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="one">%d layer</item>
+        <item quantity="other">%d layers</item>
+    </plurals>
+    <string name="home_hero_empty_title">Blank Easel Awaits</string>
+    <string name="home_hero_empty_desc">Pick a quick canvas size below or explore templates to start your first piece</string>
+    <string name="home_hero_empty_cta">New Canvas</string>
+    <string name="home_heatmap_title">Creation Rhythm</string>
+    <string name="home_heatmap_view_all">Details</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="one">Last %1$d week · %2$d active days</item>
+        <item quantity="other">Last %1$d weeks · %2$d active days</item>
+    </plurals>
+    <string name="home_heatmap_total_strokes">%s strokes</string>
+    <string name="home_quick_start_title">Quick Canvas</string>
+    <string name="home_quick_preset_square">1:1 Avatar</string>
+    <string name="home_quick_preset_a4">A4 Vertical</string>
+    <string name="home_quick_preset_landscape">16:9 Scene</string>
+    <string name="home_quick_preset_phone">Wallpaper</string>
+    <string name="home_quick_preset_animation">Animation</string>
+    <string name="home_quick_templates">Templates</string>
+    <string name="home_quick_templates_sub">Comic &amp; Layout</string>
+    <string name="home_quick_custom">Custom</string>
+    <string name="home_quick_custom_sub">More sizes</string>
+    <string name="home_studio_tools_title">Studio Shortcuts</string>
+    <string name="home_shortcut_collab_title">Tea-Party Collab</string>
+    <string name="home_shortcut_collab_active">Room %s · Tap to resume</string>
+    <string name="home_shortcut_collab_idle">Create or join live room</string>
+    <string name="home_shortcut_book3d_title">3D Sketchbook</string>
+    <string name="home_shortcut_book3d_sub">Flip through %d works</string>
+    <string name="home_shortcut_book3d_empty">No artworks yet</string>
+    <string name="home_shortcut_autosave_title">Auto-Save History</string>
+    <string name="home_shortcut_autosave_sub">Recover snapshots</string>
+    <string name="home_shortcut_gallery_title">All Artworks</string>
+    <string name="home_shortcut_gallery_sub">%d items</string>
+    <string name="theme_home_shader_title">Animated background</string>
+    <string name="theme_home_shader_desc">Show animated light and color on Home and Settings unless a custom wallpaper is in use</string>
+    <string name="theme_home_shader_preset_title">Shader Art Style</string>
+    <string name="theme_home_shader_watercolor">Watercolor</string>
+    <string name="theme_home_shader_silk">Silk Veil</string>
+    <string name="theme_home_shader_paper">Paper Ripple</string>
+    <string name="layout_home_default_tab_title">Startup Landing Page</string>
+    <string name="layout_home_default_tab_desc">Choose which tab opens first when launching the app</string>
+    <string name="layout_home_default_studio">Studio Home</string>
+    <string name="layout_home_default_gallery">Gallery</string>
+    <string name="home_customize_button">Customize</string>
+    <string name="home_customize_title">Customize Home Cards</string>
+    <string name="home_customize_desc">Toggle cards on or off and reorder your Studio Home layout</string>
+    <string name="home_customize_reset">Reset</string>
+    <string name="home_card_continue_title">Continue Painting</string>
+    <string name="home_card_continue_desc">Recent artwork easel and quick draft switcher</string>
+    <string name="home_card_rhythm_title">Creation Rhythm</string>
+    <string name="home_card_rhythm_desc">Compact activity heatmap and stroke counter</string>
+    <string name="home_card_news_title">Studio News</string>
+    <string name="home_card_news_desc">Release highlights and upcoming studio updates</string>
+    <string name="home_card_quick_canvas_title">Quick Canvas</string>
+    <string name="home_card_quick_canvas_desc">One-tap canvas sizes and templates</string>
+    <string name="home_card_shortcuts_title">Studio Shortcuts</string>
+    <string name="home_card_shortcuts_desc">Collab rooms, 3D sketchbook, and auto-saves</string>
+    <string name="home_news_badge_update">NEWS</string>
+    <string name="home_news_version_title">ReveriePaint %s</string>
+    <string name="home_news_fallback_summary">Tap to inspect the latest brush engine updates, fixes, and studio highlights</string>
+    <string name="home_news_read_more">Read more</string>
+    <string name="home_edit_layout">Edit</string>
+    <string name="home_edit_done">Done</string>
+    <string name="home_edit_hidden_tray">Hidden cards · tap to add</string>
+    <string name="home_edit_move_up">Move up</string>
+    <string name="home_edit_move_down">Move down</string>
+    <string name="home_edit_hide_card">Hide card</string>
+    <string name="home_card_quote_title">Daily Quote</string>
+    <string name="home_quote_refresh">Next quote</string>
+    <string name="home_quote_copied">Quote copied</string>
+    <string name="home_plugin_widget_limit">Up to %1$d plugin widgets can be shown on the home page</string>
+    <string name="plugin_home_widget_refresh">Refresh widget</string>
+    <string name="plugin_home_widget_unavailable">Plugin widget is unavailable</string>
+    <string name="plugin_home_widget_edit_mode">WebView widget appears after editing</string>
+    <string name="home_edit_drag_hint">Drag cards freely to reorder, or tap + below to add more</string>
+    <string name="home_card_palette_title">Color Inspiration</string>
+    <string name="home_palette_refresh">Shuffle</string>
+    <string name="home_palette_save">Save palette</string>
+    <string name="home_palette_saved_toast">Saved palette "%s"</string>
+    <string name="home_palette_color_applied">Brush color set to %s</string>
+    <string name="home_card_brushes_title">Favorite Brushes</string>
+    <string name="home_brushes_empty">Paint a few strokes to see your most-used brushes</string>
+    <string name="home_brushes_strokes_count">%s strokes</string>
+    <string name="home_card_milestones_title">Studio Overview</string>
+    <string name="home_milestones_canvases">Canvases</string>
+    <string name="home_milestones_time">Created</string>
+    <string name="home_milestones_streak">Best Streak</string>
+    <string name="home_milestones_days">%d d</string>
+    <string name="home_palette_mode_harmony">Harmony</string>
+    <string name="home_palette_mode_artwork">From Art</string>
+    <string name="home_palette_rule_analogous">Analogous</string>
+    <string name="home_palette_rule_complementary">Complementary</string>
+    <string name="home_palette_rule_split_comp">Split Comp</string>
+    <string name="home_palette_rule_triadic">Triadic</string>
+    <string name="home_palette_rule_morandi">Morandi Soft</string>
+    <string name="home_palette_rule_monochrome">Value Ramp</string>
+    <string name="home_palette_from_art_label">From %s</string>
+    <string name="home_palette_no_art_hint">No artwork yet, showing harmony palette</string>
+    <string name="home_news_dialog_title">Studio News</string>
+    <string name="home_news_dialog_synced_at">Updated %s</string>
+    <string name="home_news_dialog_local_subtitle">Offline fallback · local changelog v%s</string>
+    <string name="home_news_refresh">Refresh news</string>
+    <string name="home_news_refresh_failed">Could not reach studio feed, showing cached content</string>
+    <string name="home_news_changelog_btn">Changelog</string>
+    <string name="home_news_pinned">Pinned</string>
+    <string name="home_news_action_open_url">Open link</string>
+    <string name="home_news_action_plugin_market">Open Plugin Market</string>
+    <string name="home_news_action_changelog">View full changelog</string>
+    <string name="home_news_action_check_update">Check for updates</string>
+    <string name="home_news_prev_item">Previous news</string>
+    <string name="home_news_next_item">Next news</string>
+    <string name="layout_home_default_hidden">Hide Home</string>
+    <string name="theme_home_shader_follow_artwork_title">Sample artwork palette</string>
+    <string name="theme_home_shader_follow_artwork_desc">Blend backdrop glow from your focal artwork instead of strictly following theme colors</string>
+    <string name="theme_home_shader_auto_disabled_toast">Animated backdrop was disabled due to frame drops; you can re-enable it in Theme settings</string>
+    <string name="layout_app_ui_scale_title">Overall UI Scale</string>
+    <string name="layout_app_ui_scale_desc">Adjusts global interface density across all pages and dialogs</string>
+    <string name="layout_app_font_scale_title">Font Size</string>
+    <string name="layout_app_font_scale_desc">Independently scales text size across the app</string>
+    <string name="workspace_setup_title">Welcome to ReveriePaint</string>
+    <string name="workspace_setup_subtitle">Tailor your starting workspace and display scale before diving in</string>
+    <string name="workspace_setup_home_title">Studio Home</string>
+    <string name="workspace_setup_home_desc_on">Shows recent canvas spotlight, creation rhythm, studio news, and widgets</string>
+    <string name="workspace_setup_home_desc_off">Hides Studio Home and starts directly in Gallery with a minimal bottom bar</string>
+    <string name="workspace_setup_home_enable">Enable Home</string>
+    <string name="workspace_setup_home_hide">Gallery Only</string>
+    <string name="workspace_setup_shader_title">Animated Backdrop</string>
+    <string name="workspace_setup_shader_desc">Soft theme-tinted ambient flow behind Home and Gallery</string>
+    <string name="workspace_setup_shader_desc_perf_off">Recommended off based on your device performance check</string>
+    <string name="workspace_setup_preview_title">Live Scale Preview</string>
+    <string name="workspace_setup_preview_body">Buttons, panels, and labels will use this proportion</string>
+    <string name="workspace_setup_reset_scale">Reset</string>
+    <string name="workspace_setup_footer_hint">You can change any of these anytime in Settings</string>
+    <string name="workspace_setup_confirm">Start Creating</string>
+
+    <string name="quick_shape_bar_title">QuickShape: %s</string>
+    <string name="quick_shape_hint_line">Drag an endpoint to change direction; drag elsewhere to move the line</string>
+    <string name="quick_shape_hint_triangle">Drag a vertex to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_hint_circle">Drag the handle to resize; drag elsewhere to move the circle</string>
+    <string name="quick_shape_hint_ellipse">Drag the handle to resize; use the rotation handle to rotate</string>
+    <string name="quick_shape_hint_contour">Drag the four corners to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_hint_quad">Drag the four corners to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_hint_generic">Drag control points to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_contour_straight">Straight</string>
+    <string name="quick_shape_contour_curved">Curved</string>
+    <string name="quick_shape_settings_master_hint">Hold to snap, then drag to scale and rotate. Touch with another finger for perfect shapes and 15° steps. Lift to edit or keep drawing.</string>
+    <string name="quick_shape_hold_delay">Hold delay</string>
+    <string name="quick_shape_hold_delay_hint">How long to hold still after drawing before snapping; shorter is faster but easier to trigger by accident</string>
+    <string name="quick_shape_hold_delay_ms" translatable="false">%d ms</string>
+    <string name="quick_shape_settings_conversions">Shape conversions</string>
+    <string name="quick_shape_settings_conversions_hint">Show buttons to convert rectangles, quadrilaterals or contours to a parallelogram, rectangle or square</string>
+    <string name="quick_shape_settings_box_handles_hint">Resize rectangles, quadrilaterals and contours at corners and edge midpoints; rotate with the separate handle</string>
+    <string name="quick_shape_settings_contour_hint">Hold the button while dragging a handle on a quadrilateral or contour with another finger or pen</string>
+    <string name="quick_shape_settings_curved_hint">Off joins corners with straight edges; on allows curves. Quadrilaterals and contours can also switch this in the editor</string>
+    <string name="quick_shape_settings_relaxed_hint">Tolerate uneven rectangle edges, rounded corners and wobble in arcs and three-point curves; arc recognition must also be enabled</string>
+    <string name="quick_shape_drawer_title">QuickShape</string>
+    <string name="quick_shape_group_recognition">Recognition</string>
+    <string name="quick_shape_group_edit_handles">Editing &amp; Handles</string>
+    <string name="guide_mode_off_short">Off</string>
+    <string name="tool_guide_lines">Guide Lines</string>
+    <string name="tool_guide_lines_desc">Show or hide drawing guide lines without affecting assisted snapping</string>
+    <string name="quick_shape_stroke_too_large">Stroke is too large for QuickShape live editing</string>
+    <string name="physical_keys">Button controls</string>
+    <string name="volume_keys">Volume keys</string>
+    <string name="volume_keys_desc">Click, double-click or hold while painting</string>
+    <string name="button_common">Common</string>
+    <string name="button_first">Side 1</string>
+    <string name="button_second">Side 2</string>
+    <string name="button_tail">3 / Tail</string>
+    <string name="button_up">Volume +</string>
+    <string name="button_down">Volume −</string>
+    <string name="button_click">Click</string>
+    <string name="button_double">Double-click</string>
+    <string name="button_delay">Single clicks wait about %1$d ms for a second click.</string>
+    <string name="button_contact">Hold and draw</string>
+    <string name="button_contact_desc">Restores on lift</string>
+    <string name="button_hover">Hold in air</string>
+    <string name="button_hover_desc">Release to run</string>
+    <string name="button_repeat">Hold</string>
+    <string name="button_repeat_desc">Repeats until release</string>
+    <string name="button_customize">Customize this key</string>
+    <string name="button_customize_desc">When off, the usual shortcut or system volume applies.</string>
+    <string name="button_shortcut">Shortcut · %1$s</string>
+    <string name="button_override">Turn off customization to restore the shortcut “%1$s”.</string>
+    <string name="button_unavailable">Unavailable</string>
+    <string name="button_first_contact">Hold primary</string>
+    <string name="button_second_contact">Hold secondary</string>
+    <string name="shortcut_def_filter_recent_edit">Reopen last filter</string>
+    <string name="shortcut_def_filter_recent_apply">Repeat last filter</string>
+    <string name="shortcut_def_filter_compare">Hold to compare original</string>
+    <string name="shortcut_def_filter_reset">Reset filter parameters</string>
+    <string name="shortcut_def_brush_fav">Toggle favorite brush</string>
+    <string name="shortcut_def_brush_rotate_left">Rotate brush tip left 15°</string>
+    <string name="shortcut_def_brush_rotate_right">Rotate brush tip right 15°</string>
+    <string name="shortcut_def_brush_rotate_reset">Reset brush tip angle</string>
+    <string name="shortcut_def_brush_opacity_full">Set opacity to 100%</string>
+    <string name="shortcut_def_brush_opacity_half">Set opacity to 50%</string>
+    <string name="shortcut_def_layer_clip">Toggle clipping</string>
+    <string name="shortcut_def_layer_inherit">Toggle inherit alpha</string>
+    <string name="shortcut_def_layer_mask_apply">Apply mask</string>
+    <string name="shortcut_def_layer_flip_h">Flip layer horizontally</string>
+    <string name="shortcut_def_layer_flip_v">Flip layer vertically</string>
+    <string name="shortcut_def_layer_pick">Pick layer under pen</string>
+    <string name="shortcut_def_layer_opacity_inc">Increase layer opacity by 10%</string>
+    <string name="shortcut_def_layer_opacity_dec">Decrease layer opacity by 10%</string>
+    <string name="shortcut_def_selection_erase">Erase selected pixels</string>
+    <string name="shortcut_def_selection_replace">Replace selection</string>
+    <string name="shortcut_def_selection_add">Add to selection</string>
+    <string name="shortcut_def_selection_sub">Subtract from selection</string>
+    <string name="shortcut_def_selection_intersect">Intersect selection</string>
+    <string name="shortcut_def_selection_sample">Toggle selection sampling</string>
+    <string name="shortcut_def_guide_show">Toggle guide visibility</string>
+    <string name="shortcut_def_guide_symmetry">Open symmetry guides</string>
+    <string name="shortcut_def_guide_perspective">Open perspective guides</string>
+    <string name="shortcut_def_anim_first">Go to playback start</string>
+    <string name="shortcut_def_anim_last">Go to playback end</string>
+    <string name="shortcut_def_anim_new">New blank keyframe</string>
+    <string name="shortcut_def_anim_duplicate">Duplicate frame as keyframe</string>
+    <string name="shortcut_def_anim_copy">Copy keyframe</string>
+    <string name="shortcut_def_anim_cut">Cut keyframe</string>
+    <string name="shortcut_def_anim_paste">Paste keyframe</string>
+    <string name="shortcut_def_anim_clear">Clear keyframe contents</string>
+    <string name="shortcut_def_anim_delete">Remove keyframe</string>
+    <string name="shortcut_def_anim_track_onion">Toggle track onion skin</string>
+    <string name="shortcut_def_anim_all">Select all track frames</string>
+    <string name="shortcut_def_anim_none">Deselect frames</string>
+    <string name="shortcut_filter_controls">Filter controls</string>
+    <string name="shortcut_filter_groups">Open category</string>
+    <string name="shortcut_unavailable">Unavailable for the current target</string>
+    <string name="shortcut_no_recent">No filter applied in this document yet</string>
+    <string name="shortcut_no_filter">Open a filter to use this shortcut</string>
+    <string name="shortcut_no_frame">Select a keyframe on the timeline first</string>
+    <string name="shortcut_pick_hint">Tap the canvas to pick a layer</string>
+    <string name="shortcut_zoom_hint">Zoom around the pen tip · Hold to repeat</string>
+    <string name="shortcut_drag_rotate">Rotate view</string>
+    <string name="shortcut_drag_size">Adjust brush size</string>
+    <string name="shortcut_drag_palette">Temporary palette</string>
+    <string name="shortcut_drag_off">Disabled</string>
+    <string name="shortcut_drag_inherit">Use global</string>
+    <string name="shortcut_drag_global">Global</string>
+    <string name="shortcut_drag_title">Hold and drag</string>
+    <string name="shortcut_bind_tab">Bindings</string>
+    <string name="shortcut_mod_tab">Modifiers</string>
+    <string name="shortcut_threshold">Hold delay · %1$d ms</string>
+    <string name="shortcut_drag_conflict">%1$s is assigned to a command. Unbind it to enable the modifier.</string>
+    <string name="shortcut_modifier_reserved">This key is used by a modifier. Disable it first in Modifiers.</string>
+    <string name="shortcut_mod_explain">Tool overrides take priority. Release the key to return after the current stroke.</string>
+    <string name="shortcut_filter_items">Individual filters</string>
+    <string name="shortcut_filter_actions">Controls</string>
+    <string name="shortcut_new_items">New</string>
+    <string name="shortcut_bound">Assigned</string>
+    <string name="shortcut_unbound_only">Unassigned</string>
+    <string name="shortcut_modified_only">Modified</string>
+    <string name="shortcut_reverse_key">Key lookup</string>
+    <string name="shortcut_reverse_help">Press a shortcut to show its assignments</string>
+    <string name="shortcut_undo_changes">Undo change</string>
+    <string name="shortcut_preserved">Keep %1$s</string>
+    <string name="shortcut_changed_count">%1$d assignments will change</string>
+    <string name="shortcut_transfer">Move conflicting keys only</string>
+    <string name="shortcut_all_actions">All</string>
+    <string name="shortcut_all_states">Any status</string>
+    <string name="shortcut_key_conflicts">Conflicts</string>
+    <string name="shortcut_unknown_count">%1$d unknown actions will be kept</string>
+    <string name="shortcut_key_source">Used by device buttons</string>
+    <string name="layer_comps">Layer comps</string>
+    <string name="comp_new">New comp</string>
+    <string name="comp_default_name">Comp %1$d</string>
+    <string name="comp_name">Comp name</string>
+    <string name="comp_replace">Replace comp</string>
+    <string name="comp_replace_hint">Replace “%1$s” with the current layer settings.</string>
+    <string name="comp_delete">Delete “%1$s”? The layers will stay on the canvas.</string>
+    <string name="comp_record_style">Also record opacity and blend mode</string>
+    <string name="comp_auto_add">Add new layers to all comps</string>
+    <string name="comp_auto_add_hint">When off, layers added later are hidden in existing comps.</string>
+    <string name="comp_hint">Save layer visibility with this project. Tap a comp to apply it.</string>
+    <string name="comp_visibility">Visibility only</string>
+    <string name="comp_style">Visibility, opacity and blend</string>
+    <string name="comp_png">Export comp as PNG</string>
+    <string name="comp_export_all">Export all (ZIP)</string>
+    <string name="comp_rendering">Rendering %1$d of %2$d…</string>
+    <string name="comp_unavailable">Finish editing or playback and exit solo or collaboration mode to use layer comps.</string>
+    <string name="comp_error">Could not process this layer comp</string>
+    <string name="comp_model_warning">Rasterize 3D reference layers before previewing or exporting comps.</string>
 </resources>

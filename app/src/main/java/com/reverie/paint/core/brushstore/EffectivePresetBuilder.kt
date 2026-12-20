@@ -131,9 +131,13 @@ object EffectivePresetBuilder {
     }
 
     /** 按 id 生成有效字节；没有快照返回 null */
-    fun buildFor(id: String, resources: ResourceStore? = BrushStoreBootstrap.resourceStore): ByteArray? {
+    fun buildFor(
+        id: String,
+        resources: ResourceStore? = BrushStoreBootstrap.resourceStore,
+        overrides: BrushOverrideStore.Overrides = BrushOverrideStore.get(id),
+    ): ByteArray? {
         val snap = PresetSnapshotStore.snapshotFile(id) ?: return null
-        val built = build(snap.readBytes(), snap.extension, BrushOverrideStore.get(id), BrushThumbStore.get(id))
+        val built = build(snap.readBytes(), snap.extension, overrides, BrushThumbStore.get(id))
         if (resources != null && snap.extension.equals("kpp", ignoreCase = true)) {
             return TipFilenameHeal.apply(built, resources.dirFor(ResourceStore.Kind.TIP), resources)
         }
@@ -148,11 +152,22 @@ object EffectivePresetBuilder {
         resources: ResourceStore? = BrushStoreBootstrap.resourceStore,
         isBatchBootstrap: Boolean = false,
     ): Result? {
-        val e = BrushIdentity.entry(id) ?: return null
+        val entry = BrushIdentity.entry(id) ?: return null
+        return materializeEntry(entry, presetDir, BrushOverrideStore.get(id), resources, isBatchBootstrap)
+    }
+
+    /** Build before publishing new overrides or registering imported presets. */
+    internal fun materializeEntry(
+        e: BrushIdentity.Entry,
+        presetDir: File,
+        overrides: BrushOverrideStore.Overrides,
+        resources: ResourceStore? = BrushStoreBootstrap.resourceStore,
+        isBatchBootstrap: Boolean = false,
+    ): Result? {
+        val id = e.id
         val t0 = System.nanoTime()
         val target = targetFile(presetDir, e)
         val snap = PresetSnapshotStore.snapshotFile(id)
-        val overrides = BrushOverrideStore.get(id)
         val thumbFile = BrushThumbStore.thumbFile(id)
         val hasThumb = thumbFile?.exists() == true
 
@@ -185,7 +200,7 @@ object EffectivePresetBuilder {
         }
 
         val bytes = try {
-            buildFor(id, resources)
+            buildFor(id, resources, overrides)
         } catch (t: Throwable) {
             BrushDiagnostics.log("build_failed", "id" to id, "err" to t.toString())
             null
@@ -228,9 +243,11 @@ object EffectivePresetBuilder {
         return Result(id, target, written, md5, ms)
     }
 
+    internal fun finishBatch() = synchronized(stampLock) { persistStampsLocked() }
+
     fun materializeAll(presetDir: File): List<Result> {
         val results = BrushIdentity.all().mapNotNull { materialize(it.id, presetDir, isBatchBootstrap = true) }
-        synchronized(stampLock) { persistStampsLocked() }
+        finishBatch()
         return results
     }
 }

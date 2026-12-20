@@ -344,13 +344,13 @@ fun ToolButtonsContent(
                                 }
                             },
                             selected = when (t) {
+                                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
                                 Tool.REFERENCE -> vm.referenceWindowOpen
                                 Tool.SHORTCUT -> vm.quickActionWindowOpen
                                 Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
                                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                                Tool.COUNTDOWN -> vm.countdownWindowOpen
                                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -444,13 +444,13 @@ fun ToolButtonsContent(
                                 }
                             },
                             selected = when (t) {
+                                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
                                 Tool.REFERENCE -> vm.referenceWindowOpen
                                 Tool.SHORTCUT -> vm.quickActionWindowOpen
                                 Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
                                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                                Tool.COUNTDOWN -> vm.countdownWindowOpen
                                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -922,7 +922,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.MAGICWAND -> R.drawable.ic_magicwand
         Tool.SHAPES -> R.drawable.ic_shapes
         Tool.TEXT -> R.drawable.ic_text
-        Tool.SMUDGE -> R.drawable.ic_smudge
+        Tool.SMUDGE -> R.drawable.ic_finger_smudge
         Tool.LIQUIFY -> R.drawable.ic_liquify
         Tool.GRADIENT -> R.drawable.ic_gradient
         Tool.SELECT_RECT -> R.drawable.ic_select_rect
@@ -932,6 +932,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.TRANSFORM -> R.drawable.ic_move
         Tool.SELECT_SIMILAR -> R.drawable.ic_eye
         Tool.REFERENCE -> R.drawable.ic_reference
+        Tool.MIXING_PALETTE -> R.drawable.ic_droplet
         Tool.SHORTCUT -> R.drawable.ic_shortcut
         Tool.QUICK_BRUSH -> R.drawable.ic_brush_quick
         Tool.QUICK_COLOR -> R.drawable.ic_palette
@@ -940,9 +941,8 @@ fun toolIcon(tool: Tool): Int =
         Tool.QUICK_MENU -> R.drawable.ic_dots_vertical
         Tool.COUNTDOWN -> R.drawable.ic_countdown
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
-        Tool.SYMMETRY -> R.drawable.ic_flip_horizontal
-        Tool.PERSPECTIVE -> R.drawable.ic_grid
-        Tool.SHADING_ASSIST -> R.drawable.ic_moon
+        Tool.SYMMETRY -> R.drawable.ic_symmetry
+        Tool.PERSPECTIVE -> R.drawable.ic_perspective
         Tool.PANEL -> R.drawable.ic_panel_frame
         Tool.PLUGIN -> R.drawable.ic_plugin
         Tool.PAN -> R.drawable.ic_hand
@@ -964,6 +964,9 @@ private fun PinnedPluginRailButtons(
         val pluginPanel = if (pluginTool == null) panelsByKey[key] else null
         val label = pluginTool?.name ?: pluginPanel?.name ?: return@forEach
         val iconBitmap = if (pluginTool != null) vm.pluginToolIcons[key] else vm.pluginPanelIcons[key]
+        val isMono = remember(iconBitmap) {
+            iconBitmap != null && com.reverie.paint.ui.painting.plugin.isMonochromeTemplateBitmap(iconBitmap)
+        }
         val isSelected = if (pluginTool != null) {
             tool == Tool.PLUGIN && vm.activePluginToolKey == key
         } else {
@@ -974,16 +977,17 @@ private fun PinnedPluginRailButtons(
                 desc = label,
                 modifier = buttonModifier,
                 selected = isSelected,
-                emphasizeColorIconOnSelect = iconBitmap != null,
+                emphasizeColorIconOnSelect = iconBitmap != null && !isMono,
                 onTap = {
                     onClearTooltip()
                     if (pluginTool != null) vm.selectPluginToolKey(key) else vm.togglePluginPanel(key)
                 },
             ) { tintColor, iconSize ->
                 if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap.asImageBitmap(),
+                    com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                        bitmap = iconBitmap,
                         contentDescription = label,
+                        tint = tintColor,
                         modifier = Modifier.size(iconSize),
                     )
                 } else {
@@ -1142,7 +1146,7 @@ private fun OpacityGroup(
         ReHorizontalSlider(
             label = "O",
             title = stringResource(R.string.tool_rail_opacity),
-            iconRes = R.drawable.ic_eye,
+            iconRes = R.drawable.ic_opacity,
             fraction = opacity.toFloat(),
             onFraction = { frac -> onOpacity(frac.toDouble(), false) },
             onRelease = { frac -> onOpacity(frac.toDouble(), true) },
@@ -1172,7 +1176,7 @@ private fun OpacityGroup(
         ReVerticalSlider(
             label = "O",
             title = stringResource(R.string.tool_rail_opacity),
-            iconRes = R.drawable.ic_eye,
+            iconRes = R.drawable.ic_opacity,
             fraction = opacity.toFloat(),
             onFraction = { frac -> onOpacity(frac.toDouble(), false) },
             onRelease = { frac -> onOpacity(frac.toDouble(), true) },
@@ -1221,7 +1225,7 @@ private fun FlowGroup(
         ReHorizontalSlider(
             label = "F",
             title = stringResource(R.string.tool_rail_flow),
-            iconRes = R.drawable.ic_gradient,
+            iconRes = R.drawable.ic_flow,
             fraction = flow.toFloat(),
             onFraction = { frac -> onFlow(frac.toDouble(), false) },
             onRelease = { frac -> onFlow(frac.toDouble(), true) },
@@ -1251,7 +1255,7 @@ private fun FlowGroup(
         ReVerticalSlider(
             label = "F",
             title = stringResource(R.string.tool_rail_flow),
-            iconRes = R.drawable.ic_gradient,
+            iconRes = R.drawable.ic_flow,
             fraction = flow.toFloat(),
             onFraction = { frac -> onFlow(frac.toDouble(), false) },
             onRelease = { frac -> onFlow(frac.toDouble(), true) },

@@ -600,6 +600,69 @@ class PluginManifestTest {
     }
 
     @Test
+    fun `parses home widget declarations with tree and html forms`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "homeWidgets": [
+                    {"id":"palette","name":"Home Palette","description":"Quick swatches","icon":"icons/widget.png","entry":"homePalette"},
+                    {"id":"htmlNote","name":"HTML Note","html":"ui/note.html","height":220}
+                  ]
+                """
+            )
+        )
+        assertTrue(m.panels.isEmpty())
+        assertEquals(2, m.homeWidgets.size)
+        val treeWidget = m.homeWidgets[0]
+        assertEquals("palette", treeWidget.id)
+        assertEquals("Home Palette", treeWidget.name)
+        assertEquals("homePalette", treeWidget.entry)
+        assertEquals("icons/widget.png", treeWidget.iconPath)
+        assertNull(treeWidget.htmlPath)
+        val htmlWidget = m.homeWidgets[1]
+        assertEquals("htmlNote", htmlWidget.id)
+        assertEquals("ui/note.html", htmlWidget.htmlPath)
+        assertEquals("", htmlWidget.entry)
+        assertEquals(220, htmlWidget.height)
+    }
+
+    @Test
+    fun `home widgets fail closed on invalid declarations`() {
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W","entry":"bad entry"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W","entry":"e","html":"../evil.html"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W","html":"ui/w.html","height":60}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(
+                scriptJson(
+                    """, "homeWidgets": [{"id":"w","name":"W","entry":"e"},{"id":"w","name":"W2","entry":"e2"}]"""
+                )
+            ),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [${declarations(PluginManifest.MAX_HOME_WIDGETS + 1)}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(manifestJson(extra = """, "homeWidgets": [{"id":"w","name":"W","entry":"e"}]""")),
+        )
+    }
+
+    @Test
     fun `parses optional metadata fields and defaults`() {
         val defaults = ok(manifestJson())
         assertEquals("", defaults.license)
@@ -874,6 +937,126 @@ class PluginManifestTest {
         assertEquals(
             PluginManifestErrorCode.UNSAFE_PATH,
             errCode(manifestJson(extra = """, "readme": 123""")),
+        )
+    }
+
+    @Test
+    fun `parses and validates optional persistent settings panel`() {
+        val mParams = ok(scriptJson(""", "settings": {"params": "settings.json"}"""))
+        assertEquals("settings.json", mParams.settings?.paramsPath)
+        assertNull(mParams.settings?.entry)
+        assertNull(mParams.settings?.htmlPath)
+
+        val mEntry = ok(scriptJson(""", "settings": {"entry": "renderSettings"}"""))
+        assertEquals("renderSettings", mEntry.settings?.entry)
+
+        val mHtml = ok(scriptJson(""", "settings": {"html": "ui/settings.html", "height": 360}"""))
+        assertEquals("ui/settings.html", mHtml.settings?.htmlPath)
+        assertEquals(360, mHtml.settings?.height)
+
+        // resource_pack / shader 允许声明纯声明式 params 设置页，但拒绝 entry / html
+        val mRes = ok(resourcePackJson(""", "palette": "p.rvpal", "settings": {"params": "settings.json"}"""))
+        assertEquals("settings.json", mRes.settings?.paramsPath)
+        assertEquals(
+            PluginManifestErrorCode.INVALID_SETTINGS,
+            errCode(resourcePackJson(""", "palette": "p.rvpal", "settings": {"html": "ui/s.html"}""")),
+        )
+
+        // fail-closed: 空对象、未知键、越界高度、不安全路径一律拒绝
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"params": "s.json", "unknown": 1}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"html": "ui/s.html", "height": 139}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"html": "ui/s.html", "height": 481}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"params": "../s.json"}""")))
+    }
+
+    @Test
+    fun `parses hold actions tools panels stylus opt-out and background listeners`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "actions": [
+                    {"id":"hold_act","name":"Hold Action","entry":"onHoldStart","mode":"hold","onRelease":"onHoldEnd","shortcut":"H","stylus":true},
+                    {"id":"hidden_stylus","name":"Tap Only","stylus":false}
+                  ],
+                  "tools": [{"id":"t_temp","name":"Temp Tool","entry":"toolRun","holdTemporary":true,"stylus":false}],
+                  "panels": [{"id":"p_hold","name":"Hold Panel","entry":"panelRender","holdMode":true,"holdAnchor":"cursor","stylus":true}],
+                  "dialogs": [{"id":"d1","name":"Dialog 1","entry":"dlgRender","stylus":false}],
+                  "listeners": [{"event":"tool.changed","entry":"onToolChanged","throttleMs":150}]
+                """
+            ).replace("\"permissions\": [\"layer_read\", \"layer_write\"]", "\"permissions\": [\"document_meta\", \"layer_read\", \"layer_write\"]")
+        )
+        val holdAct = m.actions[0]
+        assertEquals(PluginManifest.ACTION_MODE_HOLD, holdAct.mode)
+        assertEquals("onHoldEnd", holdAct.onRelease)
+        assertTrue(holdAct.stylus)
+        assertFalse(m.actions[1].stylus)
+
+        assertTrue(m.tools.single().holdTemporary)
+        assertFalse(m.tools.single().stylus)
+
+        assertTrue(m.panels.single().holdMode)
+        assertEquals("cursor", m.panels.single().holdAnchor)
+        assertTrue(m.panels.single().stylus)
+
+        assertFalse(m.dialogs.single().stylus)
+
+        assertEquals(1, m.listeners.size)
+        assertEquals("tool.changed", m.listeners[0].event)
+        assertEquals("onToolChanged", m.listeners[0].entry)
+        assertEquals(150, m.listeners[0].throttleMs)
+
+        // fail-closed: onRelease without hold / unknown action mode / holdAnchor without holdMode / bad listener event or missing permission
+        assertEquals(
+            PluginManifestErrorCode.INVALID_ACTIONS,
+            errCode(scriptJson(""", "actions": [{"id":"a","name":"A","mode":"tap","onRelease":"rel"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_ACTIONS,
+            errCode(scriptJson(""", "actions": [{"id":"a","name":"A","mode":"double"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","entry":"e","holdAnchor":"cursor"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_LISTENERS,
+            errCode(scriptJson(""", "listeners": [{"event":"unknown.evt","entry":"fn"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_LISTENERS,
+            errCode(scriptJson(""", "listeners": [{"event":"tool.changed","entry":"fn","throttleMs":10}]""")),
+        )
+        val withoutDocMeta = """
+            {
+              "schemaVersion": 1,
+              "id": "com.example.nolisten",
+              "name": "No Perm",
+              "version": "1.0.0",
+              "minAppVersion": "1.12.0",
+              "type": "script_js",
+              "permissions": [],
+              "script": "scripts/main.js",
+              "listeners": [{"event":"tool.changed","entry":"onToolChanged"}]
+            }
+        """.trimIndent()
+        assertEquals(PluginManifestErrorCode.INVALID_LISTENERS, errCode(withoutDocMeta))
+
+        val extraListeners = ok(
+            scriptJson(
+                """
+                  ,
+                  "listeners": [
+                    {"event":"tool.options.changed","entry":"onOptsChanged"},
+                    {"event":"guide.changed","entry":"onGuideChanged"},
+                    {"event":"gamepad.axes.changed","entry":"onAxes","throttleMs":50}
+                  ]
+                """
+            ).replace("\"permissions\": [\"layer_read\", \"layer_write\"]", "\"permissions\": [\"document_meta\", \"layer_read\", \"layer_write\"]")
+        )
+        assertEquals(
+            listOf("tool.options.changed", "guide.changed", "gamepad.axes.changed"),
+            extraListeners.listeners.map { it.event },
         )
     }
 }

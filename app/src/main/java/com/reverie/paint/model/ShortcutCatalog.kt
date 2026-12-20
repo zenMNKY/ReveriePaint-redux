@@ -72,6 +72,8 @@ enum class ShortcutSection(
     SELECT_BASE("select_base", ShortcutCategory.SELECTION, R.string.shortcut_section_select_base),
     SELECT_EDIT("select_edit", ShortcutCategory.SELECTION, R.string.shortcut_section_select_edit),
 
+    FILTER_CONTROLS("filter_controls", ShortcutCategory.FILTERS, R.string.shortcut_filter_controls),
+    FILTER_GROUPS("filter_groups", ShortcutCategory.FILTERS, R.string.shortcut_filter_groups),
     FILTER_COLOR("filter_color", ShortcutCategory.FILTERS, R.string.filter_cat_adjust_color),
     FILTER_BLUR("filter_blur", ShortcutCategory.FILTERS, R.string.filter_cat_blur_smooth),
     FILTER_ENHANCE("filter_enhance", ShortcutCategory.FILTERS, R.string.filter_cat_enhance),
@@ -102,7 +104,7 @@ enum class ShortcutSection(
  * - [FAST] 50ms 节流连发（大小/不透明度/缩放等连续调节）
  * - [SLOW] 200ms 节流连发（撤销/重做/图层切换等重操作）
  */
-enum class ShortcutRepeat { NONE, FAST, SLOW }
+enum class ShortcutRepeat(val intervalMs: Long) { NONE(0L), FAST(50L), SLOW(200L) }
 
 /**
  * 一条可绑定动作。
@@ -123,8 +125,13 @@ data class ShortcutDefinition(
      * 工具不开临时模式。
      */
     val holdTemporary: Boolean = false,
+    /** 是否属于插件声明的按住动作或按住呼出面板 */
+    val holdAction: Boolean = false,
+    /** 是否允许暴露给手写笔侧键/隔空手势绑定器 */
+    val stylusBindable: Boolean = true,
     /** 动态条目显示名 (插件快捷键等没有静态字符串资源时覆盖 [nameRes]) */
     val dynamicLabel: String? = null,
+    val added: Boolean = false,
 ) {
     /** 主按键（第一条），用于只关心一个按键的旧调用点与展示。 */
     val defaultKey: String get() = defaultKeys.firstOrNull() ?: NO_BINDING
@@ -174,6 +181,7 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.LIQUIFY -> R.string.tool_liquify
     Tool.MEASURE -> R.string.tool_measure
     Tool.REFERENCE -> R.string.tool_reference
+    Tool.MIXING_PALETTE -> R.string.tool_mixing_palette
     Tool.SHORTCUT -> R.string.tool_quick_action
     Tool.QUICK_BRUSH -> R.string.tool_quick_brush
     Tool.QUICK_COLOR -> R.string.tool_quick_color
@@ -184,7 +192,6 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.DRAWING_GUIDE -> R.string.guide_title
     Tool.SYMMETRY -> R.string.tool_symmetry
     Tool.PERSPECTIVE -> R.string.tool_perspective
-    Tool.SHADING_ASSIST -> R.string.shading_assist_title
     Tool.PAN -> R.string.tool_pan
     Tool.PANEL -> R.string.tool_panel
     Tool.ZOOM -> R.string.tool_zoom
@@ -311,7 +318,7 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
 
     // ---- 视图：旋转与翻转 ----
     add(def("rotate_canvas", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
-        R.string.shortcut_def_rotate_canvas, "R"))
+        R.string.shortcut_def_rotate_canvas))
     add(def("rotate_canvas_ccw", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
         R.string.shortcut_def_rotate_ccw, "LeftShift + R"))
     add(defRepeat("rotate_fine_cw", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
@@ -440,17 +447,17 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_selection_lasso_cancel))
 
     // ---- 滤镜：分类入口 ----
-    add(def("filter_cat_color", ShortcutCategory.FILTERS, ShortcutSection.FILTER_COLOR,
+    add(def("filter_cat_color", ShortcutCategory.FILTERS, ShortcutSection.FILTER_GROUPS,
         R.string.filter_cat_adjust_color))
-    add(def("filter_cat_blur", ShortcutCategory.FILTERS, ShortcutSection.FILTER_BLUR,
+    add(def("filter_cat_blur", ShortcutCategory.FILTERS, ShortcutSection.FILTER_GROUPS,
         R.string.filter_cat_blur_smooth))
-    add(def("filter_cat_enhance", ShortcutCategory.FILTERS, ShortcutSection.FILTER_ENHANCE,
+    add(def("filter_cat_enhance", ShortcutCategory.FILTERS, ShortcutSection.FILTER_GROUPS,
         R.string.filter_cat_enhance))
-    add(def("filter_cat_map", ShortcutCategory.FILTERS, ShortcutSection.FILTER_MAP,
+    add(def("filter_cat_map", ShortcutCategory.FILTERS, ShortcutSection.FILTER_GROUPS,
         R.string.filter_cat_map_channels))
-    add(def("filter_cat_artistic", ShortcutCategory.FILTERS, ShortcutSection.FILTER_ARTISTIC,
+    add(def("filter_cat_artistic", ShortcutCategory.FILTERS, ShortcutSection.FILTER_GROUPS,
         R.string.filter_cat_artistic))
-    add(def("filter_cat_distort", ShortcutCategory.FILTERS, ShortcutSection.FILTER_DISTORT,
+    add(def("filter_cat_distort", ShortcutCategory.FILTERS, ShortcutSection.FILTER_GROUPS,
         R.string.filter_cat_distort))
 
     // ---- 滤镜：常用单项 ----
@@ -526,6 +533,8 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_panel_quick_oklch))
     add(def("toggle_quick_layer", ShortcutCategory.PANELS, ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_panel_quick_layer))
+    add(def("toggle_mixing_palette", ShortcutCategory.PANELS, ShortcutSection.PANEL_WINDOW,
+        R.string.tool_mixing_palette))
     add(def("toggle_ref_window", ShortcutCategory.PANELS, ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_panel_reference))
 
@@ -542,6 +551,119 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_anim_onion))
     add(def("anim_timeline", ShortcutCategory.ANIMATION, ShortcutSection.ANIM_FRAME,
         R.string.shortcut_def_anim_timeline))
+
+    fun extra(
+        id: String,
+        section: ShortcutSection,
+        name: Int,
+        repeat: ShortcutRepeat = ShortcutRepeat.NONE,
+        stylus: Boolean = true,
+    ) {
+        add(ShortcutDefinition(id, section.category, section, name, repeat = repeat, stylusBindable = stylus, added = true))
+    }
+    extra("filter_recent_edit", ShortcutSection.FILTER_CONTROLS,
+        R.string.shortcut_def_filter_recent_edit)
+    extra("filter_recent_apply", ShortcutSection.FILTER_CONTROLS,
+        R.string.shortcut_def_filter_recent_apply)
+    extra("filter_compare", ShortcutSection.FILTER_CONTROLS,
+        R.string.shortcut_def_filter_compare, stylus = false)
+    extra("filter_reset", ShortcutSection.FILTER_CONTROLS,
+        R.string.shortcut_def_filter_reset)
+    extra("filter_color_balance", ShortcutSection.FILTER_COLOR,
+        R.string.filter_name_color_balance)
+    extra("filter_temp_tint", ShortcutSection.FILTER_COLOR,
+        R.string.filter_name_temp_tint)
+    extra("filter_shadow_highlight", ShortcutSection.FILTER_COLOR,
+        R.string.filter_name_shadow_highlight)
+    extra("filter_surface_blur", ShortcutSection.FILTER_BLUR,
+        R.string.filter_name_surface_blur)
+    extra("filter_defocus", ShortcutSection.FILTER_BLUR,
+        R.string.filter_name_defocus)
+    extra("filter_bloom", ShortcutSection.FILTER_ENHANCE,
+        R.string.filter_name_bloom)
+    extra("filter_drop_shadow", ShortcutSection.FILTER_ENHANCE,
+        R.string.filter_name_drop_shadow)
+    extra("filter_edge_glow", ShortcutSection.FILTER_ENHANCE,
+        R.string.filter_name_edge_glow)
+    extra("filter_color_to_alpha", ShortcutSection.FILTER_MAP,
+        R.string.filter_name_color_to_alpha)
+    extra("filter_lum_to_opacity", ShortcutSection.FILTER_MAP,
+        R.string.filter_name_lum_to_opacity)
+    extra("filter_oil", ShortcutSection.FILTER_ARTISTIC,
+        R.string.filter_name_oil)
+    extra("filter_scanline", ShortcutSection.FILTER_ARTISTIC,
+        R.string.filter_name_scanline)
+    extra("brush_fav", ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_brush_fav)
+    extra("brush_rotate_left", ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_brush_rotate_left, ShortcutRepeat.FAST)
+    extra("brush_rotate_right", ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_brush_rotate_right, ShortcutRepeat.FAST)
+    extra("brush_rotate_reset", ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_brush_rotate_reset)
+    extra("brush_opacity_full", ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_brush_opacity_full)
+    extra("brush_opacity_half", ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_brush_opacity_half)
+    extra("layer_clip", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_clip)
+    extra("layer_inherit", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_inherit)
+    extra("layer_mask_apply", ShortcutSection.LAYER_MASK,
+        R.string.shortcut_def_layer_mask_apply)
+    extra("layer_flip_h", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_flip_h)
+    extra("layer_flip_v", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_flip_v)
+    extra("layer_pick", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_pick)
+    extra("layer_opacity_inc", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_opacity_inc, ShortcutRepeat.FAST)
+    extra("layer_opacity_dec", ShortcutSection.LAYER_BASE,
+        R.string.shortcut_def_layer_opacity_dec, ShortcutRepeat.FAST)
+    extra("selection_erase", ShortcutSection.SELECT_EDIT,
+        R.string.shortcut_def_selection_erase)
+    extra("selection_replace", ShortcutSection.SELECT_EDIT,
+        R.string.shortcut_def_selection_replace)
+    extra("selection_add", ShortcutSection.SELECT_EDIT,
+        R.string.shortcut_def_selection_add)
+    extra("selection_sub", ShortcutSection.SELECT_EDIT,
+        R.string.shortcut_def_selection_sub)
+    extra("selection_intersect", ShortcutSection.SELECT_EDIT,
+        R.string.shortcut_def_selection_intersect)
+    extra("selection_sample", ShortcutSection.SELECT_EDIT,
+        R.string.shortcut_def_selection_sample)
+    extra("guide_show", ShortcutSection.PANEL_WINDOW,
+        R.string.shortcut_def_guide_show)
+    extra("guide_symmetry", ShortcutSection.PANEL_WINDOW,
+        R.string.shortcut_def_guide_symmetry)
+    extra("guide_perspective", ShortcutSection.PANEL_WINDOW,
+        R.string.shortcut_def_guide_perspective)
+    extra("anim_first", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_first)
+    extra("anim_last", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_last)
+    extra("anim_new", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_new)
+    extra("anim_duplicate", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_duplicate)
+    extra("anim_copy", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_copy)
+    extra("anim_cut", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_cut)
+    extra("anim_paste", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_paste)
+    extra("anim_clear", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_clear)
+    extra("anim_delete", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_delete)
+    extra("anim_track_onion", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_track_onion)
+    extra("anim_all", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_all)
+    extra("anim_none", ShortcutSection.ANIM_FRAME,
+        R.string.shortcut_def_anim_none)
+
 }
 
 private val SHORTCUT_BY_ID: Map<String, ShortcutDefinition> =

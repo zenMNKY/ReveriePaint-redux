@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +51,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -58,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
+import androidx.compose.ui.res.pluralStringResource
 
 
 @Composable
@@ -78,6 +82,7 @@ fun CreatePage(vm: PaintViewModel) {
     val importScope = rememberCoroutineScope()
     // 解码期间忽略新的选择, 避免慢速 provider 上连点导入两次
     var importingImage by remember { mutableStateOf(false) }
+    var pigmentMixing by rememberSaveable { mutableStateOf(false) }
     val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri: android.net.Uri? ->
@@ -100,6 +105,7 @@ fun CreatePage(vm: PaintViewModel) {
                         h = imported.first.height,
                         name = imported.second,
                         initialBitmap = imported.first,
+                        initialPigmentMixing = pigmentMixing,
                     )
                     if (vm.collab.pendingCreateMode) {
                         vm.hostRoomOnCreatedCanvas(imported.first.width, imported.first.height)
@@ -180,7 +186,11 @@ fun CreatePage(vm: PaintViewModel) {
     // Mode Switcher: (0 = 尺寸预设, 1 = 模板工程)
     // In Wide Landscape: presetTab (0 = 系统预设, 1 = 我的预设)
     // In Portrait / Phone: portraitTab (0 = 常用预设, 1 = 自定义尺寸)
-    var createMode by remember { mutableIntStateOf(0) }
+    var createMode by remember {
+        mutableIntStateOf(vm.createInitialMode.coerceIn(0, 1)).also {
+            vm.createInitialMode = 0
+        }
+    }
     var presetTab by remember { mutableIntStateOf(0) }
     var portraitTab by remember { mutableIntStateOf(0) }
 
@@ -332,6 +342,7 @@ fun CreatePage(vm: PaintViewModel) {
                 dpi = ppiVal,
                 animation = animationCanvas,
                 animationFps = DEFAULT_ANIMATION_FPS,
+                initialPigmentMixing = pigmentMixing,
             )
             if (vm.collab.pendingCreateMode) {
                 vm.hostRoomOnCreatedCanvas(finalW, finalH)
@@ -733,43 +744,21 @@ fun CreatePage(vm: PaintViewModel) {
 
                     if (presetTab == 0) {
                         // System Presets
-                        LazyColumn(
+                        val systemListState = rememberLazyListState()
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(
-                                bottom = 20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                            )
                         ) {
-                            items(systemPresets, key = { it.id }) { item ->
-                                val isSelected = (widthVal == item.width && heightVal == item.height)
-                                val itemLayers = remember(item.width, item.height) {
-                                    calculateRealMaxLayers(context, item.width, item.height)
-                                }
-                                CanvasPresetCard(
-                                    item = item,
-                                    isSelected = isSelected,
-                                    maxLayers = itemLayers,
-                                    onClick = { applyPreset(item) }
-                                )
-                            }
-                        }
-                    } else {
-                        // Saved Presets
-                        if (customPresets.isEmpty()) {
-                            SavedPresetsEmptyState(modifier = Modifier.weight(1f))
-                        } else {
                             LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
+                                state = systemListState,
+                                modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 contentPadding = PaddingValues(
                                     bottom = 20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                                 )
                             ) {
-                                items(customPresets, key = { it.id }) { item ->
+                                items(systemPresets, key = { it.id }) { item ->
                                     val isSelected = (widthVal == item.width && heightVal == item.height)
                                     val itemLayers = remember(item.width, item.height) {
                                         calculateRealMaxLayers(context, item.width, item.height)
@@ -778,12 +767,48 @@ fun CreatePage(vm: PaintViewModel) {
                                         item = item,
                                         isSelected = isSelected,
                                         maxLayers = itemLayers,
-                                        onClick = { applyPreset(item) },
-                                        onDelete = {
-                                            presetToDelete = item
-                                        }
+                                        onClick = { applyPreset(item) }
                                     )
                                 }
+                            }
+                            ReTopRightScrollIndicator(listState = systemListState)
+                        }
+                    } else {
+                        // Saved Presets
+                        if (customPresets.isEmpty()) {
+                            SavedPresetsEmptyState(modifier = Modifier.weight(1f))
+                        } else {
+                            val customListState = rememberLazyListState()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                LazyColumn(
+                                    state = customListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(
+                                        bottom = 20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                                    )
+                                ) {
+                                    items(customPresets, key = { it.id }) { item ->
+                                        val isSelected = (widthVal == item.width && heightVal == item.height)
+                                        val itemLayers = remember(item.width, item.height) {
+                                            calculateRealMaxLayers(context, item.width, item.height)
+                                        }
+                                        CanvasPresetCard(
+                                            item = item,
+                                            isSelected = isSelected,
+                                            maxLayers = itemLayers,
+                                            onClick = { applyPreset(item) },
+                                            onDelete = {
+                                                presetToDelete = item
+                                            }
+                                        )
+                                    }
+                                }
+                                ReTopRightScrollIndicator(listState = customListState)
                             }
                         }
                     }
@@ -795,12 +820,14 @@ fun CreatePage(vm: PaintViewModel) {
                         .weight(1.0f)
                         .fillMaxHeight()
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
+                    val inspectorScroll = rememberScrollState()
+                    Box(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(inspectorScroll),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                         PaperCanvasPreview(
                             widthVal = widthVal,
                             heightVal = heightVal,
@@ -835,7 +862,7 @@ fun CreatePage(vm: PaintViewModel) {
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = stringResource(R.string.create_max_layers_desc, maxLayers),
+                                    text = pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                                     color = if (maxLayers < 10) colors.warning else colors.accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
@@ -863,10 +890,14 @@ fun CreatePage(vm: PaintViewModel) {
                         }
 
                         Spacer(Modifier.height(8.dp))
+                        }
+                        ReTopRightScrollIndicator(scrollState = inspectorScroll)
                     }
 
                     Spacer(Modifier.height(12.dp))
 
+                    CreatePigmentMixingOption(pigmentMixing) { pigmentMixing = it }
+                    Spacer(Modifier.height(10.dp))
                     CreateCanvasActions(
                         onSavePreset = {
                             newPresetName = context.getString(R.string.create_preset_default_title_format, widthVal, heightVal)
@@ -916,38 +947,19 @@ fun CreatePage(vm: PaintViewModel) {
                         Spacer(Modifier.height(10.dp))
 
                         if (presetTab == 0) {
-                            LazyColumn(
+                            val portraitSystemListState = rememberLazyListState()
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(bottom = 12.dp)
                             ) {
-                                items(systemPresets, key = { it.id }) { item ->
-                                    val isSelected = (widthVal == item.width && heightVal == item.height)
-                                    val itemLayers = remember(item.width, item.height) {
-                                        calculateRealMaxLayers(context, item.width, item.height)
-                                    }
-                                    CanvasPresetCard(
-                                        item = item,
-                                        isSelected = isSelected,
-                                        maxLayers = itemLayers,
-                                        onClick = { applyPreset(item) }
-                                    )
-                                }
-                            }
-                        } else {
-                            if (customPresets.isEmpty()) {
-                                SavedPresetsEmptyState(modifier = Modifier.weight(1f))
-                            } else {
                                 LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
+                                    state = portraitSystemListState,
+                                    modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(bottom = 12.dp)
                                 ) {
-                                    items(customPresets, key = { it.id }) { item ->
+                                    items(systemPresets, key = { it.id }) { item ->
                                         val isSelected = (widthVal == item.width && heightVal == item.height)
                                         val itemLayers = remember(item.width, item.height) {
                                             calculateRealMaxLayers(context, item.width, item.height)
@@ -956,16 +968,50 @@ fun CreatePage(vm: PaintViewModel) {
                                             item = item,
                                             isSelected = isSelected,
                                             maxLayers = itemLayers,
-                                            onClick = { applyPreset(item) },
-                                            onDelete = {
-                                                presetToDelete = item
-                                            }
+                                            onClick = { applyPreset(item) }
                                         )
                                     }
+                                }
+                                ReTopRightScrollIndicator(listState = portraitSystemListState)
+                            }
+                        } else {
+                            if (customPresets.isEmpty()) {
+                                SavedPresetsEmptyState(modifier = Modifier.weight(1f))
+                            } else {
+                                val portraitCustomListState = rememberLazyListState()
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                ) {
+                                    LazyColumn(
+                                        state = portraitCustomListState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        contentPadding = PaddingValues(bottom = 12.dp)
+                                    ) {
+                                        items(customPresets, key = { it.id }) { item ->
+                                            val isSelected = (widthVal == item.width && heightVal == item.height)
+                                            val itemLayers = remember(item.width, item.height) {
+                                                calculateRealMaxLayers(context, item.width, item.height)
+                                            }
+                                            CanvasPresetCard(
+                                                item = item,
+                                                isSelected = isSelected,
+                                                maxLayers = itemLayers,
+                                                onClick = { applyPreset(item) },
+                                                onDelete = {
+                                                    presetToDelete = item
+                                                }
+                                            )
+                                        }
+                                    }
+                                    ReTopRightScrollIndicator(listState = portraitCustomListState)
                                 }
                             }
                         }
 
+                        CreatePigmentMixingOption(pigmentMixing) { pigmentMixing = it }
                         // Bottom Floating Quick Creation Dock in Portrait Presets Mode (Borderless)
                         PortraitPresetBottomBar(
                             widthVal = widthVal,
@@ -990,12 +1036,14 @@ fun CreatePage(vm: PaintViewModel) {
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
+                        val portraitInspectorScroll = rememberScrollState()
+                        Box(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(portraitInspectorScroll),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
                             PaperCanvasPreview(
                                 widthVal = widthVal,
                                 heightVal = heightVal,
@@ -1029,7 +1077,7 @@ fun CreatePage(vm: PaintViewModel) {
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = stringResource(R.string.create_max_layers_desc, maxLayers),
+                                        text = pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                                         color = if (maxLayers < 10) colors.warning else colors.accent,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -1058,7 +1106,10 @@ fun CreatePage(vm: PaintViewModel) {
 
                             Spacer(Modifier.height(8.dp))
                         }
+                        ReTopRightScrollIndicator(scrollState = portraitInspectorScroll)
+                        }
 
+                        CreatePigmentMixingOption(pigmentMixing) { pigmentMixing = it }
                         CreateCanvasActions(
                             onSavePreset = {
                                 newPresetName = context.getString(R.string.create_preset_default_title_format, widthVal, heightVal)
@@ -1516,7 +1567,7 @@ private fun PortraitPresetBottomBar(
                 val orientationText = if (widthVal >= heightVal) stringResource(R.string.create_orientation_landscape) else stringResource(R.string.create_orientation_portrait)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "$orientationText · " + stringResource(R.string.create_max_layers_desc, maxLayers),
+                        text = "$orientationText · " + pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                         color = colors.subText,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -1916,7 +1967,7 @@ private fun CanvasPresetCard(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = stringResource(R.string.create_preset_stat_format, item.defaultPpi, maxLayers),
+                text = pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
                 color = colors.subText,
                 fontSize = 11.sp
             )

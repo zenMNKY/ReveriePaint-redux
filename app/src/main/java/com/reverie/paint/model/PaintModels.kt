@@ -57,6 +57,7 @@ enum class Tool(
     PAN("pan", ToolGroup.VIEW),
     ZOOM("zoom", ToolGroup.VIEW),
     REFERENCE("reference", ToolGroup.VIEW),
+    MIXING_PALETTE("mixing_palette", ToolGroup.VIEW),
     SHORTCUT("shortcut", ToolGroup.VIEW),
     QUICK_BRUSH("quick_brush", ToolGroup.VIEW),
     QUICK_COLOR("quick_color", ToolGroup.VIEW),
@@ -76,6 +77,17 @@ enum class Tool(
     companion object {
         fun fromId(id: String): Tool = entries.find { it.id == id } ?: BRUSH
         fun fromIdOrNull(id: String): Tool? = entries.find { it.id == id }
+
+        /** Built-in tools that can be switched directly via toolId (excludes view toggles & guide popups). */
+        val switchableBuiltIn: List<Tool> by lazy {
+            entries.filter { tool ->
+                tool != PLUGIN &&
+                    tool.group != ToolGroup.VIEW &&
+                    tool != DRAWING_GUIDE &&
+                    tool != SYMMETRY &&
+                    tool != PERSPECTIVE
+            }
+        }
     }
 }
 

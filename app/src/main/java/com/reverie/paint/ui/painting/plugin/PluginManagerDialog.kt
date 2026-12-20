@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -78,10 +79,12 @@ import com.reverie.paint.core.confirmPluginPermissions
 import com.reverie.paint.core.confirmUninstallPlugin
 import com.reverie.paint.core.dismissPluginPermissionPrompt
 import com.reverie.paint.core.enablePlugins
+import com.reverie.paint.core.ensurePluginMarketCatalogLoaded
 import com.reverie.paint.core.importPluginFromUri
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginConsole
 import com.reverie.paint.core.openPluginLog
+import com.reverie.paint.core.openPluginMarket
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginInstallErrorCode
 import com.reverie.paint.core.pluginConsoleOpen
@@ -92,6 +95,8 @@ import com.reverie.paint.core.pluginInstallError
 import com.reverie.paint.core.pluginLogOpen
 import com.reverie.paint.core.pluginLogText
 import com.reverie.paint.core.pluginManagerOpen
+import com.reverie.paint.core.pluginMarketCatalog
+import com.reverie.paint.core.pluginMarketOpen
 import com.reverie.paint.core.pluginPermissionPrompt
 import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.pluginUninstallPrompt
@@ -106,6 +111,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Motion
@@ -165,7 +171,10 @@ internal fun PluginManagerContent(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importPluginFromUri(uri)
     }
-    LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
+    LaunchedEffect(Unit) {
+        vm.refreshInstalledPlugins()
+        vm.ensurePluginMarketCatalogLoaded()
+    }
     DisposableEffect(Unit) {
         PluginManagerMountState.mountedCount++
         onDispose { PluginManagerMountState.mountedCount-- }
@@ -182,6 +191,15 @@ internal fun PluginManagerContent(
     val plugins = vm.installedPlugins
     val enabledCount = plugins.count { !it.isBroken && it.enabled }
     val attentionCount = plugins.count { it.isBroken || it.needsPermissionConfirm }
+    val marketPluginsById = remember(vm.pluginMarketCatalog) {
+        vm.pluginMarketCatalog?.plugins?.associateBy { it.id }.orEmpty()
+    }
+    val updateCount = remember(plugins, marketPluginsById) {
+        plugins.count { p ->
+            val m = marketPluginsById[p.id]
+            m != null && m.hasUpdateFor(p.storedVersion)
+        }
+    }
     val cardColor = if (embedded) colors.panel else colors.panelHi
     val innerChipColor = if (embedded) colors.panelHi else colors.panel
     val pillShape = RoundedCornerShape(Theme.corners.card)
@@ -263,8 +281,10 @@ internal fun PluginManagerContent(
             cardColor = cardColor,
             innerChipColor = innerChipColor,
             importBusy = vm.pluginImportBusy,
+            updateCount = updateCount,
             hasVisiblePlugins = visiblePlugins.isNotEmpty(),
             sandboxInfoExpanded = sandboxInfoExpanded,
+            onMarketClick = { vm.openPluginMarket() },
             onImportClick = { importLauncher.launch(arrayOf("*/*")) },
             onLogClick = { vm.openPluginLog() },
             onConsoleClick = { vm.openPluginConsole() },
@@ -496,26 +516,33 @@ internal fun PluginManagerContent(
                 }
             } else {
                 Spacer(Modifier.height(4.dp))
-                LazyColumn(
+                val pluginListState = rememberLazyListState()
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = PaddingValues(bottom = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    groups.forEach { group ->
-                        if (group.plugins.isEmpty()) return@forEach
-                        item(key = "group_" + group.titleRes) {
-                            PluginGroupTitle(stringResource(group.titleRes))
-                        }
-                        items(group.plugins, key = { it.id }) { plugin ->
-                            PluginCard(
-                                vm = vm,
-                                plugin = plugin,
-                                containerColor = cardColor,
-                            )
+                    LazyColumn(
+                        state = pluginListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        groups.forEach { group ->
+                            if (group.plugins.isEmpty()) return@forEach
+                            item(key = "group_" + group.titleRes) {
+                                PluginGroupTitle(stringResource(group.titleRes))
+                            }
+                            items(group.plugins, key = { it.id }) { plugin ->
+                                PluginCard(
+                                    vm = vm,
+                                    plugin = plugin,
+                                    containerColor = cardColor,
+                                )
+                            }
                         }
                     }
+                    ReTopRightScrollIndicator(listState = pluginListState, topPadding = 4.dp, endPadding = 2.dp)
                 }
             }
         }
@@ -552,6 +579,9 @@ internal fun PluginManagerContent(
     if (embedded && vm.pluginConsoleOpen) {
         PluginConsoleDialog(vm)
     }
+    if (vm.pluginMarketOpen) {
+        PluginMarketDialog(vm)
+    }
 }
 
 /**
@@ -567,8 +597,10 @@ private fun PluginActionHeaderCard(
     cardColor: Color,
     innerChipColor: Color,
     importBusy: Boolean,
+    updateCount: Int,
     hasVisiblePlugins: Boolean,
     sandboxInfoExpanded: Boolean,
+    onMarketClick: () -> Unit,
     onImportClick: () -> Unit,
     onLogClick: () -> Unit,
     onConsoleClick: () -> Unit,
@@ -655,6 +687,16 @@ private fun PluginActionHeaderCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ReTextButton(
+                        text = if (updateCount > 0) {
+                            stringResource(R.string.plugin_market_open_with_updates, updateCount)
+                        } else {
+                            stringResource(R.string.plugin_market_open)
+                        },
+                        onClick = onMarketClick,
+                        primary = true,
+                        fontSize = 13.sp,
+                    )
+                    ReTextButton(
                         text = if (importBusy) {
                             stringResource(R.string.plugin_import_busy)
                         } else {
@@ -662,7 +704,8 @@ private fun PluginActionHeaderCard(
                         },
                         onClick = onImportClick,
                         icon = R.drawable.ic_import,
-                        primary = true,
+                        textColor = colors.text,
+                        containerColor = innerChipColor,
                         enabled = !importBusy,
                         fontSize = 13.sp,
                     )

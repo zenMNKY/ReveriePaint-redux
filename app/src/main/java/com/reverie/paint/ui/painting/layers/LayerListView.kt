@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -122,6 +125,7 @@ import com.reverie.paint.core.transferDown
 import com.reverie.paint.core.*
 import com.reverie.paint.model.layersHiddenByHiddenGroup
 import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
@@ -139,10 +143,12 @@ internal fun LayerListView(
     vm: PaintViewModel,
     onOpenDetail: (Int) -> Unit,
     onOpenFilters: (Int) -> Unit,
+    onOpenComps: () -> Unit,
     onOpenCreateFilter: () -> Unit = {},
     onRenameLayer: ((Int, String) -> Unit)? = null,
     /** 行内混合模式标签直达混合模式选择页; null = 不挂入口 */
     onOpenBlendModes: ((Int) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val rowHeight = vm.layerRowHeightDp.dp
     // Local selection (synchronous, not the async JNI currentLayerIndex):
@@ -165,7 +171,6 @@ internal fun LayerListView(
         val pid = vm.panelIdForGroupRow(l.index)
         return if (pid != null) pid in collapsedPanelIds else vm.isGroupCollapsed(l.id)
     }
-    val listState = rememberLazyListState()
     // 惯性滚动中，以及滚动刚停后的 300ms，行内长按不进入拖图层。
     // 以 State 下发给行: 值只在手势回调里读, 滚动起止不会连带重组可见行 (实例恒定, 行可跳过)。
     val layerScrollGuard = remember { mutableLongStateOf(0L) }
@@ -603,6 +608,13 @@ internal fun LayerListView(
 
     var showNewLayerMenu by remember { mutableStateOf(false) }
     var lastLayerOpTime by remember { mutableLongStateOf(0L) }
+    val importImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            vm.importImageUriToNewLayer(uri, context, activateTransform = true)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         val haptic = LocalHapticFeedback.current
@@ -622,7 +634,7 @@ internal fun LayerListView(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TopIcon(
-                    resId = R.drawable.ic_plus,
+                    resId = R.drawable.ic_square_plus,
                     desc = stringResource(R.string.layer_add_paint_layer),
                     onClick = {
                         val now = System.currentTimeMillis()
@@ -634,7 +646,7 @@ internal fun LayerListView(
                     },
                 )
                 TopIcon(
-                    resId = R.drawable.ic_folder,
+                    resId = R.drawable.ic_folder_plus,
                     desc = stringResource(R.string.layer_add_group),
                     onClick = {
                         val now = System.currentTimeMillis()
@@ -656,6 +668,16 @@ internal fun LayerListView(
                         onDismissRequest = { showNewLayerMenu = false },
                         modifier = Modifier.width(190.dp),
                     ) {
+                        if (!vm.collab.isActive) {
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.layer_comps),
+                                icon = R.drawable.ic_layerstack,
+                                onClick = {
+                                    showNewLayerMenu = false
+                                    onOpenComps()
+                                },
+                            )
+                        }
                         // --- 1. 特殊图层类型板块 ---
                         Text(
                             text = stringResource(R.string.layer_menu_section_layers),
@@ -703,7 +725,7 @@ internal fun LayerListView(
                             )
                             ReDropdownMenuItem(
                                 text = stringResource(R.string.layer_new_3d_reference),
-                                icon = R.drawable.ic_eye,
+                                icon = R.drawable.ic_cube,
                                 onClick = {
                                     showNewLayerMenu = false
                                     vm.clearLayerSelection()
@@ -737,7 +759,7 @@ internal fun LayerListView(
 
                         ReDropdownMenuItem(
                             text = stringResource(R.string.layer_op_add_mask),
-                            icon = R.drawable.ic_crop,
+                            icon = R.drawable.ic_mask_add,
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -792,7 +814,7 @@ internal fun LayerListView(
                         )
                         ReDropdownMenuItem(
                             text = stringResource(R.string.layer_stamp_visible),
-                            icon = R.drawable.ic_layers,
+                            icon = R.drawable.ic_stamp_visible,
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -801,6 +823,14 @@ internal fun LayerListView(
                                     vm.clearLayerSelection()
                                     vm.stampVisibleLayers()
                                 }
+                            },
+                        )
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.canvas_action_import_image),
+                            icon = R.drawable.ic_image,
+                            onClick = {
+                                showNewLayerMenu = false
+                                importImageLauncher.launch("image/*")
                             },
                         )
                     }
@@ -849,7 +879,7 @@ internal fun LayerListView(
                 )
                 val isTextLayer = selLayer != null && vm.activeTextLayers.containsKey(selLayer.id)
                 TopIcon(
-                    resId = R.drawable.ic_grid,
+                    resId = R.drawable.ic_alpha_lock,
                     desc = stringResource(R.string.layer_op_alpha_lock),
                     active = selLayer?.alphaLocked == true,
                     enabled = !isBg && !isFilter && !isTextLayer && canModifyProps,
@@ -1345,6 +1375,14 @@ internal fun LayerListView(
                     )
                 }
             }
+
+            ReTopRightScrollIndicator(
+                listState = listState,
+                topPadding = 6.dp,
+                endPadding = 4.dp,
+                minOverflowRatio = 0.75f,
+                minOverflowDp = 180.dp,
+            )
         }
     }
 }

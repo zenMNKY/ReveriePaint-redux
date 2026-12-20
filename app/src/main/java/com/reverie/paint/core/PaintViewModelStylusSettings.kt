@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.R
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.StylusAudioType
 import com.reverie.paint.model.*
 import org.json.JSONArray
@@ -416,7 +417,8 @@ internal fun PaintViewModel.updateStylusPredictionMaster(enabled: Boolean) {
     }
 }
 
-internal fun PaintViewModel.updateSamsungSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateSamsungSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.SAMSUNG_SPEN)
     samsungSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -488,7 +490,8 @@ internal fun PaintViewModel.updateHuaweiLongPressAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateHuaweiSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateHuaweiSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.HUAWEI_MPENCIL)
     huaweiSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -528,7 +531,8 @@ internal fun PaintViewModel.updateHonorSingleClickAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateHonorSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateHonorSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.HONOR_MAGIC_PENCIL)
     honorSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -589,7 +593,8 @@ internal fun PaintViewModel.updateXiaomiDoubleTapAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateXiaomiSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateXiaomiSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.XIAOMI_STYLUS)
     xiaomiSideButtonErase = enabled
     stylusDriver?.syncSettings()
     if (isAppContextReady()) {
@@ -658,7 +663,8 @@ internal fun PaintViewModel.updateVivoSecondaryClickAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateVivoSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateVivoSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.VIVO_PENCIL)
     vivoSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -725,7 +731,8 @@ internal fun PaintViewModel.updateGenericStylusEnabled(enabled: Boolean) {
     stylusDriver?.syncSettings()
 }
 
-internal fun PaintViewModel.updateGenericSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateGenericSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.setLegacyErase(enabled)
     genericSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -743,8 +750,6 @@ internal fun PaintViewModel.updateGenericHapticsEnabled(enabled: Boolean) {
 
 internal fun PaintViewModel.executeStylusAction(action: com.reverie.paint.core.stylus.StylusAction) {
     if (action == com.reverie.paint.core.stylus.StylusAction.NONE) return
-    // 「按住平移 / 缩放画布」只在笔键按住期间由画布层处理, 单击事件不触发任何一次性动作
-    if (action.isHoldNavigation) return
     // 笔手势唤起的面板是临时态: 是否落笔收起再由用户偏好决定
     executeShortcutAction(action.actionId, ephemeral = true)
     when (action) {
@@ -773,6 +778,89 @@ internal fun PaintViewModel.executeStylusAction(action: com.reverie.paint.core.s
         com.reverie.paint.core.stylus.StylusAction.TOGGLE_REF_WINDOW -> showActionToast(R.string.stylus_action_ref_window, R.drawable.ic_reference)
         com.reverie.paint.core.stylus.StylusAction.PAN_CANVAS -> showActionToast(R.string.stylus_action_pan, R.drawable.ic_hand)
         else -> {}
+    }
+}
+
+/**
+ * 执行任意笔身/隔空手势绑定 id (兼容内置动作与 `plugin_sc:` 插件动作)。
+ */
+internal fun PaintViewModel.executeStylusActionId(
+    actionId: String,
+    source: String = "stylus",
+): Boolean {
+    val trimmed = actionId.trim()
+    if (trimmed.isEmpty() || trimmed.equals("none", ignoreCase = true)) return false
+    com.reverie.paint.core.plugin.PluginEvents.post("stylus.button", "$source:$trimmed")
+    if (trimmed.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+        val ok = executePluginShortcutAction(trimmed)
+        if (ok) {
+            val label = dynamicShortcutDefinitions().firstOrNull { it.id == trimmed }?.dynamicLabel
+            if (!label.isNullOrBlank()) {
+                showActionToast(label, null)
+            }
+        }
+        return ok
+    }
+    val action = com.reverie.paint.core.stylus.StylusAction.fromActionId(trimmed)
+    if (action == com.reverie.paint.core.stylus.StylusAction.NONE) return false
+    executeStylusAction(action)
+    return true
+}
+
+internal fun PaintViewModel.isStylusHoldActionId(actionId: String): Boolean {
+    val trimmed = actionId.trim()
+    return trimmed.startsWith(PLUGIN_SHORTCUT_ID_PREFIX) && isPluginHoldShortcut(trimmed)
+}
+
+internal fun PaintViewModel.beginStylusHoldActionId(actionId: String, sourceKey: String): Boolean {
+    val trimmed = actionId.trim()
+    if (!isStylusHoldActionId(trimmed)) return false
+    com.reverie.paint.core.plugin.PluginEvents.post("stylus.button", "$sourceKey:down:$trimmed")
+    return beginPluginHoldShortcut(trimmed, sourceKey)
+}
+
+internal fun PaintViewModel.endStylusHoldActionId(sourceKey: String): Boolean {
+    val ended = endPluginHoldShortcut(sourceKey)
+    if (ended) {
+        com.reverie.paint.core.plugin.PluginEvents.post("stylus.button", "$sourceKey:up")
+    }
+    return ended
+}
+
+internal fun PaintViewModel.cleanupStylusPluginBindings(pluginId: String) {
+    if (pluginId.isBlank()) return
+    fun belongs(v: String): Boolean = v.startsWith(PLUGIN_SHORTCUT_ID_PREFIX) && pluginShortcutBelongsToPlugin(v, pluginId)
+    if (belongs(xiaomiPrimaryButtonAction)) updateXiaomiPrimaryButtonAction("none")
+    if (belongs(xiaomiSecondaryButtonAction)) updateXiaomiSecondaryButtonAction("none")
+    if (belongs(xiaomiFocusButtonAction)) updateXiaomiFocusButtonAction("none")
+    if (belongs(xiaomiDoubleTapAction)) updateXiaomiDoubleTapAction("none")
+    if (belongs(xiaomiSqueezeAction)) updateXiaomiSqueezeAction("none")
+    if (belongs(huaweiDoubleTapAction)) updateHuaweiDoubleTapAction("none")
+    if (belongs(huaweiSqueezeAction)) updateHuaweiSqueezeAction("none")
+    if (belongs(huaweiSingleClickAction)) updateHuaweiSingleClickAction("none")
+    if (belongs(huaweiLongPressAction)) updateHuaweiLongPressAction("none")
+    if (belongs(honorDoubleTapAction)) updateHonorDoubleTapAction("none")
+    if (belongs(honorSingleClickAction)) updateHonorSingleClickAction("none")
+    if (belongs(oppoDoubleTapAction)) updateOppoDoubleTapAction("none")
+    if (belongs(vivoDoubleTapAction)) updateVivoDoubleTapAction("none")
+    if (belongs(vivoPrimaryClickAction)) updateVivoPrimaryClickAction("none")
+    if (belongs(vivoSecondaryClickAction)) updateVivoSecondaryClickAction("none")
+    if (belongs(samsungSingleClickAction)) updateSamsungSingleClickAction("none")
+    if (belongs(samsungDoubleClickAction)) updateSamsungDoubleClickAction("none")
+    if (belongs(samsungLongPressAction)) updateSamsungLongPressAction("none")
+    physicalButtons.removePlugin(::belongs)
+    val airGestures = listOf(
+        SpenAirGesture.SWIPE_LEFT,
+        SpenAirGesture.SWIPE_RIGHT,
+        SpenAirGesture.SWIPE_UP,
+        SpenAirGesture.SWIPE_DOWN,
+        SpenAirGesture.CIRCLE_CW,
+        SpenAirGesture.CIRCLE_CCW,
+    )
+    for (g in airGestures) {
+        if (belongs(spenAirBindingFor(g))) {
+            updateSpenAirBinding(g, "none")
+        }
     }
 }
 

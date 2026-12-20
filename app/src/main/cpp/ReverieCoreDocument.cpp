@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "LayerMotion.h"
 #include "ReverieBrushResourcePool.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreColorSpaceHook.h"
@@ -53,10 +54,12 @@ QThreadPool *reverieBackgroundPool()
 ReverieCore::ReverieCore()
 {
     ensureRgbU8DifferenceHook();
+    registerPigmentMixing();
 }
 
 void ReverieCore::setupDocumentConnections(KisImageSP image)
 {
+    m_pigmentMixing = false;
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
     }
@@ -147,6 +150,11 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     m_macroDepth = 0;
     m_selection = KisSelectionSP();
     m_storedSelections.clear();
+    // Motion assets belong to the previous document's UUIDs, never to the next canvas.
+    auto track = m_revAssets.lowerBound(LayerMotion::prefix);
+    while (track != m_revAssets.end() && track.key().startsWith(LayerMotion::prefix)) {
+        track = m_revAssets.erase(track);
+    }
     revpClearSaveCache();
 
     // Reset the display pipeline: a new document (possibly same size as the
@@ -329,6 +337,9 @@ void ReverieCore::closeDocument()
     }
     m_currentLayer = 0;
     m_soloedNode = nullptr;
+    m_soloKeepNodes.clear();
+    m_soloRawMode = false;
+    invalidateSoloProjection();
     m_thumbCache.clear();
     m_onionSuppressedPrev.clear();
     m_onionSkinLayerOverrides.clear();

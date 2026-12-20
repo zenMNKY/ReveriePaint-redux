@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.TelemetryNoticeBar
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
@@ -83,9 +84,12 @@ import java.util.*
 @Composable
 fun HomePage(vm: PaintViewModel) {
     val colors = Theme.current
-    val selectedTab = vm.homeSelectedTab
+    val studioHomeVisible = vm.studioHomeVisible
+    val selectedTab = if (!studioHomeVisible && vm.homeSelectedTab == 0) 1 else vm.homeSelectedTab
     val context = LocalContext.current
     val hazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
+    val selectedHeroPath = vm.homeHeroProjectPath
 
     // Search and selection modes
     var isSearchActive by remember { mutableStateOf(false) }
@@ -172,6 +176,12 @@ fun HomePage(vm: PaintViewModel) {
             }
         }
 
+    LaunchedEffect(studioHomeVisible, vm.homeSelectedTab) {
+        if (!studioHomeVisible && vm.homeSelectedTab == 0) {
+            vm.homeSelectedTab = 1
+        }
+    }
+
     LaunchedEffect(selectedTab) {
         if (selectedTab != 0) {
             isSearchActive = false
@@ -180,9 +190,9 @@ fun HomePage(vm: PaintViewModel) {
     }
 
     // Refresh projects upon entering or switching folder (avoid redundant IO + widget IPC storm on tab switch)
-    LaunchedEffect(currentFolder, vm.currentPage) {
+    LaunchedEffect(currentFolder, vm.currentPage, vm.showWorkspaceSetupDialog, studioHomeVisible) {
         vm.refreshProjects()
-        if (selectedTab == 0) {
+        if (!vm.showWorkspaceSetupDialog && (selectedTab == 0 || (!studioHomeVisible && selectedTab == 1))) {
             vm.checkSponsorPromptTrigger()
             vm.checkStarPromptTrigger()
         }
@@ -216,27 +226,30 @@ fun HomePage(vm: PaintViewModel) {
         allItemBoundsMap.keys.retainAll(aliveFolders + aliveArtworks)
     }
 
-    // Handle back navigation for nested states (Folder, Selection Mode, Search Mode, Settings Subpage)
-    val backEnabled = currentFolder != null || isSelectMode || isSearchActive || (selectedTab == 1 && vm.settingsInitialSubPage != "MAIN")
+    // Handle back navigation for nested states (Folder, Selection Mode, Search Mode, Secondary Tabs)
+    val backRootTab = if (studioHomeVisible) 0 else 1
+    val backEnabled = (selectedTab == 1 && (currentFolder != null || isSelectMode || isSearchActive)) ||
+        (studioHomeVisible && selectedTab > 0) ||
+        (!studioHomeVisible && selectedTab > 1)
     BackHandler(enabled = backEnabled) {
         when {
-            isSelectMode -> {
+            selectedTab == 1 && isSelectMode -> {
                 isSelectMode = false
                 selectedProjects.clear()
             }
 
-            isSearchActive -> {
+            selectedTab == 1 && isSearchActive -> {
                 isSearchActive = false
                 vm.searchQuery = ""
             }
 
-            currentFolder != null -> {
+            selectedTab == 1 && currentFolder != null -> {
                 vm.currentFolder = null
                 vm.refreshProjects()
             }
 
-            selectedTab == 1 -> {
-                vm.homeSelectedTab = 0
+            selectedTab > backRootTab -> {
+                vm.homeSelectedTab = backRootTab
             }
         }
     }
@@ -487,35 +500,60 @@ fun HomePage(vm: PaintViewModel) {
         }
     }
 
+    val shaderAutoDisabledMsg = stringResource(R.string.theme_home_shader_auto_disabled_toast)
+    LaunchedEffect(vm.homeShaderAutoDisabledNoticePending) {
+        if (vm.homeShaderAutoDisabledNoticePending) {
+            vm.homeShaderAutoDisabledNoticePending = false
+            Toast.makeText(context, shaderAutoDisabledMsg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val useAnimatedShader = !hasCustomBg && vm.homeShaderEnabled
+
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg),
     ) {
-        // 背景与主内容作为 haze 源层，将 bg 置于 hazeSource 内部确保采样不透底，与悬浮顶底栏保持兄弟层级
+        // 动态 Shader 放在 hazeSource 之外：底景本身已是柔光渐变，避免每次步进驱动全屏卡片与栏位每帧重模糊
+        if (useAnimatedShader) {
+            HomeShaderBackdrop(vm, inSettings = selectedTab == 2)
+        }
+
+        // 背景壁纸与主内容作为 haze 源层，与悬浮顶底栏保持兄弟层级
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .then(if (vm.blurBackground) Modifier.hazeSource(hazeState) else Modifier)
-                    .background(colors.bg),
+                    .then(if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) Modifier.hazeSource(hazeState) else Modifier)
+                    .then(if (!useAnimatedShader) Modifier.background(colors.bg) else Modifier),
         ) {
+            // 自定义静态壁纸才需要实时 backdropHazeState 供主页玻璃卡片模糊
             if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
-                val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
-                val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
-                Image(
-                    bitmap = homeBgBitmap,
-                    contentDescription = null,
-                    contentScale = scale,
-                    alpha = vm.homeCustomBgOpacity,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(blurModifier),
-                )
-                if (vm.homeCustomBgMaskAlpha > 0f) {
-                    Box(
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (vm.blurBackground) Modifier.hazeSource(backdropHazeState) else Modifier),
+                ) {
+                    val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
+                    val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
+                    Image(
+                        bitmap = homeBgBitmap,
+                        contentDescription = null,
+                        contentScale = scale,
+                        alpha = vm.homeCustomBgOpacity,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
+                            .then(blurModifier),
                     )
+                    if (vm.homeCustomBgMaskAlpha > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
+                        )
+                    }
                 }
             }
 
@@ -537,7 +575,31 @@ fun HomePage(vm: PaintViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 label = "HomeTabTransition",
             ) { tabIndex ->
-            if (tabIndex == 0) {
+            if (tabIndex == 0 && studioHomeVisible) {
+                StudioHomeContent(
+                    vm = vm,
+                    colors = colors,
+                    backdropHazeState = if (hasCustomBg) backdropHazeState else null,
+                    selectedHeroPath = selectedHeroPath,
+                    onSelectHeroPath = { vm.updateHomeHeroProjectPath(it) },
+                    onOpenStats = {
+                        vm.settingsInitialSubPage = "STATISTICS"
+                        vm.homeSelectedTab = 2
+                    },
+                    onOpenAuthorSettings = {
+                        vm.settingsInitialSubPage = "AUTHOR"
+                        vm.homeSelectedTab = 2
+                    },
+                    onOpenBook3d = { artworks ->
+                        book3dAlbumName = ""
+                        book3dProjects = artworks
+                        showBook3d = true
+                    },
+                    onOpenAutoSaveHistory = {
+                        showAutoSaveHistoryDialog = true
+                    },
+                )
+            } else if (tabIndex == 1 || (tabIndex == 0 && !studioHomeVisible)) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 val containerWidth = maxWidth
@@ -649,9 +711,11 @@ fun HomePage(vm: PaintViewModel) {
                                 )
                             }
                         } else {
-                            LazyVerticalGrid(
-                                columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
-                                state = if (folderKey == null) rootGridState else folderGridState,
+                            val activeGridState = if (folderKey == null) rootGridState else folderGridState
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                LazyVerticalGrid(
+                                    columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
+                                    state = activeGridState,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = gridHPadding),
@@ -1324,7 +1388,13 @@ fun HomePage(vm: PaintViewModel) {
                                         }
                                     }
                                 }
+                                ReTopRightScrollIndicator(
+                                    gridState = activeGridState,
+                                    topPadding = topContentInset + 6.dp,
+                                    endPadding = 6.dp,
+                                )
                             }
+                        }
                         }
 
                         // 崩溃遥测首启一次性告知条 (非模态; 未注入端点时自身不渲染)
@@ -1338,18 +1408,21 @@ fun HomePage(vm: PaintViewModel) {
                 } else {
                 // Settings Tab
                 Box(modifier = Modifier.fillMaxSize()) {
-                    SettingsPageContent(vm)
+                    SettingsPageContent(
+                        vm = vm,
+                        onExit = { vm.homeSelectedTab = if (studioHomeVisible) 0 else 1 },
+                    )
                 }
             }
             }
         }
 
-        val inGallerySelectMode = isSelectMode && selectedTab == 0
-        val effectiveBarHaze = if (vm.blurBackground) hazeState else null
+        val inGallerySelectMode = isSelectMode && selectedTab == 1
+        val effectiveBarHaze = if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) hazeState else null
 
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
         AnimatedVisibility(
-            visible = selectedTab == 0,
+            visible = selectedTab == 1,
             enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                 EnterTransition.None
             } else {
@@ -1473,6 +1546,7 @@ fun HomePage(vm: PaintViewModel) {
                     colors = colors,
                     vm = vm,
                     selectedTab = selectedTab,
+                    showHomeTab = studioHomeVisible,
                     hazeState = effectiveBarHaze,
                 )
             }
@@ -1521,6 +1595,20 @@ fun HomePage(vm: PaintViewModel) {
                 onOpenProject = { target ->
                     showBook3d = false
                     vm.openProjectFromGallery(target)
+                },
+            )
+        }
+
+        if (vm.showWorkspaceSetupDialog) {
+            com.reverie.paint.ui.dialog.WorkspaceSetupDialog(
+                vm = vm,
+                onComplete = { enableStudioHome, enableShader, uiScale, fontScale ->
+                    vm.completeWorkspaceSetup(
+                        enableStudioHome = enableStudioHome,
+                        enableShader = enableShader,
+                        uiScale = uiScale,
+                        fontScale = fontScale,
+                    )
                 },
             )
         }
@@ -1603,4 +1691,3 @@ private data class GalleryGridCells(
         }
     }
 }
-

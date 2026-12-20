@@ -19,8 +19,11 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.BarrelRollState
 import com.reverie.paint.model.XiaomiTouchFilmGesture
 import com.reverie.paint.model.XiaomiTouchFilmKeys
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.beginStylusHoldActionId
+import com.reverie.paint.core.endStylusHoldActionId
+import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.executeXiaomiSlide
+import com.reverie.paint.core.isStylusHoldActionId
 import com.reverie.paint.core.applyBarrelRoll
 import com.reverie.paint.core.clearBarrelRoll
 import com.reverie.paint.core.xiaomiPencilModel
@@ -36,8 +39,13 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     override val brand: StylusBrand = StylusBrand.XIAOMI_STYLUS
     override val isSideButtonPressed: Boolean
         get() = isPrimaryCurrentlyDown || isSecondaryCurrentlyDown
-    override val isPrimaryButtonHeld: Boolean get() = isPrimaryCurrentlyDown
-    override val isSecondaryButtonHeld: Boolean get() = isSecondaryCurrentlyDown
+
+    private fun hasTemporaryTool(vm: PaintViewModel, secondary: Boolean): Boolean =
+        vm.physicalButtons.brandMapping(brand, secondary).temporaryTool != null
+
+    internal val secondaryHeld: Boolean get() = isSecondaryCurrentlyDown
+    private var primaryKeyDown = false
+    private var secondaryKeyDown = false
 
     companion object {
         private const val DOUBLE_CLICK_TIMEOUT_MS = 320L
@@ -100,8 +108,23 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     }
 
     override fun onActivityPause(activity: android.app.Activity) {
+        resetButtons()
         activityResumed = false
         stopTouchFilm()
+    }
+
+    override fun onWindowFocusChanged(activity: android.app.Activity, hasFocus: Boolean) {
+        if (!hasFocus) resetButtons()
+    }
+
+    private fun resetButtons() {
+        primaryKeyDown = false
+        secondaryKeyDown = false
+        isPrimaryCurrentlyDown = false
+        isSecondaryCurrentlyDown = false
+        pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
+        pendingPrimarySingleClickRunnable = null
+        primaryClickCount = 0
     }
 
     override fun unregister(context: Context) {
@@ -305,10 +328,8 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                 } else {
                     vm.xiaomiDoubleTapAction
                 }
-                val action = StylusAction.fromActionId(actionId)
-                if (action != StylusAction.NONE) {
+                if (vm.executeStylusActionId(actionId, source = "xiaomi_touch_film")) {
                     fm.triggerActionConfirmation()
-                    vm.executeStylusAction(action)
                 }
             }
         }
@@ -347,12 +368,16 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                 return false
             }
             if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0 && vm.isStylusHoldActionId(actionId)) {
+                    vm.beginStylusHoldActionId(actionId, "stylus:xiaomi_focus")
+                }
                 return true
             } else if (event.action == KeyEvent.ACTION_UP) {
-                val action = StylusAction.fromActionId(actionId)
-                if (action != StylusAction.NONE) {
+                if (vm.endStylusHoldActionId("stylus:xiaomi_focus")) {
+                    return true
+                }
+                if (vm.executeStylusActionId(actionId, source = "xiaomi_focus")) {
                     feedbackManager.triggerActionConfirmation()
-                    vm.executeStylusAction(action)
                     return true
                 }
                 return false
@@ -370,10 +395,12 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
             val singleActionId = vm.xiaomiPrimaryButtonAction
             val doubleActionId = vm.xiaomiDoubleTapAction
             val hasDoubleTap = vm.xiaomiPencilModel.hasDoubleTap && !doubleActionId.equals("none", ignoreCase = true)
-            val isEraseCandidate = vm.xiaomiSideButtonErase
+            val hasHold = hasTemporaryTool(vm, secondary = false)
 
             // 若既不需要按住擦除，也未配置主键单击和双击，且当前不在擦除状态，不拦截事件，透传至应用快捷键系统
-            if (!isEraseCandidate && !hasDoubleTap && singleActionId.equals("none", ignoreCase = true) && !isPrimaryCurrentlyDown) {
+            if (!hasHold && !hasDoubleTap && !isPrimaryCurrentlyDown &&
+                singleActionId.equals("none", ignoreCase = true)
+            ) {
                 return false
             }
 
@@ -382,13 +409,24 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                     if (now - lastPrimaryReleaseTime < MIN_CLICK_INTERVAL_MS) {
                         return true
                     }
+                    primaryKeyDown = true
                     isPrimaryCurrentlyDown = true
                     lastPrimaryDownTime = now
                     strokeHappenedSincePrimaryPress = false
+                    if (vm.isStylusHoldActionId(singleActionId)) {
+                        vm.beginStylusHoldActionId(singleActionId, "stylus:xiaomi_primary")
+                    }
                 }
                 return true
             } else if (event.action == KeyEvent.ACTION_UP) {
+                primaryKeyDown = false
                 val pressDuration = now - lastPrimaryDownTime
+                if (vm.endStylusHoldActionId("stylus:xiaomi_primary")) {
+                    isPrimaryCurrentlyDown = false
+                    lastPrimaryReleaseTime = now
+                    strokeHappenedSincePrimaryPress = false
+                    return true
+                }
                 if (now - lastPrimaryReleaseTime < MIN_CLICK_INTERVAL_MS) {
                     isPrimaryCurrentlyDown = false
                     return true
@@ -397,7 +435,9 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                 lastPrimaryReleaseTime = now
 
                 // 按住书写键画过笔画或长按超过阈值: 抑制单击动作
-                if ((strokeHappenedSincePrimaryPress && vm.xiaomiSideButtonErase) || pressDuration > LONG_PRESS_TIMEOUT_MS) {
+                if (pressDuration > LONG_PRESS_TIMEOUT_MS ||
+                    (strokeHappenedSincePrimaryPress && hasTemporaryTool(vm, secondary = false))
+                ) {
                     strokeHappenedSincePrimaryPress = false
                     pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
                     pendingPrimarySingleClickRunnable = null
@@ -419,10 +459,10 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
             keyCode == KeyEvent.KEYCODE_DPAD_UP
         ) {
             val actionId = vm.xiaomiSecondaryButtonAction
-            val isEraseCandidate = vm.xiaomiSideButtonErase
+            val hasHold = hasTemporaryTool(vm, secondary = true)
 
             // 若既不需要按住擦除，也未配置副键动作，且当前不在擦除状态，不拦截事件，透传至应用快捷键系统
-            if (!isEraseCandidate && actionId.equals("none", ignoreCase = true) && !isSecondaryCurrentlyDown) {
+            if (!hasHold && actionId.equals("none", ignoreCase = true) && !isSecondaryCurrentlyDown) {
                 return false
             }
 
@@ -431,13 +471,24 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                     if (now - lastSecondaryReleaseTime < MIN_CLICK_INTERVAL_MS) {
                         return true
                     }
+                    secondaryKeyDown = true
                     isSecondaryCurrentlyDown = true
                     lastSecondaryDownTime = now
                     strokeHappenedSinceSecondaryPress = false
+                    if (vm.isStylusHoldActionId(actionId)) {
+                        vm.beginStylusHoldActionId(actionId, "stylus:xiaomi_secondary")
+                    }
                 }
                 return true
             } else if (event.action == KeyEvent.ACTION_UP) {
+                secondaryKeyDown = false
                 val pressDuration = now - lastSecondaryDownTime
+                if (vm.endStylusHoldActionId("stylus:xiaomi_secondary")) {
+                    isSecondaryCurrentlyDown = false
+                    lastSecondaryReleaseTime = now
+                    strokeHappenedSinceSecondaryPress = false
+                    return true
+                }
                 if (now - lastSecondaryReleaseTime < MIN_CLICK_INTERVAL_MS) {
                     isSecondaryCurrentlyDown = false
                     return true
@@ -446,17 +497,17 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                 lastSecondaryReleaseTime = now
 
                 // 按住副键画过笔画或长按超过阈值: 抑制单击动作
-                if ((strokeHappenedSinceSecondaryPress && vm.xiaomiSideButtonErase) || pressDuration > LONG_PRESS_TIMEOUT_MS) {
+                if (pressDuration > LONG_PRESS_TIMEOUT_MS ||
+                    (strokeHappenedSinceSecondaryPress && hasTemporaryTool(vm, secondary = true))
+                ) {
                     strokeHappenedSinceSecondaryPress = false
                     return true
                 }
                 strokeHappenedSinceSecondaryPress = false
 
                 if (!actionId.equals("none", ignoreCase = true)) {
-                    val action = StylusAction.fromActionId(actionId)
-                    if (action != StylusAction.NONE) {
+                    if (vm.executeStylusActionId(actionId, source = "xiaomi_secondary")) {
                         feedbackManager.triggerActionConfirmation()
-                        vm.executeStylusAction(action)
                         return true
                     }
                 }
@@ -475,9 +526,9 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     ): Boolean {
         if (!isSupportedXiaomiDevice) return false
         val buttonState = event.buttonState
-        val isPrimaryBtnDown = (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 ||
+        val isPrimaryBtnDown = primaryKeyDown || (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 ||
                 (buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
-        val isSecondaryBtnDown = (buttonState and MotionEvent.BUTTON_SECONDARY) != 0 ||
+        val isSecondaryBtnDown = secondaryKeyDown || (buttonState and MotionEvent.BUTTON_SECONDARY) != 0 ||
                 (buttonState and MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
 
         val now = SystemClock.uptimeMillis()
@@ -488,6 +539,9 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                 isPrimaryCurrentlyDown = true
                 lastPrimaryDownTime = now
                 strokeHappenedSincePrimaryPress = false
+                if (vm.isStylusHoldActionId(vm.xiaomiPrimaryButtonAction)) {
+                    vm.beginStylusHoldActionId(vm.xiaomiPrimaryButtonAction, "stylus:xiaomi_primary")
+                }
             }
         } else if (isPrimaryBtnDown && isPrimaryCurrentlyDown) {
             val action = event.actionMasked
@@ -497,9 +551,14 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         } else if (!isPrimaryBtnDown && isPrimaryCurrentlyDown) {
             val pressDuration = now - lastPrimaryDownTime
             isPrimaryCurrentlyDown = false
-            if (now - lastPrimaryReleaseTime >= MIN_CLICK_INTERVAL_MS) {
+            if (vm.endStylusHoldActionId("stylus:xiaomi_primary")) {
                 lastPrimaryReleaseTime = now
-                if ((strokeHappenedSincePrimaryPress && vm.xiaomiSideButtonErase) || pressDuration > LONG_PRESS_TIMEOUT_MS) {
+                strokeHappenedSincePrimaryPress = false
+            } else if (now - lastPrimaryReleaseTime >= MIN_CLICK_INTERVAL_MS) {
+                lastPrimaryReleaseTime = now
+                if (pressDuration > LONG_PRESS_TIMEOUT_MS ||
+                    (strokeHappenedSincePrimaryPress && hasTemporaryTool(vm, secondary = false))
+                ) {
                     strokeHappenedSincePrimaryPress = false
                     pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
                     pendingPrimarySingleClickRunnable = null
@@ -517,6 +576,9 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                 isSecondaryCurrentlyDown = true
                 lastSecondaryDownTime = now
                 strokeHappenedSinceSecondaryPress = false
+                if (vm.isStylusHoldActionId(vm.xiaomiSecondaryButtonAction)) {
+                    vm.beginStylusHoldActionId(vm.xiaomiSecondaryButtonAction, "stylus:xiaomi_secondary")
+                }
             }
         } else if (isSecondaryBtnDown && isSecondaryCurrentlyDown) {
             val action = event.actionMasked
@@ -526,18 +588,21 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         } else if (!isSecondaryBtnDown && isSecondaryCurrentlyDown) {
             val pressDuration = now - lastSecondaryDownTime
             isSecondaryCurrentlyDown = false
-            if (now - lastSecondaryReleaseTime >= MIN_CLICK_INTERVAL_MS) {
+            if (vm.endStylusHoldActionId("stylus:xiaomi_secondary")) {
                 lastSecondaryReleaseTime = now
-                if ((strokeHappenedSinceSecondaryPress && vm.xiaomiSideButtonErase) || pressDuration > LONG_PRESS_TIMEOUT_MS) {
+                strokeHappenedSinceSecondaryPress = false
+            } else if (now - lastSecondaryReleaseTime >= MIN_CLICK_INTERVAL_MS) {
+                lastSecondaryReleaseTime = now
+                if (pressDuration > LONG_PRESS_TIMEOUT_MS ||
+                    (strokeHappenedSinceSecondaryPress && hasTemporaryTool(vm, secondary = true))
+                ) {
                     strokeHappenedSinceSecondaryPress = false
                 } else {
                     strokeHappenedSinceSecondaryPress = false
                     val actionId = vm.xiaomiSecondaryButtonAction
                     if (!actionId.equals("none", ignoreCase = true)) {
-                        val action = StylusAction.fromActionId(actionId)
-                        if (action != StylusAction.NONE) {
+                        if (vm.executeStylusActionId(actionId, source = "xiaomi_secondary")) {
                             feedbackManager.triggerActionConfirmation()
-                            vm.executeStylusAction(action)
                         }
                     }
                 }
@@ -565,10 +630,8 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
 
         if (!hasDoubleTap) {
             if (!singleActionId.equals("none", ignoreCase = true)) {
-                val action = StylusAction.fromActionId(singleActionId)
-                if (action != StylusAction.NONE) {
+                if (vm.executeStylusActionId(singleActionId, source = "xiaomi_primary")) {
                     feedbackManager.triggerActionConfirmation()
-                    vm.executeStylusAction(action)
                     return true
                 }
             }
@@ -580,10 +643,8 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
             val singleRunnable = Runnable {
                 primaryClickCount = 0
                 if (!singleActionId.equals("none", ignoreCase = true)) {
-                    val action = StylusAction.fromActionId(singleActionId)
-                    if (action != StylusAction.NONE) {
+                    if (vm.executeStylusActionId(singleActionId, source = "xiaomi_primary")) {
                         feedbackManager.triggerActionConfirmation()
-                        vm.executeStylusAction(action)
                     }
                 }
             }
@@ -594,10 +655,8 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
             pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
             pendingPrimarySingleClickRunnable = null
             primaryClickCount = 0
-            val action = StylusAction.fromActionId(doubleActionId)
-            if (action != StylusAction.NONE) {
+            if (vm.executeStylusActionId(doubleActionId, source = "xiaomi_double_tap")) {
                 feedbackManager.triggerActionConfirmation()
-                vm.executeStylusAction(action)
                 return true
             }
         }
@@ -606,22 +665,23 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
 
     override fun onStylusHoverExited(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
         // 离开悬停区域时仅冲销按键状态与挂起的双击任务，绝不派发单击动作，避免悬停移出时误触发动作
-        if (isPrimaryCurrentlyDown) {
+        if (isPrimaryCurrentlyDown && !primaryKeyDown) {
             isPrimaryCurrentlyDown = false
+            vm.endStylusHoldActionId("stylus:xiaomi_primary")
             pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
             pendingPrimarySingleClickRunnable = null
             primaryClickCount = 0
         }
-        if (isSecondaryCurrentlyDown) {
+        if (isSecondaryCurrentlyDown && !secondaryKeyDown) {
             isSecondaryCurrentlyDown = false
+            vm.endStylusHoldActionId("stylus:xiaomi_secondary")
         }
         strokeHappenedSincePrimaryPress = false
         strokeHappenedSinceSecondaryPress = false
     }
 
     override fun release() {
-        pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
-        pendingPrimarySingleClickRunnable = null
+        resetButtons()
         activityResumed = false
         stopTouchFilm()
         onPostureHandlerChanged = null

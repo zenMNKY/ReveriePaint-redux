@@ -33,17 +33,16 @@ enum class QuickAction(
     SWAP_COLOR("swap_color", R.string.quick_action_swap_color, R.drawable.ic_swap_colors),
     BRUSH_SIZE_INC("brush_size_inc", R.string.quick_action_brush_size_inc, R.drawable.ic_plus),
     BRUSH_SIZE_DEC("brush_size_dec", R.string.quick_action_brush_size_dec, R.drawable.ic_minus),
-    ALPHA_LOCK("alpha_lock", R.string.quick_action_alpha_lock, R.drawable.ic_grid),
+    ALPHA_LOCK("alpha_lock", R.string.quick_action_alpha_lock, R.drawable.ic_alpha_lock),
     NEW_LAYER("new_layer", R.string.quick_action_new_layer, R.drawable.ic_square_plus),
     DUPLICATE_LAYER("duplicate_layer", R.string.quick_action_duplicate_layer, R.drawable.ic_copy),
     TRANSFER_DOWN("transfer_down", R.string.layer_op_transfer_down, R.drawable.ic_arrow_down),
     MERGE_DOWN("merge_down", R.string.quick_action_merge_down, R.drawable.ic_merge_down),
-    CLEAR_LAYER("clear_layer", R.string.quick_action_clear_layer, R.drawable.ic_trash),
-    DISABLE_TOUCH("disable_touch", R.string.quick_action_disable_touch, R.drawable.ic_hand),
+    CLEAR_LAYER("clear_layer", R.string.quick_action_clear_layer, R.drawable.ic_clear_layer),
+    DISABLE_TOUCH("disable_touch", R.string.quick_action_disable_touch, R.drawable.ic_touch_off),
     TOGGLE_QUICK_COLOR("toggle_quick_color", R.string.quick_action_toggle_quick_color, R.drawable.ic_palette),
     TOGGLE_QUICK_OKLCH("toggle_quick_oklch", R.string.quick_action_toggle_quick_oklch, R.drawable.ic_oklch),
-    TOGGLE_QUICK_LAYER("toggle_quick_layer", R.string.quick_action_toggle_quick_layer, R.drawable.ic_layers),
-    SHADING_ASSIST("shading_assist", R.string.shading_assist_title, R.drawable.ic_moon),
+    TOGGLE_QUICK_LAYER("toggle_quick_layer", R.string.quick_action_toggle_quick_layer, R.drawable.ic_quick_layer),
     PAN("pan", R.string.quick_action_pan, R.drawable.ic_hand),
     PLUGIN_WINDOW("plugin_window", R.string.quick_action_plugin_window, R.drawable.ic_plugin),
     ;
@@ -205,9 +204,17 @@ object QuickActionCatalog {
     fun resolveTitleRes(actionId: String): Int? =
         QuickAction.fromId(actionId)?.titleRes ?: shortcutMap[actionId]?.nameRes
 
+    /** 内置动作与快捷键目录的高级动作共用同一清空入口。 */
+    fun isClearLayer(actionId: String): Boolean = actionId == QuickAction.CLEAR_LAYER.id || actionId == "layer_clear"
+
     @DrawableRes
-    fun resolveDefaultIconRes(actionId: String): Int? =
-        QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
+    fun resolveDefaultIconRes(actionId: String): Int? = when {
+        isClearLayer(actionId) -> QuickAction.CLEAR_LAYER.iconRes
+        actionId == "cut" -> R.drawable.ic_cut
+        actionId == "copy" -> R.drawable.ic_copy
+        actionId == "paste" -> R.drawable.ic_paste
+        else -> QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
+    }
 
     fun resolveShortcut(actionId: String): ShortcutDefinition? =
         shortcutMap[actionId] ?: findShortcutDefinition(actionId)
@@ -217,4 +224,17 @@ object QuickActionCatalog {
 
     fun advancedActionsFor(category: ShortcutCategory? = null): List<ShortcutDefinition> =
         if (category == null) ALL_SHORTCUT_DEFINITIONS else ALL_SHORTCUT_DEFINITIONS.filter { it.category == category }
+
+    /** Extra entries lead the All tab. A category shows only shortcuts in that category. */
+    fun availableActionIds(
+        category: ShortcutCategory?,
+        currentActionIds: List<String>,
+        additionalActionIds: List<String> = emptyList(),
+    ): List<String> {
+        val ids = linkedSetOf<String>()
+        if (category == null) ids.addAll(additionalActionIds)
+        advancedActionsFor(category).mapTo(ids) { it.id }
+        ids.removeAll(currentActionIds.toSet())
+        return ids.toList()
+    }
 }

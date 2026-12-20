@@ -4,88 +4,40 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.foundation.Image
 import com.reverie.paint.model.LassoSubMode
+import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import com.reverie.paint.ui.theme.Motion
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import com.reverie.paint.ui.components.ReSlider
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import com.reverie.paint.ui.components.noRippleClickable
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.reverie.paint.core.*
+import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.Tool
-import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
-import kotlin.math.min
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
@@ -119,15 +71,37 @@ internal fun PickerLayerSourceBar(
                 )
     ) {
         ToolFloatPanel(vm = vm, hazeState = hazeState, slot = UiPanelSlot.PICKER_SOURCE_BAR) {
-            ToolBubbleDropdown(
-                items = listOf(
-                    ToolDropdownItemData(0, R.drawable.ic_layers, stringResource(R.string.selection_current_layer)),
-                    ToolDropdownItemData(1, R.drawable.ic_layerstack, stringResource(R.string.selection_all_layers)),
-                ),
-                selected = vm.pickerSampleLayers,
-                onSelect = { vm.updatePickerSampleLayers(it) },
-                active = true,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ToolBubbleDropdown(
+                    items = listOf(
+                        ToolDropdownItemData(0, R.drawable.ic_rect, stringResource(R.string.selection_current_layer)),
+                        ToolDropdownItemData(1, R.drawable.ic_layers, stringResource(R.string.selection_all_layers)),
+                    ),
+                    selected = vm.pickerSampleLayers,
+                    onSelect = { vm.updatePickerSampleLayers(it) },
+                    active = true,
+                )
+                ToolBubbleDropdown(
+                    items = listOf(
+                        ToolDropdownItemData(
+                            PickerAfterAction.CONTINUE, R.drawable.ic_picker, stringResource(R.string.picker_continue),
+                        ),
+                        ToolDropdownItemData(
+                            PickerAfterAction.PREVIOUS, R.drawable.ic_last_tool,
+                            stringResource(R.string.picker_return_previous),
+                        ),
+                        ToolDropdownItemData(
+                            PickerAfterAction.BRUSH, R.drawable.ic_brush, stringResource(R.string.picker_return_brush),
+                        ),
+                    ),
+                    selected = vm.pickerAfterAction,
+                    onSelect = vm::updatePickerAfterAction,
+                    active = true,
+                )
+            }
         }
     }
 }
@@ -177,35 +151,14 @@ internal fun SelectionFloatPanel(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // 多次操作套索在编完成/取消栏
-            if (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_complete_close),
-                        selected = true,
-                        onClick = { vm.finishLassoMulti() }
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_undo_point),
-                        onClick = { vm.undoLassoPoint() }
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_discard),
-                        danger = true,
-                        onClick = { vm.cancelLassoMulti() }
-                    )
-                    Text(
-                        if (vm.lassoSubMode == LassoSubMode.POLYLINE) {
-                            stringResource(R.string.selection_count_points, vm.lassoMultiPoints.size)
-                        } else {
-                            stringResource(R.string.selection_count_segments, vm.lassoSegmentCounts.size)
-                        },
-                        color = Morandi.subText,
-                        fontSize = 11.sp,
-                    )
+            val lassoEditing = tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()
+            val polygonEditing = tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty()
+            if (lassoEditing || polygonEditing) {
+                val segments = lassoEditing && vm.lassoSubMode != LassoSubMode.POLYLINE
+                val count = when {
+                    polygonEditing -> polyPoints.size
+                    segments -> vm.lassoSegmentCounts.size
+                    else -> vm.lassoMultiPoints.size
                 }
             }
 
@@ -228,6 +181,13 @@ internal fun SelectionFloatPanel(
                         onClick = { vm.shapeState.closed = !vm.shapeState.closed },
                     )
                 }
+                SelectionDrawingBar(
+                    count = pluralStringResource(unit, count, count),
+                    onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
+                    onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
+                    onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },
+                )
+                return@Column
             }
 
             // Expandable Modifiers Drawer for Magic Wand / Similar Color / Path (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
@@ -254,8 +214,8 @@ internal fun SelectionFloatPanel(
                         }
                         ToolBubbleDropdown(
                             items = listOf(
-                                ToolDropdownItemData(0, R.drawable.ic_layers, stringResource(R.string.selection_current_layer)),
-                                ToolDropdownItemData(1, R.drawable.ic_layerstack, stringResource(R.string.selection_all_layers)),
+                                ToolDropdownItemData(0, R.drawable.ic_rect, stringResource(R.string.selection_current_layer)),
+                                ToolDropdownItemData(1, R.drawable.ic_layers, stringResource(R.string.selection_all_layers)),
                             ),
                             selected = vm.selectionSampleLayers,
                             onSelect = { vm.updateSelectionSampleLayers(it) },
@@ -302,8 +262,8 @@ internal fun SelectionFloatPanel(
                     ToolFloatSlider(
                         label = stringResource(R.string.selection_smooth),
                         valueText = "${vm.selectionSmoothRadius}px",
-                        range = 0f..16f,
-                        value = vm.selectionSmoothRadius.toFloat().coerceIn(0f, 16f),
+                        range = 0f..SELECTION_SMOOTH_RANGE.last.toFloat(),
+                        value = vm.selectionSmoothRadius.toFloat(),
                         onValue = { vm.updateSelectionSmooth(it.roundToInt(), persist = false) },
                         onRelease = {
                             vm.saveToolOptions()

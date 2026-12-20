@@ -8,7 +8,6 @@ import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +42,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 internal fun GeneralSettingsSubPage(
@@ -52,7 +51,6 @@ internal fun GeneralSettingsSubPage(
     compact: Boolean = false,
     showBackButton: Boolean = true,
 ) {
-    val colors = Theme.current
     val context = LocalContext.current
     val activity = context as? Activity
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
@@ -76,20 +74,19 @@ internal fun GeneralSettingsSubPage(
     )
 
     val undoOptions = listOf(
-        30 to stringResource(R.string.settings_step_unit, 30),
-        50 to stringResource(R.string.settings_step_recommend, 50),
-        100 to stringResource(R.string.settings_step_unit, 100),
-        200 to stringResource(R.string.settings_step_unit, 200),
+        30 to pluralStringResource(R.plurals.settings_step_unit, 30, 30),
+        50 to pluralStringResource(R.plurals.settings_step_recommend, 50, 50),
+        100 to pluralStringResource(R.plurals.settings_step_unit, 100, 100),
+        200 to pluralStringResource(R.plurals.settings_step_unit, 200, 200),
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
+                .widthIn(max = LocalSettingsContentMaxWidth.current)
                 .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(
@@ -100,7 +97,7 @@ internal fun GeneralSettingsSubPage(
                 onBack = onBack,
             )
 
-            // Section 1: 基础偏好 (语言 + 项目退出提示)
+            // Section 1: 基础偏好 (语言 + 默认启动页 + 项目退出提示)
             SettingCategoryTitle(stringResource(R.string.settings_category_basic))
             SettingGroup {
                 val currentLang = LanguageManager.currentLanguage
@@ -121,7 +118,7 @@ internal fun GeneralSettingsSubPage(
                     summary = stringResource(R.string.settings_language_sub),
                     currentText = currentText,
                     options = langOptions.map { it.second },
-                    shape = settingGroupShape(0, 2),
+                    shape = settingGroupShape(0, 3),
                     onSelect = { idx ->
                         val selectedLang = langOptions[idx].first
                         if (selectedLang != currentLang && activity != null) {
@@ -130,12 +127,27 @@ internal fun GeneralSettingsSubPage(
                     },
                 )
 
+                val currentEntryMode = vm.currentHomeEntryMode()
+                SettingSegmentGroupItem(
+                    icon = R.drawable.ic_home,
+                    title = stringResource(R.string.layout_home_default_tab_title),
+                    summary = stringResource(R.string.layout_home_default_tab_desc),
+                    options = listOf(
+                        com.reverie.paint.model.HomeEntryMode.STUDIO to stringResource(R.string.layout_home_default_studio),
+                        com.reverie.paint.model.HomeEntryMode.GALLERY to stringResource(R.string.layout_home_default_gallery),
+                        com.reverie.paint.model.HomeEntryMode.HIDDEN to stringResource(R.string.layout_home_default_hidden),
+                    ),
+                    selected = currentEntryMode,
+                    shape = settingGroupShape(1, 3),
+                    onSelect = { vm.updateHomeEntryMode(it) },
+                )
+
                 SettingSwitchGroupItem(
                     icon = Icons.AutoMirrored.Rounded.ExitToApp,
                     title = stringResource(R.string.settings_prompt_save_exit),
                     summary = stringResource(R.string.settings_prompt_save_exit_sub),
                     checked = vm.promptSaveOnExit,
-                    shape = settingGroupShape(1, 2),
+                    shape = settingGroupShape(2, 3),
                     onCheckedChange = { vm.updatePromptSaveOnExit(it) },
                 )
             }
@@ -283,10 +295,10 @@ internal fun GeneralSettingsSubPage(
                         )
 
                         val maxFramesOptions = listOf(
-                            1000 to stringResource(R.string.settings_timelapse_frames_unit, 1000),
-                            2000 to stringResource(R.string.settings_timelapse_frames_unit, 2000),
-                            3000 to stringResource(R.string.settings_timelapse_frames_unit, 3000),
-                            5000 to stringResource(R.string.settings_timelapse_frames_unit, 5000),
+                            1000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 1000, 1000),
+                            2000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 2000, 2000),
+                            3000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 3000, 3000),
+                            5000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 5000, 5000),
                         )
 
                         SettingSegmentGroupItem(
@@ -333,7 +345,7 @@ internal fun GeneralSettingsSubPage(
                     title = stringResource(R.string.settings_max_undo_steps),
                     summary = stringResource(R.string.settings_max_undo_steps_sub),
                     currentText = undoOptions.find { it.first == vm.maxUndoSteps }?.second
-                        ?: stringResource(R.string.settings_step_unit, vm.maxUndoSteps),
+                        ?: pluralStringResource(R.plurals.settings_step_unit, vm.maxUndoSteps, vm.maxUndoSteps),
                     options = undoOptions.map { it.second },
                     shape = settingGroupShape(1, 2),
                     onSelect = { idx ->

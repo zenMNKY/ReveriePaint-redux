@@ -55,6 +55,14 @@ internal class PublishedTiles(
  *    允许通过 CAS 原子抢占为 TILE_WRITING 并原地增量写入。
  */
 internal class DisplayTileState {
+    // 仅渲染线程访问，复用同一画布进行瓦片复制和快照拼接。
+    val copyCanvas by lazy(LazyThreadSafetyMode.NONE) { android.graphics.Canvas() }
+    val copyPaint by lazy(LazyThreadSafetyMode.NONE) {
+        android.graphics.Paint().apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
+        }
+    }
+
     /** 当前发布给 onDraw 的网格; null = 画布走整图路径 (或网格尚未建立)。 */
     @Volatile
     var published: PublishedTiles? = null
@@ -182,11 +190,20 @@ internal class DisplayTileState {
         return cleared
     }
 
-    /** 渲染线程: 在内存紧张或手动清理时收缩空闲瓦片后备池与整图快照 (保留冷却队列以确保 HWUI 安全)。 */
-    fun trimMemory(aggressive: Boolean) {
+    /** Drop references only. Cooling tiles must never be recycled or reused early. */
+    fun trimMemory(aggressive: Boolean, keepSnapshot: Bitmap?) {
         spareReady.clear()
         if (aggressive) {
+            spareCoolingStage0.clear()
+            spareCoolingStage1.clear()
+            spareCoolingStage2.clear()
+        }
+        if (keepSnapshot == null) {
             releaseSnapshots()
+        } else if (aggressive) {
+            for (i in snapshots.indices) {
+                if (snapshots[i] !== keepSnapshot) snapshots[i] = null
+            }
         }
     }
 

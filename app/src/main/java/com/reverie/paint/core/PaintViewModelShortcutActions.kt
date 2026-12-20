@@ -23,10 +23,10 @@ import com.reverie.paint.model.Tool
  *                  (目前是快捷调色盘): 手势唤起的面板可标记为临时态，是否落笔收起
  *                  再由用户偏好 [PaintViewModel.quickColorAutoHideOnStroke] 决定。
  */
-internal fun PaintViewModel.executeShortcutAction(id: String, ephemeral: Boolean = false) {
+internal fun PaintViewModel.executeShortcutAction(id: String, ephemeral: Boolean = false, repeating: Boolean = false) {
     if (executeBrushShortcutAction(id, ephemeral)) return
     if (executeToolShortcutAction(id)) return
-    if (executeViewShortcutAction(id)) return
+    if (executeViewShortcutAction(id, repeating)) return
     if (executeEditShortcutAction(id)) return
     if (executeLayerShortcutAction(id)) return
     if (executeSelectionShortcutAction(id)) return
@@ -34,6 +34,7 @@ internal fun PaintViewModel.executeShortcutAction(id: String, ephemeral: Boolean
     if (executePanelShortcutAction(id, ephemeral)) return
     if (executeAnimationShortcutAction(id)) return
     if (executePluginShortcutAction(id)) return
+    executeExtendedShortcut(id)
 }
 
 // ---- 绘画：笔刷与颜色 ----
@@ -138,7 +139,7 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
     when (tool) {
         Tool.PAN -> togglePanTool()
         Tool.ZOOM -> toggleZoomTool()
-        // 临时吸管: 取一次色就回到之前的工具 (数位笔「吸管取色」动作也走这条 id)
+        // 临时吸管: 取色后的工具由拾色器面板设置决定 (数位笔「吸管取色」动作也走这条 id)
         Tool.PICKER -> {
             if (isCurrentLayerText) {
                 showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)
@@ -160,10 +161,24 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
 
 // ---- 视图 ----
 
-private fun PaintViewModel.executeViewShortcutAction(id: String): Boolean {
+private fun PaintViewModel.executeViewShortcutAction(id: String, repeating: Boolean): Boolean {
     when (id) {
-        "zoom_in" -> requestUiCommand("zoom_in")
-        "zoom_out" -> requestUiCommand("zoom_out")
+        "zoom_in", "zoom_out" -> {
+            val view = canvasHost ?: return true
+            if (isViewTransformLocked) {
+                if (!repeating) showActionToast(R.string.toast_view_locked, R.drawable.ic_lock)
+                return true
+            }
+            if (view.isInteracting || view.isTransformActive || shortcutInput.down) return true
+            val s = view.viewGeometrySnapshot()
+            documentTasks.shortcutZoom.step(
+                s.zoom, s.rotationDeg, s.panX, s.panY, s.viewportWidth, s.viewportHeight,
+                android.os.SystemClock.uptimeMillis(), increase = id == "zoom_in", repeat = repeating,
+            )?.let {
+                view.applyViewTransform(it.zoom, it.rotation, it.panX, it.panY)
+                requestUiCommand("shortcut_zoom_changed")
+            }
+        }
         "zoom_100" -> requestUiCommand(UI_CMD_ZOOM_100)
         "fit_canvas" -> requestUiCommand("reset_view")
         "rotate_canvas" -> requestUiCommand("rotate_cw")
@@ -270,7 +285,7 @@ private fun PaintViewModel.executeSelectionShortcutAction(id: String): Boolean {
         "selection_expand" -> expandSelection(SELECTION_STEP_PX)
         "selection_contract" -> contractSelection(SELECTION_STEP_PX)
         "selection_feather" -> featherSelection(SELECTION_FEATHER_PX)
-        "selection_smooth" -> smoothSelection(SELECTION_STEP_PX)
+        "selection_smooth" -> smoothSelection(selectionSmoothRadius.takeIf { it > 0 } ?: SELECTION_STEP_PX)
         "selection_save" -> saveCurrentSelectionAction(null)
         "selection_lasso_undo" -> undoLassoPoint()
         "selection_lasso_finish" -> finishLassoMulti()
@@ -349,6 +364,18 @@ private val SHORTCUT_FILTER_IDS: Map<String, Int> = mapOf(
     "filter_glitch" to 11,
     "filter_ripple" to 31,
     "filter_swirl" to 32,
+    "filter_color_balance" to 1,
+    "filter_temp_tint" to 15,
+    "filter_shadow_highlight" to 27,
+    "filter_surface_blur" to 33,
+    "filter_defocus" to 26,
+    "filter_bloom" to 18,
+    "filter_drop_shadow" to 19,
+    "filter_edge_glow" to 25,
+    "filter_color_to_alpha" to 29,
+    "filter_lum_to_opacity" to 20,
+    "filter_oil" to 21,
+    "filter_scanline" to 34,
 )
 
 // ---- 面板 ----
@@ -375,6 +402,7 @@ private fun PaintViewModel.executePanelShortcutAction(id: String, ephemeral: Boo
         "toggle_quick_color" -> toggleQuickColor(atPointer = true, ephemeral = ephemeral)
         "toggle_quick_oklch" -> toggleQuickOklch(atPointer = true)
         "toggle_quick_layer" -> toggleQuickLayer()
+        "toggle_mixing_palette" -> mixingPaletteOpen = !mixingPaletteOpen
         "toggle_ref_window" -> {
             referenceWindowOpen = !referenceWindowOpen
             persistReferenceState()

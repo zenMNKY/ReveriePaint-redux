@@ -2,7 +2,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <!-- App & Common -->
-    <string name="app_name">ReveriePaint</string>
     <string name="common_confirm">確定</string>
     <string name="common_cancel">取消</string>
     <string name="common_done">完成</string>
@@ -47,7 +46,6 @@
     <string name="pause">暫停</string>
     <string name="common_rename">重新命名</string>
     <string name="brush_preset_custom_tag">自定義</string>
-    <string name="brush_preview_slider_value">%s</string>
     <string name="blend_normal">正常</string>
     <string name="blend_multiply">正片疊底</string>
     <string name="blend_screen">濾色</string>
@@ -118,7 +116,7 @@
     <string name="gallery_search_hint">搜尋作品...</string>
     <string name="gallery_select">選擇</string>
     <string name="gallery_new_stack">新建畫集</string>
-    <string name="gallery_new_stack_default">畫集_%d</string>
+    <string name="gallery_new_stack_default">未命名畫集</string>
     <string name="gallery_refresh">重新整理作品</string>
     <string name="gallery_empty_search_title">未找到相關作品</string>
     <string name="gallery_empty_search_desc">請嘗試使用其他關鍵詞搜尋</string>
@@ -131,8 +129,12 @@
     <string name="gallery_badge_anim">動畫</string>
     <string name="gallery_time_just_now">剛剛</string>
     <string name="gallery_status_autosave">自動儲存草稿</string>
-    <string name="gallery_stack_artworks_count">%d 個作品</string>
-    <string name="gallery_stroke_count">%d 筆</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%d 個作品</item>
+    </plurals>
+    <plurals name="gallery_stroke_count">
+        <item quantity="other">%d 筆</item>
+    </plurals>
     <string name="gallery_action_open_stack">開啟畫集</string>
     <string name="gallery_action_open_artwork">開啟作品</string>
     <string name="gallery_action_replay">回放</string>
@@ -147,7 +149,9 @@
     <string name="gallery_toast_stack_deleted">畫集已刪除</string>
     <string name="gallery_toast_artwork_deleted">作品已刪除</string>
     <string name="gallery_toast_batch_deleted">已刪除 %d 項內容</string>
-    <string name="gallery_toast_batch_duplicated">已複製 %d 項作品</string>
+    <plurals name="gallery_toast_batch_duplicated">
+        <item quantity="other">已複製 %d 項作品</item>
+    </plurals>
     <string name="gallery_select_all">全選</string>
     <string name="gallery_deselect_all">取消全選</string>
     <string name="gallery_processing">正在處理...</string>
@@ -211,7 +215,9 @@
     <string name="template_batch_deselect_all">取消全選</string>
     <string name="template_batch_move_category">移動分類</string>
     <string name="template_batch_delete">批次刪除</string>
-    <string name="template_batch_delete_confirm">確定要刪除選中的 %d 個模板嗎？此操作無法撤銷</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">確定要刪除選中的 %d 個模板嗎？此操作無法撤銷</item>
+    </plurals>
     <string name="template_batch_share">批次分享</string>
     <string name="template_action_create">建立畫布</string>
     <string name="template_action_rename">重新命名</string>
@@ -219,7 +225,9 @@
     <string name="template_action_export">匯出分享</string>
     <string name="template_action_delete">刪除模板</string>
     <string name="template_search_hint">搜尋模板名稱...</string>
-    <string name="template_layer_count_format">%d 圖層</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%d 圖層</item>
+    </plurals>
     <string name="create_preset_current_screen">當前裝置全屏</string>
     <string name="create_preset_current_screen_desc">完美鋪滿當前裝置物理螢幕</string>
     <string name="create_preset_square_2k">正方形 2K</string>
@@ -284,12 +292,16 @@
     <string name="create_adjust">微調</string>
     <string name="create_static_canvas">靜態</string>
     <string name="create_anim_tag">動畫</string>
-    <string name="create_max_layers_desc">最多 %d 層</string>
+    <plurals name="create_max_layers_desc">
+        <item quantity="other">最多 %d 層</item>
+    </plurals>
 
     <!-- Settings -->
     <string name="settings_title">設定</string>
     <string name="settings_main_desc">應用偏好設定、介面主題與繪圖硬體配置</string>
     <string name="settings_group_touch_stylus">觸控與手寫筆</string>
+    <string name="pigment_mixing">真實混色</string>
+    <string name="pigment_mixing_hint">在同一圖層疊色、畫水彩或塗抹時模擬顏料混合，從下一筆開始生效，並隨專案儲存</string>
     <string name="settings_group_canvas_display">顯示與色彩</string>
     <string name="settings_group_efficiency">效率與輔助</string>
     <string name="settings_group_advanced">進階設定</string>
@@ -360,8 +372,12 @@
     <string name="settings_schedule_mode_saver_desc">限制渲染幀率（上限 50-60fps）並加大合併，顯著降低持續發熱與耗電</string>
     <string name="settings_max_undo_steps">最大撤銷步數</string>
     <string name="settings_max_undo_steps_sub">保留的歷史操作記錄上限，步數越多支援更長撤銷鏈</string>
-    <string name="settings_step_unit">%d步</string>
-    <string name="settings_step_recommend">%d步 (推薦)</string>
+    <plurals name="settings_step_unit">
+        <item quantity="other">%d步</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="other">%d步 (推薦)</item>
+    </plurals>
     <string name="settings_minute_unit">%d分鐘</string>
     <string name="settings_project_manage">專案管理</string>
     <string name="settings_prompt_save_exit">退出時提示儲存</string>
@@ -441,6 +457,10 @@
     <string name="tool_measure">測量</string>
     <string name="measure_clear">清除</string>
     <string name="measure_stroke_width">粗細</string>
+    <string name="tool_mixing_palette">調色盤</string>
+    <string name="mixing_palette_normal">普通混色</string>
+    <string name="mixing_palette_area">上色、混色或取色</string>
+    <string name="floating_panel_resize">拖曳調整面板大小</string>
     <string name="tool_reference">參考</string>
     <string name="tool_symmetry">對稱</string>
     <string name="tool_perspective">透視</string>
@@ -480,7 +500,9 @@
     <string name="toast_project_gallery_create_failed">無法建立媒體庫檔案</string>
     <string name="toast_project_gallery_save_failed">儲存至相簿失敗: %s</string>
     <string name="toast_project_import_single_success">已成功匯入: %s</string>
-    <string name="toast_project_import_multiple_success">已成功匯入 %d 個作品</string>
+    <plurals name="toast_project_import_multiple_success">
+        <item quantity="other">已成功匯入 %d 個作品</item>
+    </plurals>
     <string name="toast_project_import_unsupported">匯入失敗: 未能識別的檔案格式</string>
     <string name="toast_project_decode_image_failed">無法解碼圖片資料</string>
     <string name="toast_project_import_image_failed">匯入圖片失敗: %s</string>
@@ -600,6 +622,8 @@
     <string name="layer_toast_cleared">已清空圖層內容</string>
 
     <!-- Animation -->
+    <string name="layer_toast_finish_edit_before_clear">請先結束編輯，再清空圖層</string>
+    <string name="layer_toast_clear_3d_unsupported">請先將 3D 圖層柵格化，再清空圖層</string>
     <string name="anim_timeline">時間軸</string>
     <string name="anim_expand_timeline">展開時間軸</string>
     <string name="anim_collapse_timeline">收起時間軸</string>
@@ -623,7 +647,9 @@
     <string name="anim_delete_frame">刪幀</string>
     <string name="anim_multi_select">多選</string>
     <string name="anim_batch_exit">退出</string>
-    <string name="anim_batch_selected_count">已選 %d 幀</string>
+    <plurals name="anim_batch_selected_count">
+        <item quantity="other">已選 %d 幀</item>
+    </plurals>
     <string name="anim_batch_hold_1">1拍1</string>
     <string name="anim_batch_hold_2">1拍2</string>
     <string name="anim_batch_hold_3">1拍3</string>
@@ -636,7 +662,6 @@
     <string name="anim_batch_clear_selection">清空</string>
     <string name="anim_fps">幀率</string>
     <string name="anim_status_full">%1$dfps · %2$d幀 · 第 %3$d 幀</string>
-    <string name="anim_status_compact">%1$df · %2$d/%3$d</string>
     <string name="anim_settings">動畫設定</string>
     <string name="anim_onion_backward">前幀顏色</string>
     <string name="anim_onion_forward">後幀顏色</string>
@@ -661,7 +686,9 @@
     <string name="home_dialog_delete_folder_confirm">確定要刪除畫集「%s」嗎？畫集內的所有作品也將被永久刪除，此操作無法撤銷</string>
     <string name="home_dialog_delete_project_confirm">確定要刪除作品「%s」嗎？檔案將被永久刪除，此操作無法撤銷</string>
     <string name="home_dialog_batch_delete_title">批次刪除</string>
-    <string name="home_dialog_batch_delete_confirm">確定要刪除選中的 %d 項內容嗎？此操作無法撤銷</string>
+    <plurals name="home_dialog_batch_delete_confirm">
+        <item quantity="other">確定要刪除選中的 %d 項內容嗎？此操作無法撤銷</item>
+    </plurals>
     <string name="home_dialog_confirm_delete">確認刪除</string>
 
     <!-- Animation Settings -->
@@ -685,7 +712,9 @@
     <string name="anim_settings_display">顯示</string>
     <string name="anim_settings_thumbnails">幀縮圖</string>
     <string name="anim_settings_audio">音訊</string>
-    <string name="anim_audio_with_playback">%d 條 · 隨播放</string>
+    <plurals name="anim_audio_with_playback">
+        <item quantity="other">%d 條 · 隨播放</item>
+    </plurals>
     <string name="anim_settings_import">匯入</string>
     <string name="anim_export_chip">匯出動畫 (GIF / 影片 / 序列幀)</string>
     <string name="anim_import_images">影像幀</string>
@@ -840,10 +869,11 @@
     <string name="settings_layer_header_inherit_alpha_desc">開啟後圖層面板頂部快捷按鈕切換為繼承透明度，關閉則為剪下蒙版</string>
     <string name="settings_brush_size_scales_with_canvas_title">筆刷上限跟隨畫布</string>
     <string name="settings_brush_size_scales_with_canvas_desc">筆刷最大尺寸自動設定為畫布長邊的 1/2</string>
+    <string name="settings_fit_canvas_to_edges">適應畫布時貼邊顯示</string>
+    <string name="settings_fit_canvas_to_edges_desc">等比例顯示完整畫布，移除多餘留白，懸浮工具列仍會顯示在畫布上方</string>
     <string name="settings_canvas_rotation">畫布可旋轉</string>
     <string name="settings_canvas_rotation_snap">旋轉吸附到正投射角</string>
     <string name="settings_canvas_rotation_snap_off">已關閉</string>
-    <string name="settings_canvas_rotation_snap_format">±%d°</string>
     <string name="settings_magnification_interpolation">放大插值</string>
     <string name="settings_pixel_grid">放大顯示網格線</string>
     <string name="settings_undo_toast">撤銷操作提醒</string>
@@ -889,7 +919,9 @@
     <string name="quick_brush_max_length_desc">筆刷數量超過此上限時，面板將啟用滾動瀏覽</string>
     <string name="quick_brush_add_tip">可在「畫筆面板」中點選星標或長按畫筆，將其加入常用畫筆</string>
     <string name="quick_brush_open_brush_panel">前往畫筆面板</string>
-    <string name="quick_brush_count_format">%1$d 個</string>
+    <plurals name="quick_brush_count_format">
+        <item quantity="other">%1$d 個</item>
+    </plurals>
     <string name="quick_action_window_title">快捷操作</string>
     <string name="quick_action_edit">自定義快捷操作</string>
     <string name="quick_action_edit_desc">自定義操作順序、增刪常用項及排布樣式</string>
@@ -950,7 +982,6 @@
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCH 調色</string>
-    <string name="quick_oklch_window_title">OKLCH</string>
     <string name="quick_action_toggle_quick_oklch">OKLCH 調色</string>
     <string name="oklch_view_lc">切片</string>
     <string name="oklch_view_wheel">色輪</string>
@@ -1118,6 +1149,8 @@
     <string name="layer_move_into_group_title">移入圖層組</string>
     <string name="layer_no_other_groups">當前畫布中暫無其他圖層組</string>
     <string name="layer_op_rename">重新命名</string>
+    <string name="layer_op_duplicate_group">複製圖層組</string>
+    <string name="layer_group_copy_failed">無法複製圖層組</string>
     <string name="layer_op_delete_group">刪除圖層組</string>
     <string name="layer_op_merge_group">合併圖層組</string>
     <string name="layer_op_lock_group">鎖定圖層組</string>
@@ -1144,7 +1177,7 @@
     <string name="layer_add_group">新增圖層組</string>
     <string name="layer_batch_delete">批次刪除選取圖層</string>
     <string name="layer_batch_delete_undo">批次刪除圖層</string>
-    <string name="layer_more_types">更多圖層型別</string>
+    <string name="layer_more_types">更多圖層</string>
     <string name="layer_menu_section_masks">蒙版</string>
     <string name="layer_menu_section_layers">圖層型別</string>
     <string name="layer_menu_section_actions">快捷生成</string>
@@ -1226,6 +1259,9 @@
     <string name="selection_mode_add">增加</string>
     <string name="selection_mode_sub">減去</string>
     <string name="selection_mode_intersect">相交</string>
+    <string name="selection_erase">擦除</string>
+    <string name="selection_erase_description">擦除選區內的畫素</string>
+    <string name="selection_deselect">取消選區</string>
     <string name="selection_invert">反選</string>
     <string name="selection_copy_new">複製到新圖層</string>
     <string name="selection_copy_cur">複製到當前圖層</string>
@@ -1244,8 +1280,15 @@
     <string name="selection_smooth">平滑</string>
     <string name="selection_props">屬性</string>
     <string name="selection_collapse">收起</string>
-    <string name="selection_count_points">%d 點</string>
-    <string name="selection_count_segments">%d 段</string>
+    <plurals name="selection_count_points">
+        <item quantity="other">%d 點</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="other">%d 段</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="other">%d 頂點</item>
+    </plurals>
     <string name="selection_submode_freehand">自由</string>
     <string name="selection_submode_polyline">折線</string>
     <string name="selection_submode_hybrid">自由+折線</string>
@@ -1298,7 +1341,9 @@
     <string name="brush_cat_eraser">橡皮擦</string>
     <string name="brush_cat_import">匯入</string>
     <string name="brush_library_title">筆刷庫</string>
-    <string name="brush_presets_count">%d 預設</string>
+    <plurals name="brush_presets_count">
+        <item quantity="other">%d 預設</item>
+    </plurals>
     <string name="brush_presets_loading">正在載入筆刷庫...</string>
     <string name="brush_presets_reload">重新載入</string>
     <string name="brush_switch_to_list">切換為列表檢視</string>
@@ -1396,11 +1441,28 @@
     <string name="brush_studio_delete_brush">刪除當前筆刷</string>
     <string name="brush_share_action">分享與匯出筆刷</string>
     <string name="brush_share_title">分享筆刷: %s</string>
+    <string name="brush_metadata_edit">編輯筆刷資訊</string>
+    <string name="brush_metadata_author_locked">筆刷作者（已鎖定）</string>
+    <string name="brush_metadata_save_failed">筆刷資訊儲存失敗</string>
+    <string name="brush_bundle_title">匯出筆刷包（%d 支）</string>
+    <string name="brush_bundle_hint">若未填寫整包作者，將使用筆刷作者的名稱，每支筆刷的署名都會保留</string>
+    <string name="brush_bundle_name">筆刷包名稱</string>
+    <string name="brush_bundle_author">整包作者（選填）</string>
+    <string name="brush_bundle_description">筆刷包說明（選填）</string>
+    <string name="brush_bundle_exporting">正在打包筆刷…</string>
+    <string name="brush_export_saved">筆刷包已儲存</string>
     <string name="brush_export_group_action">匯出此筆刷組 (.bundle)</string>
     <string name="brush_share_group_title">匯出筆刷組：%s</string>
     <string name="brush_group_empty_export">當前筆刷組內沒有可匯出的筆刷</string>
     <string name="brush_export_group_failed">筆刷組匯出失敗</string>
     <string name="brush_reset_action">恢復預設引數</string>
+    <string name="brush_reset_dialog_msg">確定要將筆刷「%s」還原為預設值嗎？這會清除這支筆刷的自訂參數</string>
+    <string name="brush_import_multiple_groups">已匯入 %1$d 支筆刷，分別加入 %2$d 個群組</string>
+    <string name="brush_studio_revert_failed">無法還原進入工作室前的筆刷設定</string>
+    <string name="brush_batch_delete_partial">已刪除 %1$d 支筆刷，另有 %2$d 支刪除失敗</string>
+    <string name="brush_group_delete_failed">無法刪除筆刷組</string>
+    <string name="brush_reset_failed">無法重置筆刷「%s」</string>
+    <string name="brush_delete_failed">無法刪除筆刷「%s」</string>
     <string name="brush_reset_toast">已恢復「%s」的出廠預設引數</string>
     <string name="brush_share_failed">筆刷匯出失敗：%s</string>
     <string name="brush_studio_scratchpad_clear">清空</string>
@@ -1781,7 +1843,9 @@
     <string name="timeline_shift_trace_next">後幀</string>
     <string name="timeline_shift_trace_align">手勢: 對位</string>
     <string name="timeline_shift_trace_move_canvas">手勢: 移畫布</string>
-    <string name="timeline_span_tip">%1$d 幀 · 1拍%2$d</string>
+    <plurals name="timeline_span_tip">
+        <item quantity="other">%1$d 幀 · 1拍%2$d</item>
+    </plurals>
 
     <!-- Replay & Dialogs -->
     <string name="replay_title">回放</string>
@@ -1793,11 +1857,17 @@
     <string name="contributors_title">貢獻者</string>
     <string name="contributors_loading">正在載入貢獻者列表...</string>
     <string name="contributors_load_failed">載入失敗</string>
-    <string name="contributors_total">共 %d 位貢獻者</string>
-    <string name="contributors_count">%d 次貢獻</string>
+    <plurals name="contributors_total">
+        <item quantity="other">共 %d 位貢獻者</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%d 次貢獻</item>
+    </plurals>
     <string name="sponsor_title">贊助者</string>
     <string name="sponsor_loading">正在載入愛發電贊助者資料...</string>
-    <string name="sponsor_total">%d 位贊助者</string>
+    <plurals name="sponsor_total">
+        <item quantity="other">%d 位贊助者</item>
+    </plurals>
     <string name="sponsor_disclaimer">此處僅顯示愛發電上對專案發起者個人 LanRhyme 的贊助</string>
     <string name="sponsor_empty">暫無贊助者，等待好心人出現 (｡•́︿•̀｡)</string>
     <string name="sponsor_afdian_btn">前往愛發電贊助</string>
@@ -1829,10 +1899,27 @@
     <string name="shape_star_inner_ratio">內徑</string>
     <string name="shape_fill_color">填充色</string>
     <string name="shape_stroke_color">描邊色</string>
+    <string name="shape_from_center">從中心建立</string>
+    <string name="shape_from_center_short">從中心</string>
+    <string name="shape_duplicate">原地複製</string>
+    <string name="shape_duplicated">原圖形已繪製到畫布上，可繼續調整副本</string>
+    <string name="shape_pivot">參考點</string>
+    <string name="shape_pivot_auto">自動</string>
+    <string name="shape_pivot_top_left">左上</string>
+    <string name="shape_pivot_top">上中</string>
+    <string name="shape_pivot_top_right">右上</string>
+    <string name="shape_pivot_left">左中</string>
+    <string name="shape_pivot_center">中心</string>
+    <string name="shape_pivot_right">右中</string>
+    <string name="shape_pivot_bottom_left">左下</string>
+    <string name="shape_pivot_bottom">下中</string>
+    <string name="shape_pivot_bottom_right">右下</string>
     <string name="shape_keep_aspect">等比</string>
     <string name="shape_perfect_circle">正圓</string>
     <string name="shape_close">閉合</string>
-    <string name="shape_node_count">點數 %d</string>
+    <plurals name="shape_node_count">
+        <item quantity="other">點數 %d</item>
+    </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_type_linear">線性</string>
@@ -1885,8 +1972,8 @@
     <string name="stylus_category_touch_prediction">觸控與筆畫預測</string>
     <string name="stylus_category_cursor">游標與準星指示</string>
     <string name="stylus_pen_mode_desc">開啟後禁止手指繪製，單指可平移畫布，雙指可縮放與旋轉畫布</string>
-    <string name="stylus_prediction_title">超低延遲筆跡預測</string>
-    <string name="stylus_prediction_desc">降低運筆跟手延遲，採用軟體自研預測演算法讓墨跡更貼近筆尖</string>
+    <string name="stylus_prediction_title">前緩衝預測</string>
+    <string name="stylus_prediction_desc">透過前緩衝直出與軟體預測演算法降低運筆跟手延遲，部分系統環境下可能會出現相容或閃退問題</string>
     <string name="stylus_prediction_algo_hardware">硬體SDK演算法</string>
     <string name="stylus_prediction_algo_hardware_desc">呼叫系統及廠商原生 SDK 預測（支援 OPPO、vivo、華為、小米等）</string>
     <string name="stylus_prediction_algo_software">APP軟體演算法</string>
@@ -1918,6 +2005,9 @@
     <string name="stylus_curve_mapping">壓力曲線對映</string>
     <string name="stylus_curve_mapping_desc">手感偏硬時可選用「輕壓靈敏」預設或微調控制點</string>
     <string name="stylus_brand_devices">已適配的手寫筆品牌與裝置</string>
+    <string name="stylus_other_devices">其他裝置</string>
+    <string name="stylus_all_devices">全部裝置</string>
+    <string name="stylus_device_enabled">已啟用</string>
     <string name="stylus_oppo_features">筆身手勢、觸控滑動與原筆跡微震專屬配置</string>
     <string name="stylus_huawei_features">筆身雙擊、側鍵動作對映與星閃/藍牙壓感適配</string>
     <string name="stylus_honor_features">筆身雙擊、摺疊屏側鍵與觸感微震專屬配置</string>
@@ -2078,7 +2168,6 @@
     <string name="stylus_vivo_auto_model">自動識別 (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (第二代)</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (無振動版)</string>
-    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (第三代)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (第一代)</string>
     <string name="stylus_vivo_no_vibrate_badge">無書寫振動</string>
@@ -2227,6 +2316,7 @@
     <string name="floating_topbar_shortcuts_desc">在懸浮頂部欄膠囊中新增常用快捷動作按鈕</string>
     <string name="floating_topbar_shortcuts_btn">配置快捷功能</string>
     <string name="floating_topbar_shortcuts_count">已新增 %1$d 項快捷動作</string>
+    <string name="floating_topbar_browse_actions">瀏覽全部操作</string>
     <string name="floating_topbar_shortcuts_empty">暫未新增快捷動作，點選配置新增</string>
     <string name="floating_topbar_shortcuts_add_title">可新增的快捷動作</string>
     <string name="floating_topbar_shortcuts_added_title">已新增的快捷動作（上下調整順序）</string>
@@ -2280,10 +2370,16 @@
     <string name="curves_delete_point">刪除點</string>
     <string name="curves_hint">點選新增控制點，拖動平滑調整</string>
     <string name="curves_reset_channel">重置通道</string>
-    <string name="filter_multi_layers_format">%1$s (%2$d個圖層)</string>
-    <string name="filter_library_multi_layers">濾鏡庫 (%d個圖層)</string>
+    <plurals name="filter_multi_layers_format">
+        <item quantity="other">%1$s (%2$d個圖層)</item>
+    </plurals>
+    <plurals name="filter_library_multi_layers">
+        <item quantity="other">濾鏡庫 (%d個圖層)</item>
+    </plurals>
     <string name="filter_library_title">濾鏡庫</string>
-    <string name="filter_count_format">%d 個濾鏡</string>
+    <plurals name="filter_count_format">
+        <item quantity="other">%d 個濾鏡</item>
+    </plurals>
     <string name="common_apply">應用</string>
     <string name="toast_fill_inside_canvas">請在畫布範圍內填色</string>
 
@@ -2318,15 +2414,23 @@
     <string name="export_format_png_seq_name">PNG 序列幀</string>
     <string name="export_format_png_seq_desc">無損透明 PNG 序列幀歸檔包，適合專業後期合成</string>
     <string name="export_format_png_seq_tag">分幀無損</string>
-    <string name="export_anim_fps_frames_format">%1$d fps · 共 %2$d 幀</string>
+    <plurals name="export_anim_fps_frames_format">
+        <item quantity="other">%1$d fps · 共 %2$d 幀</item>
+    </plurals>
     <string name="export_dimensions_pixels_format">%1$d × %2$d 畫素</string>
-    <string name="export_anim_all_frames_range_format">全部有效幀：第 1 ~ %1$d 幀 (共 %1$d 幀)</string>
-    <string name="export_anim_custom_frames_range_format">指定範圍：第 %1$d ~ %2$d 幀 (共 %3$d 幀)</string>
+    <plurals name="export_anim_all_frames_range_format">
+        <item quantity="other">全部有效幀：第 1 ~ %1$d 幀 (共 %1$d 幀)</item>
+    </plurals>
+    <plurals name="export_anim_custom_frames_range_format">
+        <item quantity="other">指定範圍：第 %1$d ~ %2$d 幀 (共 %3$d 幀)</item>
+    </plurals>
     <string name="export_anim_frames_unlimited_tip">動畫創作支援任意長幀數，無上限限制；預設匯出已繪製全部幀</string>
     <string name="export_mp4_no_alpha_tip">MP4 影片格式暫不支援透明背景</string>
     <string name="export_alpha_channel_tip">隱藏畫布背景層並匯出 Alpha 通道</string>
     <string name="export_anim_preparing">準備中…</string>
-    <string name="export_anim_frame_progress_format">%1$d / %2$d 幀</string>
+    <plurals name="export_anim_frame_progress_format">
+        <item quantity="other">%1$d / %2$d 幀</item>
+    </plurals>
 
     <!-- Gradient Editor -->
     <string name="gradient_preset_sunset_gold">日落暖金</string>
@@ -2526,6 +2630,7 @@
     <string name="create_expected_max_layers">預計最大圖層</string>
     <string name="create_preset_default_title_format">預設 %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">自定義預設 · %s</string>
+    <string name="create_pigment_mixing_hint">疊色和塗抹時模擬顏料混合</string>
     <string name="create_anim_canvas_title">動畫畫布</string>
     <string name="create_anim_timeline_active">含時間軸</string>
     <string name="create_anim_single_frame">靜態單幀</string>
@@ -2533,7 +2638,9 @@
     <string name="create_custom_badge">自定義</string>
     <string name="create_no_saved_presets_title">暫無儲存的預設</string>
     <string name="create_no_saved_presets_desc">在自定義尺寸中配置好畫幅後，點選儲存預設即可在此隨時呼叫</string>
-    <string name="create_preset_stat_format">%1$d DPI · %2$d層</string>
+    <plurals name="create_preset_stat_format">
+        <item quantity="other">%1$d DPI · %2$d層</item>
+    </plurals>
     <string name="create_dpi_label">解析度 (DPI)</string>
     <string name="create_unit_px">畫素 (PX)</string>
     <string name="create_unit_mm">毫米 (mm)</string>
@@ -2587,7 +2694,9 @@
     <string name="selection_toast_deleted">選區已刪除</string>
     <string name="selection_rename_title">重新命名選區</string>
     <string name="selection_rename_hint">輸入選區名稱</string>
-    <string name="selection_count_label">%d 個選區</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%d 個選區</item>
+    </plurals>
     <string name="selection_bottom_action_save">儲存選區</string>
 
     <!-- Theme Selection Mask Settings -->
@@ -2793,6 +2902,22 @@
     <string name="settings_smoothing_mode_off">關閉</string>
     <string name="settings_smoothing_mode_basic">基礎平滑</string>
     <string name="settings_smoothing_mode_weighted">加權平滑 (Krita)</string>
+    <string name="settings_smoothing_mode_dynamic">動態筆刷 (Krita)</string>
+    <string name="settings_smoothing_mode_stabilizer">穩定器 (Krita)</string>
+    <string name="settings_smoothing_mode_pixel">畫素完美</string>
+    <string name="settings_smoothing_strength">平滑強度</string>
+    <string name="settings_smoothing_mass">質量</string>
+    <string name="settings_smoothing_drag">阻力</string>
+    <string name="settings_smoothing_dynamic_hint">質量越大，筆跡慣性越強。提高阻力可減少轉彎時超出預期的距離</string>
+    <string name="settings_smoothing_samples">取樣點數</string>
+    <string name="settings_smoothing_delay">延遲半徑</string>
+    <string name="settings_smoothing_finish">抬筆時補全曲線</string>
+    <string name="settings_smoothing_sensors">平滑壓感、傾角和筆身旋轉</string>
+    <string name="settings_smoothing_delay_hint">筆尖移出延遲半徑後才會開始跟隨，設為零即可立即反應</string>
+    <string name="settings_smoothing_pixel_hint">筆跡對齊畫素中心，減少拐角多餘的畫素，建議搭配 1 px 畫素筆刷</string>
+    <string name="settings_smoothing_speed">達到最小距離的速度</string>
+    <string name="settings_smoothing_speed_hint">快速繪製時使用最小距離，慢速繪製時使用最大距離</string>
+    <string name="settings_smoothing_speed_value">%1$s 畫素/毫秒</string>
     <string name="settings_smoothing_distance">平滑距離</string>
     <string name="settings_smoothing_distance_min">最小距離</string>
     <string name="settings_smoothing_distance_max">最大距離</string>
@@ -2807,16 +2932,20 @@
     <string name="liquify_push_right">向右推移</string>
     <string name="liquify_hardness">硬度</string>
     <string name="project_copying_progress">正在複製作品（%1$d/%2$d）</string>
-    <string name="project_copy_result">已複製 %1$d 項，失敗 %2$d 項</string>
+    <plurals name="project_copy_result">
+        <item quantity="other">已複製 %1$d 項，失敗 %2$d 項</item>
+    </plurals>
     <string name="quick_shape_setting">速創形狀</string>
     <string name="quick_shape_setting_hint">畫筆畫完停留片刻，抬筆後調整形狀\n使用繪圖輔助或噴槍時不觸發</string>
+    <string name="quick_shape_equilateral">等邊三角形</string>
+    <string name="quick_shape_edit_action">編輯%1$s</string>
     <string name="quick_shape_ready">已識別形狀，抬筆後調整</string>
+    <string name="quick_shape_drag_hint">%1$s · 拖曳調整</string>
     <string name="quick_shape_context_changed">畫布已變化，形狀編輯已結束</string>
     <string name="quick_shape_failed">形狀未能寫入，請重試或保留原筆畫</string>
     <string name="quick_shape_edit_hint">拖動畫面移動形狀，拖動控制點調整大小或旋轉\n原筆畫保留作參考，完成後用當前筆刷替換</string>
     <string name="quick_shape_snap_horizontal">水平</string>
     <string name="quick_shape_snap_vertical">垂直</string>
-    <string name="quick_shape_snap_diagonal">45°</string>
     <string name="quick_shape_rotate_ccw">逆時針 15°</string>
     <string name="quick_shape_rotate_cw">順時針 15°</string>
     <string name="quick_shape_scale_down">縮小</string>
@@ -2831,7 +2960,6 @@
     <string name="quick_shape_triangle">三角形</string>
     <string name="canvas_edit_previous_page">上一頁操作</string>
     <string name="canvas_edit_next_page">下一頁操作</string>
-    <string name="canvas_edit_page">%1$d / %2$d</string>
     <string name="pattern_title">圖案</string>
     <string name="pattern_hint">圖案平鋪，支援透明背景；大圖會縮小至最長邊 2048 畫素</string>
     <string name="pattern_import">匯入圖案</string>
@@ -2915,7 +3043,9 @@
 
     <!-- 自动保存与快照恢复增强 -->
     <string name="auto_save_history_stats">共 %1$d 個快照 · 佔用 %2$s MB</string>
-    <string name="auto_save_history_stats_with_limit">共 %1$d / %2$d 個快照 · 佔用 %3$s MB</string>
+    <plurals name="auto_save_history_stats_with_limit">
+        <item quantity="other">共 %1$d / %2$d 個快照 · 佔用 %3$s MB</item>
+    </plurals>
     <string name="auto_save_capacity_pill">上限 %1$d 個</string>
     <string name="settings_auto_save_max_snapshots">快照保留數量</string>
     <string name="settings_auto_save_max_snapshots_sub">歷史快照的最大保留數量，達到上限時自動淘汰最舊版本</string>
@@ -2947,64 +3077,6 @@
     <string name="srt_single_frame_title">SRT 分鏡 · 原始時間僅供參考</string>
     <string name="srt_single_frame_hint">拖右邊緣調時長 · SRT 軌道繪畫不切幀</string>
     <string name="srt_mapping_changed">關鍵幀數量已改變，字幕定位暫停</string>
-
-    <!-- 智能阴影辅助 Shading Assist -->
-    <string name="shading_assist_title">智慧陰影</string>
-    <string name="shading_assist_desc">根據光源方向與表面法線，自動生成正片疊底剪貼陰影圖層</string>
-    <string name="shading_assist_light_source">光源方向與仰角</string>
-    <string name="shading_assist_azimuth">方位角 %1$d°</string>
-    <string name="shading_assist_elevation">仰角 %1$d°</string>
-    <string name="shading_assist_mode_cel">賽璐珞</string>
-    <string name="shading_assist_mode_smooth">柔和過渡</string>
-    <string name="shading_assist_steps_1">單階陰影</string>
-    <string name="shading_assist_steps_2">雙階陰影</string>
-    <string name="shading_assist_threshold">陰影覆蓋範圍</string>
-    <string name="shading_assist_threshold_sub">二階深色閾值</string>
-    <string name="shading_assist_softness">邊緣平滑度</string>
-    <string name="shading_assist_opacity">陰影不透明度</string>
-    <string name="shading_assist_shadow_color">陰影色彩</string>
-    <string name="shading_assist_lineart_layer">參考線稿圖層</string>
-    <string name="shading_assist_lineart_none">不參考線稿 (僅底色)</string>
-    <string name="shading_assist_lineart_occlusion">線稿投射自遮擋</string>
-    <string name="shading_assist_line_cast_dist">線稿投射距離</string>
-    <string name="shading_assist_line_cast_intensity">線稿投射強度</string>
-    <string name="shading_assist_volume_smoothness">體積平滑度</string>
-    <string name="shading_assist_preset_front_left">前左側光</string>
-    <string name="shading_assist_preset_front_right">前右側光</string>
-    <string name="shading_assist_preset_top">正頂光</string>
-    <string name="shading_assist_preset_side">正側光</string>
-    <string name="shading_assist_preset_back">逆光</string>
-    <string name="shading_assist_apply">生成陰影圖層</string>
-    <string name="shading_assist_generating">正在生成陰影圖層...</string>
-    <string name="shading_assist_model_ready">模型已就緒</string>
-    <string name="shading_assist_model_download">下載模型</string>
-    <string name="shading_assist_model_uninstall">解除安裝當前模型</string>
-    <string name="shading_assist_model_uninstalled">模型已解除安裝</string>
-    <string name="shading_assist_model_card_title">AI 神經網路模型</string>
-    <string name="shading_assist_model_status_ready">已就緒</string>
-    <string name="shading_assist_model_status_not_downloaded">未安裝</string>
-    <string name="shading_assist_model_status_downloading">下載中</string>
-    <string name="shading_assist_model_not_installed">AI 模型未下載</string>
-    <string name="shading_assist_model_not_installed_desc">下載端側神經網路模型以生成二次元表面法線與智慧光影</string>
-    <string name="shading_assist_import_model">匯入本地 .onnx</string>
-    <string name="shading_assist_downloading">正在下載推薦模型 (%1$d%%)</string>
-    <string name="shading_assist_custom_model_active">自定義模型: %s</string>
-    <string name="shading_assist_reset_model">恢復預設模型</string>
-    <string name="shading_assist_layer_name">智慧陰影</string>
-    <string name="shading_assist_toast_success">已在底色圖層上方生成剪貼陰影</string>
-    <string name="shading_assist_toast_need_layer">請先選擇包含色彩內容的圖層</string>
-    <string name="shading_assist_toast_failed">陰影生成失敗，畫布解析度過大或記憶體不足</string>
-    <string name="shading_assist_import_failed">匯入自定義模型失敗</string>
-    <string name="shading_assist_ai_hint">Depth Anything V2 深度神經網路，離線端側推理</string>
-    <string name="shading_assist_model_fallback_toast">AI 模型推理不相容，已自動回退為 2.5D 幾何演算法</string>
-    <string name="shading_assist_model_depth_anything">Depth Anything V2 (空間深度 34MB)</string>
-    <string name="shading_assist_model_custom">自定義匯入模型</string>
-    <string name="shading_assist_model_switch">切換模型</string>
-    <string name="shading_assist_section_anime_cel">二次元二分精調</string>
-    <string name="shading_assist_color_edge_snapping">底色邊緣吸附</string>
-    <string name="shading_assist_color_edge_snap_tol">吸附容差</string>
-    <string name="shading_assist_morphological_smooth">賽璐珞平滑</string>
-    <string name="shading_assist_ambient_occlusion">死角接觸 AO</string>
 
     <!-- 3D Reference Layer -->
     <string name="layer_new_3d_reference">新建 3D 參考圖層</string>
@@ -3251,7 +3323,6 @@
     <string name="gallery_drag_move_out">鬆手移出畫集</string>
     <string name="gallery_toast_stack_merged">已合併為新畫集「%s」</string>
     <string name="gallery_toast_moved_out">已將 %d 項工程移出畫集</string>
-    <string name="gallery_dimen_px">%1$d × %2$d</string>
     <string name="gallery_action_details">詳情資訊</string>
     <string name="gallery_details_title">工程詳情</string>
     <string name="gallery_details_dimensions">尺寸規格</string>
@@ -3392,8 +3463,6 @@
     <string name="shortcut_def_anim_onion">洋蔥皮開關</string>
     <string name="shortcut_def_anim_timeline">時間軸面板</string>
     <string name="shortcut_preset_default">預設 (Krita)</string>
-    <string name="shortcut_preset_photoshop">Photoshop</string>
-    <string name="shortcut_preset_csp">Clip Studio Paint</string>
     <string name="shortcut_preset_one_hand">單手 (無 Ctrl)</string>
     <string name="shortcut_preset_applied">已應用方案：%1$s</string>
     <string name="shortcut_toast_colors_reset">已恢復預設前景色與背景色</string>
@@ -3415,7 +3484,9 @@
     <string name="shortcut_scheme_paste">從剪貼簿貼上</string>
     <string name="shortcut_scheme_pasted">已貼上剪貼簿文本</string>
     <string name="shortcut_scheme_clipboard_empty">剪貼簿裡沒有可用文本</string>
-    <string name="shortcut_import_success">已匯入 %1$d 項繫結</string>
+    <plurals name="shortcut_import_success">
+        <item quantity="other">已匯入 %1$d 項繫結</item>
+    </plurals>
     <string name="shortcut_import_invalid">方案文本無法識別</string>
     <string name="shortcut_default_binding">預設</string>
     <string name="shortcut_custom_binding">已自定義</string>
@@ -3429,7 +3500,9 @@
     <string name="shortcut_conflict_message">按鍵 %1$s 已被以下動作使用</string>
     <string name="shortcut_conflict_replace">替換</string>
     <string name="shortcut_conflict_keep">取消</string>
-    <string name="shortcut_conflict_count">有 %1$d 個動作存在按鍵衝突</string>
+    <plurals name="shortcut_conflict_count">
+        <item quantity="other">有 %1$d 個動作存在按鍵衝突</item>
+    </plurals>
     <string name="shortcut_total_count">共 %1$d 個可繫結動作</string>
     <string name="shortcut_custom_count">其中 %1$d 個已自定義</string>
     <string name="shortcut_hold_temporary">長按工具鍵臨時使用</string>
@@ -3437,7 +3510,7 @@
     <string name="shortcut_hold_temporary_hint">按住該鍵可臨時使用此工具，鬆開自動切回</string>
     <string name="shortcut_auto_repeat">長按按鍵連續觸發</string>
     <string name="shortcut_auto_repeat_desc">關閉後按住按鍵只觸發一次</string>
-    <string name="shortcut_space_hint">空格長按是固定操作：臨時平移畫布</string>
+    <string name="shortcut_space_hint">預設按住空格並拖曳即可平移畫布。</string>
     <string name="shortcut_reset_confirm_title">重置全部快捷鍵</string>
     <string name="shortcut_reset_confirm_desc">清空所有自定義繫結並恢復出廠預設</string>
     <string name="shortcut_add_alt_hint">點按按鍵膠囊可分別設定主按鍵與備選按鍵</string>
@@ -3469,7 +3542,9 @@
     <string name="guide_symmetry_radial_count">放射分支數</string>
     <string name="guide_symmetry_radial_count_value">%1$d 瓣</string>
     <string name="guide_symmetry_rays_rotational_format">%d 瓣旋轉</string>
-    <string name="guide_symmetry_rays_mirrored_format">%1$d 軸映象 (%2$d 瓣)</string>
+    <plurals name="guide_symmetry_rays_mirrored_format">
+        <item quantity="other">%1$d 軸映象 (%2$d 瓣)</item>
+    </plurals>
     <string name="replay_seeking">定位中…</string>
     <string name="replay_speed_custom">自定義倍速…</string>
     <string name="replay_speed_custom_active">自定義 (%s)</string>
@@ -3477,8 +3552,12 @@
     <string name="replay_loop">迴圈播放</string>
     <string name="replay_step_back">後退一幀 (長按跳至開頭)</string>
     <string name="replay_step_forward">前進一幀 (長按跳至結尾)</string>
-    <string name="replay_export_frames_badge">%d 幀</string>
-    <string name="replay_export_progress_frames">%1$d / %2$d 幀</string>
+    <plurals name="replay_export_frames_badge">
+        <item quantity="other">%d 幀</item>
+    </plurals>
+    <plurals name="replay_export_progress_frames">
+        <item quantity="other">%1$d / %2$d 幀</item>
+    </plurals>
     <string name="replay_export_range_frames_origin">%1$d 幀 · %2$s</string>
     <string name="replay_export_range_frames_timelapse">%1$d 幀 (縮時至 %2$ds)</string>
     <string name="spen_air_title">S Pen 隔空手勢</string>
@@ -3541,8 +3620,6 @@
     <string name="sponsor_prompt_action_view_list">贊助名單</string>
     <string name="sponsor_prompt_next_time">下次一定</string>
     <string name="sponsor_prompt_never">已贊助 / 不再提示</string>
-    <string name="sponsor_prompt_stamp_studio">REVERIE</string>
-    <string name="sponsor_prompt_stamp_year">EST. 2026</string>
     <string name="sponsor_prompt_toast_suppressed">已關閉贊助提醒，感謝支持</string>
 
     <!-- Star Prompt Dialog -->
@@ -3572,9 +3649,15 @@
     <string name="stats_day_detail">%1$s · 作畫 %2$s · 落筆 %3$s 筆</string>
     <string name="stats_hours_mins">%1$d 小時 %2$d 分</string>
     <string name="stats_mins_only">%1$d 分鐘</string>
-    <string name="stats_days_unit">%1$d 天</string>
-    <string name="stats_times_unit">%1$d 次</string>
-    <string name="stats_canvases_unit">%1$d 卷</string>
+    <plurals name="stats_days_unit">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="other">%1$d 卷</item>
+    </plurals>
     <string name="stats_strokes_unit">%1$s 筆</string>
     <string name="stats_day_mon">一</string>
     <string name="stats_day_wed">三</string>
@@ -3620,24 +3703,6 @@
     <string name="canvas_orientation_landscape">橫向</string>
     <string name="canvas_orientation_portrait">豎向</string>
     <string name="layer_hidden_by_group">所在圖層組已隱藏</string>
-    <string name="shading_assist_material_metering">材質自適應測光</string>
-    <string name="shading_assist_material_metering_desc">依材質色彩分族相對測光，黑衣服不泛黑，白衣服有陰影</string>
-    <string name="shading_assist_material_metering_strength">測光自適應強度</string>
-    <string name="shading_assist_artist_experience_curve">畫師經驗打光</string>
-    <string name="shading_assist_artist_experience_curve_desc">依據動漫二分打光經驗對映夾角，正光純淨逆光飽滿</string>
-    <string name="shading_assist_rolling_ball_contour">輪廓滾球閉合</string>
-    <string name="shading_assist_rolling_ball_contour_desc">閉合不閉合線稿與不透明背景邊緣，杜絕內部漏光</string>
-    <string name="shading_assist_clean_small_islands">連通域清渣與零線磨平</string>
-    <string name="shading_assist_clean_small_islands_desc">消除孤立陰影碎渣與針孔，平滑明暗交界線</string>
-    <string name="shading_assist_preview_shading">最終陰影</string>
-    <string name="shading_assist_preview_normals">3D法線</string>
-    <string name="shading_assist_preview_wireframe">立體線框</string>
-    <string name="shading_assist_anime_face_clean">面部動漫保潔</string>
-    <string name="shading_assist_anime_face_clean_desc">弱化五官與臉頰雜亂陰影，保持二次元通透純淨</string>
-    <string name="shading_assist_chin_shadow">下頜專屬投影</string>
-    <string name="shading_assist_chin_shadow_desc">依據下巴輪廓與光源在頸部投射經典二次元三角陰影</string>
-    <string name="shading_assist_clothing_folds">衣服褶皺增強</string>
-    <string name="shading_assist_clothing_folds_desc">識別衣物褶皺交界與凹陷深縫，強化動漫布料陰影</string>
     <string name="toast_3d_model_too_large">模型太大, 超出記憶體預算, 請換用更簡單的模型</string>
     <string name="replay_export_duration_original">原速</string>
     <string name="replay_export_save_file">儲存檔案</string>
@@ -3671,7 +3736,9 @@
     <string name="panel_crop_state_off">裁剪 · 關</string>
     <string name="panel_reset_style">恢復預設</string>
     <string name="panel_longpress_hint">長按格子可彈出選單</string>
-    <string name="panel_multi_selected">已選 %1$d 格</string>
+    <plurals name="panel_multi_selected">
+        <item quantity="other">已選 %1$d 格</item>
+    </plurals>
     <string name="panel_cancel_multi">取消多選</string>
     <string name="panel_menu_move_up">與上一格關聯</string>
     <string name="panel_menu_link_prev">與上一格關聯</string>
@@ -3698,16 +3765,24 @@
     <string name="undo_bar_a11y">撤銷歷史滑桿</string>
     <string name="undo_bar_position_a11y">歷史位置 %1$d，共 %2$d 步</string>
     <string name="undo_bar_bubble_current">當前</string>
-    <string name="undo_bar_bubble_undo">-%1$d 步</string>
-    <string name="undo_bar_bubble_redo">+%1$d 步</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">-%1$d 步</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">+%1$d 步</item>
+    </plurals>
     <string name="widget_dashboard_name">創作資料看板</string>
     <string name="widget_dashboard_desc">展示打卡連擊天數、總時長與近期活躍熱力圖</string>
     <string name="widget_compact_name">創作打卡卡片</string>
     <string name="widget_compact_desc">展示打卡連擊天數與今日創作進度</string>
-    <string name="widget_streak_days">%1$d天</string>
+    <plurals name="widget_streak_days">
+        <item quantity="other">%1$d天</item>
+    </plurals>
     <string name="widget_streak_title">天連續打卡</string>
     <string name="widget_streak_active">連續創作</string>
-    <string name="widget_today_done">今日已完成 %1$d 筆</string>
+    <plurals name="widget_today_done">
+        <item quantity="other">今日已完成 %1$d 筆</item>
+    </plurals>
     <string name="widget_today_pending">今日待打卡創作</string>
     <string name="widget_total_duration">時長 %1$s</string>
     <string name="widget_total_strokes">筆畫 %1$s</string>
@@ -3741,7 +3816,9 @@
     <string name="widget_recent_tag">最近編輯</string>
     <string name="widget_recent_tag_autosave">恢復草稿</string>
     <string name="widget_recent_tag_animation">動畫專案</string>
-    <string name="widget_recent_layers_count">%1$d層</string>
+    <plurals name="widget_recent_layers_count">
+        <item quantity="other">%1$d層</item>
+    </plurals>
     <string name="widget_time_just_now">剛剛</string>
     <string name="widget_time_minutes_ago">%1$d分鐘前</string>
     <string name="widget_time_today">今天 %1$s</string>
@@ -3756,21 +3833,20 @@
     <string name="settings_timelapse_resolution_sub">畫面長邊畫素規格，影響清晰度與儲存空間</string>
     <string name="settings_timelapse_quality">錄製壓縮畫質</string>
     <string name="settings_timelapse_quality_sub">單幀 WebP 壓縮質量，畫質越高細節保留越好</string>
-    <string name="settings_timelapse_res_720p">720P</string>
-    <string name="settings_timelapse_res_1080p">1080P</string>
-    <string name="settings_timelapse_res_2k">2K</string>
-    <string name="settings_timelapse_res_4k">4K</string>
     <string name="settings_timelapse_quality_standard">標準</string>
     <string name="settings_timelapse_quality_high">優質</string>
     <string name="settings_timelapse_quality_ultra">極佳</string>
     <string name="settings_timelapse_max_frames">單工程幀數上限</string>
     <string name="settings_timelapse_max_frames_sub">達到上限後每5幀抽樣1幀繼續記錄</string>
-    <string name="settings_timelapse_frames_unit">%d 幀</string>
+    <plurals name="settings_timelapse_frames_unit">
+        <item quantity="other">%d 幀</item>
+    </plurals>
     <string name="timelapse_export_title">延時攝影</string>
     <string name="timelapse_export_desc">匯出延時攝影為 MP4 影片</string>
-    <string name="timelapse_export_tag">MP4</string>
     <string name="timelapse_export_preview">延時攝影預覽</string>
-    <string name="timelapse_export_frame_counter">%1$d / %2$d 幀</string>
+    <plurals name="timelapse_export_frame_counter">
+        <item quantity="other">%1$d / %2$d 幀</item>
+    </plurals>
     <string name="timelapse_export_btn">匯出 MP4</string>
     <string name="timelapse_export_to_gallery">匯出到相簿</string>
     <string name="timelapse_export_success">延時攝影已儲存至相簿</string>
@@ -3779,7 +3855,9 @@
     <string name="timelapse_exporting">正在合成延時攝影影片…</string>
     <string name="timelapse_clear_title">清理延時攝影</string>
     <string name="timelapse_clear_desc">確定要刪除當前工程的所有延時攝影幀嗎？此操作不可撤銷，已釋放的磁碟空間無法恢復</string>
-    <string name="timelapse_clear_info">%1$d 幀 · 約 %2$s</string>
+    <plurals name="timelapse_clear_info">
+        <item quantity="other">%1$d 幀 · 約 %2$s</item>
+    </plurals>
     <string name="timelapse_clear_btn">清理延時攝影</string>
     <string name="timelapse_clear_confirm">確認清理</string>
     <string name="timelapse_cleared_toast">延時攝影幀已成功清理</string>
@@ -3793,7 +3871,6 @@
     <string name="onboarding_prev">上一步</string>
     <string name="onboarding_next">下一步</string>
     <string name="onboarding_finish">開始創作</string>
-    <string name="onboarding_step_format">%1$d / %2$d</string>
     <string name="onboarding_step1_title">側邊工具欄與筆刷工坊</string>
     <string name="onboarding_step1_desc">繪圖工具核心控制區（筆刷、橡皮擦與塗抹）。技巧：再次輕點當前選中的筆刷圖示，可立即撥出筆刷預設庫與筆刷工坊；輕點底部「···」可展開全部擴充套件工具</string>
     <string name="onboarding_step2_title">調節滑塊與調色盤</string>
@@ -4162,7 +4239,6 @@
     <string name="brush_gate_direct_paint_engine">直繪類引擎（塗抹/形變/濾鏡/複製）固定直接繪製到圖層，不支援切換沖刷/堆積</string>
     <string name="brush_gate_image_tip_only">參數化筆尖不支援（僅作用於貼圖筆尖）</string>
     <string name="collab_approve">允許</string>
-    <string name="collab_beta_badge">Beta</string>
     <string name="collab_canvas_resize_disabled">茶繪進行中暫不支援修改畫布尺寸或裁切</string>
     <string name="collab_close_room">解散房間</string>
     <string name="collab_code_copied">房間碼已複製：%1$s</string>
@@ -4278,7 +4354,9 @@
     <string name="collab_title">茶繪</string>
     <string name="collab_toast_autocreate_personal_layer">已為您新增專屬圖層「%1$s」</string>
     <string name="collab_toast_autofocus_layer">已切換至可繪圖層「%1$s」</string>
-    <string name="collab_toast_reclaimed_layers">已更新 %1$d 個遺留圖層歸屬</string>
+    <plurals name="collab_toast_reclaimed_layers">
+        <item quantity="other">已更新 %1$d 個遺留圖層歸屬</item>
+    </plurals>
     <string name="collab_turn_pass_hint">TURN 密碼 / 憑證（選填）</string>
     <string name="collab_turn_url_hint">TURN 位址（如 turn:網域:3478，選填）</string>
     <string name="collab_turn_user_hint">TURN 使用者名稱（選填）</string>
@@ -4332,7 +4410,9 @@
     <string name="dialog_update_install_failed">無法開啟安裝程式：%s</string>
     <string name="project_share_chooser_single">分享作品：%s</string>
     <string name="project_share_failed">分享失敗：%s</string>
-    <string name="project_share_chooser_batch">批次分享（%d 件作品）</string>
+    <plurals name="project_share_chooser_batch">
+        <item quantity="other">批次分享（%d 件作品）</item>
+    </plurals>
     <string name="project_share_batch_failed">批次分享失敗：%s</string>
     <string name="layer_default_stroke">描邊圖層</string>
     <string name="layer_default_stroke_indexed">描邊圖層 %d</string>
@@ -4377,7 +4457,6 @@
     <string name="collab_toggle_password_vis">切換密碼顯示</string>
     <string name="collab_use_suggested_name">改用「%1$s」重試加入</string>
     <string name="collab_pending_banner_title">%1$s 申請加入茶繪</string>
-    <string name="collab_pending_banner_more">+%1$d</string>
     <string name="collab_confirm_close_room_title">確認解散茶繪房間</string>
     <string name="collab_confirm_close_room_desc">解散後所有成員將立即斷開連線，未儲存的畫布更動不會自動存檔</string>
     <string name="collab_confirm_kick_title">確認移出成員</string>
@@ -4503,7 +4582,6 @@
     <string name="stylus_generic_hw_not_connected">暫未偵測到觸控筆輸入裝置（用筆觸屏或配對藍牙觸控筆後可即時讀取）</string>
     <string name="stylus_generic_hw_battery">觸控筆電量</string>
     <string name="stylus_generic_hw_battery_charging">%d%% (充電中)</string>
-    <string name="stylus_generic_hw_battery_pct">%d%%</string>
     <string name="stylus_generic_hw_battery_unknown">系統未上報</string>
     <string name="stylus_generic_hw_axes">已宣告輸入軸</string>
     <string name="stylus_generic_hw_axis_pressure">壓感</string>
@@ -4576,14 +4654,6 @@
     <string name="srt_pdf_export_success">分鏡 PDF 已匯出</string>
     <string name="srt_pdf_export_failed">分鏡 PDF 匯出失敗</string>
     <string name="srt_pdf_mapping_error">分鏡與關鍵影格不匹配，暫時無法匯出 PDF</string>
-    <string name="countdown_title">繪畫倒數計時</string>
-    <string name="countdown_minutes">%1$d 分鐘</string>
-    <string name="countdown_custom_minutes">自訂分鐘數</string>
-    <string name="countdown_start">開始</string>
-    <string name="countdown_pause">暫停</string>
-    <string name="countdown_resume">繼續</string>
-    <string name="countdown_reset">重設</string>
-    <string name="countdown_finished">倒數計時結束</string>
     <string name="collab_relay_by_contributor">目前中繼：%1$s · 由 %2$s 貢獻</string>
     <string name="collab_relay_by_contributor_no_region">目前中繼：由 %1$s 貢獻</string>
     <string name="collab_relay_public_fallback">目前中繼：EasyTier 公共節點</string>
@@ -4624,7 +4694,6 @@
     <string name="stylus_tip_offset_readout">修正  X %1$d   Y %2$d  px</string>
     <string name="stylus_tip_offset_reset">重設</string>
     <string name="stylus_tip_offset_step">步進</string>
-    <string name="stylus_tip_offset_step_unit">%1$d px</string>
     <string name="stylus_tip_offset_fine_hint">方向鍵用於平移落點，只作用於手寫筆，滑鼠與手指不受影響</string>
     <string name="stylus_tip_offset_up">落點上移</string>
     <string name="stylus_tip_offset_down">落點下移</string>
@@ -4638,10 +4707,31 @@
     <string name="anim_cycle_menu">循環段…</string>
     <string name="anim_cycle_title">曝光循環段</string>
     <string name="anim_cycle_range">第 %1$d–%2$d 幀</string>
-    <string name="anim_cycle_plays">×%1$d</string>
     <string name="anim_cycle_existing">已有循環段</string>
-    <string name="anim_cycle_item">%1$d–%2$d ×%3$d</string>
     <string name="anim_cycle_remove">移除</string>
+    <string name="anim_motion">變換關鍵幀</string>
+    <string name="anim_motion_add">新增關鍵幀 · %1$d</string>
+    <string name="anim_motion_delete">刪除關鍵幀 · %1$d</string>
+    <string name="anim_motion_prev">上一個變換關鍵幀</string>
+    <string name="anim_motion_next">下一個變換關鍵幀</string>
+    <string name="anim_motion_pose">拖曳畫面移動圖層，拖曳十字調整錨點\nX %1$d   Y %2$d</string>
+    <string name="anim_motion_scale">縮放 %1$d%%</string>
+    <string name="anim_motion_rotate">旋轉 %1$d°</string>
+    <string name="anim_motion_linear">線性</string>
+    <string name="anim_motion_in">緩入</string>
+    <string name="anim_motion_out">緩出</string>
+    <string name="anim_motion_smooth">緩入緩出</string>
+    <string name="anim_motion_hold">保持</string>
+    <string name="anim_motion_custom">自訂</string>
+    <string name="anim_motion_curve_title">自訂緩動曲線</string>
+    <string name="anim_motion_curve_hint">拖曳控制點，調整到下一個關鍵幀的過渡效果</string>
+    <string name="anim_motion_curve_start">起點</string>
+    <string name="anim_motion_curve_end">終點</string>
+    <string name="anim_motion_curve_coords">X %1$.2f   Y %2$.2f</string>
+    <string name="anim_motion_curve_sample">時間 %1$d%%   ·   進度 %2$d%%</string>
+    <string name="anim_motion_unavailable">請選擇未鎖定的繪畫圖層或圖層組</string>
+    <string name="anim_motion_reset">重置位置</string>
+    <string name="anim_motion_error">無法儲存變換關鍵幀</string>
     <string name="anim_camera_open">攝影機關鍵幀</string>
     <string name="anim_camera_title">攝影機（預覽與匯出）</string>
     <string name="anim_camera_enable">啟用攝影機</string>
@@ -4665,7 +4755,6 @@
     <string name="anim_autocolor_menu">傳播上一幀顏色</string>
     <string name="anim_autocolor_done">顏色已傳播</string>
     <string name="anim_autocolor_none">無可傳播區域</string>
-    <string name="export_anim_webp_name">WebP</string>
     <string name="export_anim_webp_desc">動畫 WebP，比 GIF 更小且支援透明</string>
     <string name="export_anim_webp_tag">動圖</string>
     <string name="export_anim_webp_lossless">無損（保留透明）</string>
@@ -4716,12 +4805,16 @@
     <string name="gradient_map_swatch_export_failed">匯出失敗</string>
     <string name="template_share_title">分享模板</string>
     <string name="template_share_failed">分享失敗: %s</string>
-    <string name="template_batch_share_title">批次分享 (%d 個模板)</string>
+    <plurals name="template_batch_share_title">
+        <item quantity="other">批次分享 (%d 個模板)</item>
+    </plurals>
     <string name="template_batch_share_failed">批次分享失敗: %s</string>
     <string name="backup_detail_projects">%1$d 個畫作工程</string>
     <string name="backup_detail_autosaves">%1$d 個自動儲存草稿</string>
     <string name="backup_detail_brushes">%1$d 個預設, %2$d 個筆尖紋理</string>
-    <string name="backup_detail_palettes">%1$d 個色板</string>
+    <plurals name="backup_detail_palettes">
+        <item quantity="other">%1$d 個色板</item>
+    </plurals>
     <string name="backup_detail_settings">通用偏好與介面佈局</string>
     <string name="backup_detail_shortcuts">%1$d 組快捷鍵與按鍵映射</string>
     <string name="backup_detail_references">參考圖與使用者字型</string>
@@ -4730,7 +4823,6 @@
     <string name="diagnostics_expand_full">展開完整</string>
     <string name="diagnostics_omitted_lines">... (中間已省略 %1$d 行，點擊右上角展開完整查看) ...</string>
     <string name="stats_strokes_wan">%.1f萬</string>
-    <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">yyyy年MM月dd日</string>
     <string name="about_disclaimer_download_body">應用內更新可能指向 GitHub 發布頁或第三方 CDN 鏡像。這些站點由各自營運方獨立維護，其可用性、下載內容與安全性不在本專案擔保範圍內，安裝前請自行核對安裝包來源與簽名</string>
     <string name="about_disclaimer_download_title">第三方下載渠道</string>
@@ -4762,7 +4854,7 @@
     <string name="about_oss_desc_models">人體與頭部切面素模，用於速寫起稿與透視參考</string>
     <string name="about_oss_desc_mypaint">MyPaint 筆刷引擎，提供部分筆尖的物理與紋理行為</string>
     <string name="about_oss_desc_okhttp">HTTP 客戶端，用於更新檢查、同步與遙測上報</string>
-    <string name="about_oss_desc_onnx">端側神經網路推理執行時，驅動智慧陰影等 AI 輔助特性</string>
+    <string name="about_oss_desc_onnx">供外掛程式在裝置上執行模型的推論引擎</string>
     <string name="about_oss_desc_qt">跨平台 C++ 應用與圖形框架，是引擎的執行時基礎</string>
     <string name="about_oss_desc_quazip">基於 Qt 的 ZIP 歸檔讀寫，用於工程打包與匯入匯出</string>
     <string name="about_oss_desc_sfx">紙張摩擦音效取樣，用於手寫筆書寫音效</string>
@@ -4777,7 +4869,9 @@
     <string name="backup_cat_timelapse_desc">各工程錄製的延時攝影幀目錄（體積較大，預設不選）</string>
     <string name="backup_conflict_keep_copy_brushes">保留兩者 (匯入筆刷另存為副本)</string>
     <string name="backup_conflict_skip_projects">跳過本地已存在畫作</string>
-    <string name="backup_detail_autosaves_history">%1$d 份草稿, %2$d 份歷史</string>
+    <plurals name="backup_detail_autosaves_history">
+        <item quantity="other">%1$d 份草稿, %2$d 份歷史</item>
+    </plurals>
     <string name="backup_detail_references_detail">%1$d 參考圖, %2$d 字型, %3$d 模型</string>
     <string name="backup_detail_timelapse">%1$d 幀延時攝影</string>
     <string name="backup_estimate_loading">正在統計體積…</string>
@@ -4785,7 +4879,9 @@
     <string name="backup_meta_size">歸檔原始體積：%s</string>
     <string name="backup_outcome_autosaves">自動儲存：%1$d 份草稿，%2$d 份歷史快照</string>
     <string name="backup_outcome_brushes">筆刷預設：恢復 %1$d，縮圖 %2$d，調參覆蓋 %3$d（跳過 %4$d）</string>
-    <string name="backup_outcome_checksum_mismatch">SHA-256 校驗未通過：%1$d 個檔案已保護跳過</string>
+    <plurals name="backup_outcome_checksum_mismatch">
+        <item quantity="other">SHA-256 校驗未通過：%1$d 個檔案已保護跳過</item>
+    </plurals>
     <string name="backup_outcome_done">完成</string>
     <string name="backup_outcome_errors_title">異常詳情</string>
     <string name="backup_outcome_none">本次未寫入任何新資料</string>
@@ -4794,11 +4890,12 @@
     <string name="backup_outcome_references">參考資料：%1$d 張參考圖，%2$d 個字型，%3$d 個 3D 模型</string>
     <string name="backup_outcome_settings">偏好設定、佈局與個性化資產已恢復</string>
     <string name="backup_outcome_shortcuts">快捷鍵與手寫筆按鍵對映已恢復</string>
-    <string name="backup_outcome_subtitle_errors">恢復已結束，存在 %1$d 條告警或失敗項</string>
+    <plurals name="backup_outcome_subtitle_errors">
+        <item quantity="other">恢復已結束，存在 %1$d 條告警或失敗項</item>
+    </plurals>
     <string name="backup_outcome_subtitle_ok">所選模組已還原並熱刷新生效</string>
     <string name="backup_outcome_timelapse">延時攝影幀已恢復：%1$d 幀</string>
     <string name="backup_outcome_title">恢復結果彙總</string>
-    <string name="backup_progress_count">%1$d / %2$d (%3$d%%)</string>
     <string name="backup_progress_inspecting">正在解析備份檔案…</string>
     <string name="backup_restore_partial_toast">恢復完成，但有部分項跳過或告警</string>
     <string name="book3d_arrange">調整頁序</string>
@@ -4823,7 +4920,9 @@
     <string name="home_dialog_delete_final_title">再次確認</string>
     <string name="home_dialog_hold_to_delete">長按刪除</string>
     <string name="layout_category_canvas">畫布顯示</string>
-    <string name="quick_action_count_format">%1$d 項</string>
+    <plurals name="quick_action_count_format">
+        <item quantity="other">%1$d 項</item>
+    </plurals>
     <string name="quick_action_enabled_count">已啟用 %1$d 項快捷操作</string>
     <string name="quick_action_max_length">面板最大長度（顯示數量）</string>
     <string name="quick_action_max_length_desc">快捷操作數量超過此上限時，面板將啟用滾動瀏覽</string>
@@ -4867,7 +4966,6 @@
     <string name="stylus_huawei_model_gen2_desc">藍牙無線通信 · 4096級高精度壓感 · 360°隱形觸控雙擊 · 磁吸無線快充</string>
     <string name="stylus_huawei_model_gen3_desc">星閃 NearLink 無線傳輸 · 16384級超萬級壓感 · 筆身雙擊手勢 · 極速取樣與微秒級時延</string>
     <string name="stylus_huawei_model_pro_desc">星閃 NearLink 傳輸 · 16384級超萬級壓感 · 筆身輕捏/擠壓手勢 · 隱形觸控雙擊 · 內建微型線性微震</string>
-    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
     <string name="stylus_oppo_brand_name">OPPO Pencil / 一加手寫筆</string>
     <string name="stylus_oppo_edition_pro">Pro 版</string>
     <string name="stylus_oppo_edition_standard">標準版</string>
@@ -4882,14 +4980,10 @@
     <string name="stylus_vivo_edition_pencil2s">2s 世代 (Air)</string>
     <string name="stylus_vivo_edition_pencil3">第三代</string>
     <string name="stylus_vivo_model_pencil1_desc">筆跡預測 · 實體按鍵單擊切換 · 無筆身雙擊與書寫振動</string>
-    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
     <string name="stylus_vivo_model_pencil2_desc">筆跡預測 · 筆身雙擊切換 · 筆身書寫振動 (需系統書寫振動開關開啟) · 電容膜筆身無實體按鍵</string>
-    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
     <string name="stylus_vivo_model_pencil2_nv_desc">筆跡預測 · 筆身雙擊切換 · 無書寫振動 (NV 版無筆身馬達)</string>
-    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
     <string name="stylus_vivo_model_pencil2s_desc">筆跡預測 · 筆身雙擊切換 · 實體按鍵單擊切換 · 無書寫振動</string>
     <string name="stylus_vivo_model_pencil3_desc">筆跡預測 · 筆身雙擊切換 · 筆身書寫振動 (需系統書寫振動開關開啟)</string>
-    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
     <string name="stylus_xiaomi_edition_focus">焦點觸控筆</string>
     <string name="stylus_xiaomi_edition_focus_pro">Pro 版</string>
     <string name="stylus_xiaomi_edition_smart1">第一代</string>
@@ -5047,13 +5141,19 @@
     <string name="plugin_install_error_title">無法安裝外掛</string>
     <string name="plugin_sandbox_notice">外掛在沙盒中執行，無法直接存取你的檔案</string>
     <string name="plugin_palette_import">匯入色票</string>
-    <string name="plugin_palette_imported">已匯入 %1$d 組色票</string>
+    <plurals name="plugin_palette_imported">
+        <item quantity="other">已匯入 %1$d 組色票</item>
+    </plurals>
     <string name="plugin_palette_import_failed">無法讀取色票檔案</string>
     <string name="plugin_gradient_import">匯入漸層</string>
-    <string name="plugin_gradient_imported">已匯入 %1$d 組漸層</string>
+    <plurals name="plugin_gradient_imported">
+        <item quantity="other">已匯入 %1$d 組漸層</item>
+    </plurals>
     <string name="plugin_gradient_import_failed">無法讀取漸層檔案</string>
     <string name="plugin_pattern_import">匯入圖案</string>
-    <string name="plugin_pattern_imported">已匯入 %1$d 個圖案</string>
+    <plurals name="plugin_pattern_imported">
+        <item quantity="other">已匯入 %1$d 個圖案</item>
+    </plurals>
     <string name="plugin_pattern_import_failed">無法匯入圖案檔案</string>
     <string name="plugin_filters_entry">外掛濾鏡</string>
     <string name="plugin_filters_empty">沒有已啟用的 Shader 濾鏡外掛</string>
@@ -5081,7 +5181,6 @@
     <string name="plugin_actions_title">動作</string>
     <string name="plugin_console">指令碼主控台</string>
     <string name="plugin_console_hint">在外掛沙盒中執行 JavaScript，可定義 main(params)，或以運算式結尾輸出其值</string>
-    <string name="plugin_console_placeholder">1 + 1</string>
     <string name="plugin_console_run">執行</string>
     <string name="plugin_console_running">執行中…</string>
     <string name="plugin_console_clear">清除輸出</string>
@@ -5107,7 +5206,9 @@
     <string name="plugin_manager_group_pending">待確認權限</string>
     <string name="plugin_manager_group_broken">已損壞</string>
     <string name="plugin_manager_stats">已安裝 %1$d 個 · 已啟用 %2$d 個</string>
-    <string name="plugin_manager_perm_count">%1$d 項權限</string>
+    <plurals name="plugin_manager_perm_count">
+        <item quantity="other">%1$d 項權限</item>
+    </plurals>
     <string name="plugin_manager_perm_highrisk">其中 %1$d 項高風險</string>
     <string name="plugin_manager_enable_all">全部啟用</string>
     <string name="plugin_manager_disable_all">全部停用</string>
@@ -5172,9 +5273,365 @@
     <string name="quick_action_alpha_locked">已鎖定透明度</string>
     <string name="export_default_category">插畫</string>
     <string name="export_custom_category">+ 自訂</string>
-    <string name="export_layer_count">%d 圖層</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%d 圖層</item>
+    </plurals>
     <string name="joint_offset_group_forelegs">前肢</string>
     <string name="joint_offset_group_hindlegs">後肢</string>
     <string name="joint_offset_group_tail">尾巴</string>
     <string name="joint_offset_group_ears">耳朵</string>
+    <string name="plugin_detail_tab_settings">設定</string>
+    <string name="plugin_settings_enable_first">啟用該外掛後即可設定項目</string>
+    <string name="plugin_settings_reset">重設為預設值</string>
+    <string name="plugin_settings_empty">暫無可設定項目</string>
+    <string name="stylus_action_plugin_prefix">外掛 · %1$s</string>
+    <string name="plugin_detail_home_widgets">主頁小工具</string>
+    <string name="plugin_market_open">外掛市集</string>
+    <string name="plugin_market_open_with_updates">外掛市集（%1$d）</string>
+    <string name="plugin_market_title">外掛市集</string>
+    <string name="plugin_market_contribute">投稿外掛</string>
+    <string name="plugin_market_refresh">重新整理</string>
+    <string name="plugin_market_search_hint">搜尋市集外掛、作者、標籤…</string>
+    <string name="plugin_market_filter_updates">可更新（%1$d）</string>
+    <string name="plugin_market_loading">正在載入外掛市集目錄…</string>
+    <string name="plugin_market_load_failed">載入外掛市集失敗：%1$s</string>
+    <string name="plugin_market_retry">重試</string>
+    <string name="plugin_market_empty">外掛市集暫未收錄外掛</string>
+    <string name="plugin_market_install">安裝</string>
+    <string name="plugin_market_installed">已安裝</string>
+    <string name="plugin_market_update_available">可更新</string>
+    <string name="plugin_market_update_badge">更新 v%1$s</string>
+    <string name="plugin_market_update_to">更新至 v%1$s</string>
+    <string name="plugin_market_update_confirm">更新</string>
+    <string name="plugin_market_incompatible">不相容</string>
+    <string name="plugin_market_requires_app">需要 ReveriePaint %1$s+</string>
+    <string name="plugin_market_readme">說明</string>
+    <string name="plugin_market_cancel_pct">取消（%1$d%%）</string>
+    <string name="plugin_market_download_failed">下載失敗：%1$s</string>
+    <string name="plugin_market_confirm_install_title">安裝 %1$s（v%2$s）</string>
+    <string name="plugin_market_confirm_update_title">將 %1$s 更新至 v%2$s</string>
+    <string name="plugin_market_confirm_source">下載位址：%1$s</string>
+    <string name="plugin_market_confirm_trust_notice">安裝即表示信任外掛作者並從上述位址下載 .revplugin，請核對來源與所需權限</string>
+    <string name="plugin_market_confirm_permissions_title">申請權限</string>
+    <string name="plugin_market_no_permissions">該外掛未申請額外敏感權限</string>
+    <string name="plugin_market_source_title">市集資料來源</string>
+    <string name="plugin_market_source_desc">設定外掛市集讀取的 index.json 位址，支援切換官方來源、鏡像加速或自訂索引</string>
+    <string name="plugin_market_source_reset">恢復官方來源</string>
+    <string name="plugin_market_source_invalid">請輸入合法的 http:// 或 https:// 位址</string>
+    <string name="home_tab_title">主頁</string>
+    <string name="home_greeting_morning">早安，%s</string>
+    <string name="home_greeting_afternoon">午安，%s</string>
+    <string name="home_greeting_evening">晚安，%s</string>
+    <string name="home_greeting_late_night">夜深了，%s</string>
+    <string name="home_default_artist_name">畫師</string>
+    <string name="home_studio_subtitle">打開畫桌，繼續今天的靈感</string>
+    <string name="home_streak_days_chip">連續 %d 天</string>
+    <string name="home_today_duration_chip">今日 %s</string>
+    <string name="home_shader_cycle_desc">切換背景流光</string>
+    <string name="home_shader_preset_toast">流光背景：%s</string>
+    <string name="home_hero_badge_active">正在創作</string>
+    <string name="home_hero_continue">繼續作畫</string>
+    <string name="home_hero_recent_switcher">最近草稿</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%d 圖層</item>
+    </plurals>
+    <string name="home_hero_empty_title">畫桌已備好，開啟第一幅畫</string>
+    <string name="home_hero_empty_desc">在下方挑選常用尺寸一鍵落筆，或進入範本庫開啟第一張畫作</string>
+    <string name="home_hero_empty_cta">立即開畫</string>
+    <string name="home_heatmap_title">創作節律</string>
+    <string name="home_heatmap_view_all">完整統計</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">近 %1$d 週 · 活躍 %2$d 天</item>
+    </plurals>
+    <string name="home_heatmap_total_strokes">累計 %s 筆</string>
+    <string name="home_quick_start_title">一鍵開畫</string>
+    <string name="home_quick_preset_square">1:1 頭像</string>
+    <string name="home_quick_preset_a4">A4 直版</string>
+    <string name="home_quick_preset_landscape">16:9 橫螢幕</string>
+    <string name="home_quick_preset_phone">手機桌布</string>
+    <string name="home_quick_preset_animation">動畫畫布</string>
+    <string name="home_quick_templates">範本專案</string>
+    <string name="home_quick_templates_sub">分格與預設</string>
+    <string name="home_quick_custom">自訂</string>
+    <string name="home_quick_custom_sub">全部尺寸</string>
+    <string name="home_studio_tools_title">畫室捷徑台</string>
+    <string name="home_shortcut_collab_title">茶繪連線</string>
+    <string name="home_shortcut_collab_active">房間 %s · 點擊繼續</string>
+    <string name="home_shortcut_collab_idle">開房或加入即時共繪</string>
+    <string name="home_shortcut_book3d_title">3D 立體畫冊</string>
+    <string name="home_shortcut_book3d_sub">立體翻閱 %d 幅作品</string>
+    <string name="home_shortcut_book3d_empty">暫無可翻閱畫作</string>
+    <string name="home_shortcut_autosave_title">自動儲存歷史</string>
+    <string name="home_shortcut_autosave_sub">檢視可恢復草稿快照</string>
+    <string name="home_shortcut_gallery_title">全部畫廊</string>
+    <string name="home_shortcut_gallery_sub">共 %d 項</string>
+    <string name="theme_home_shader_title">主頁動態流光底景</string>
+    <string name="theme_home_shader_desc">在主頁底層即時渲染通透光影藝術，無自訂桌布時自動生效</string>
+    <string name="theme_home_shader_preset_title">流光藝術風格</string>
+    <string name="theme_home_shader_watercolor">水彩流體</string>
+    <string name="theme_home_shader_silk">流光紗幕</string>
+    <string name="theme_home_shader_paper">紙紋波光</string>
+    <string name="layout_home_default_tab_title">啟動預設首頁</string>
+    <string name="layout_home_default_tab_desc">選擇進入軟體時預設停留的介面</string>
+    <string name="layout_home_default_studio">主頁</string>
+    <string name="layout_home_default_gallery">畫廊</string>
+    <string name="home_customize_button">自訂</string>
+    <string name="home_customize_title">自訂主頁卡片</string>
+    <string name="home_customize_desc">自由開關需要顯示的模組並調整卡片順序</string>
+    <string name="home_customize_reset">恢復預設</string>
+    <string name="home_card_continue_title">繼續創作畫架</string>
+    <string name="home_card_continue_desc">最近作品舞台預覽與草稿快速切換</string>
+    <string name="home_card_rhythm_title">創作節律熱力圖</string>
+    <string name="home_card_rhythm_desc">近期創作活躍矩陣與累計筆畫統計</string>
+    <string name="home_card_news_title">畫室資訊</string>
+    <string name="home_card_news_desc">版本更新動態與未來社群公告入口</string>
+    <string name="home_card_quick_canvas_title">一鍵開畫</string>
+    <string name="home_card_quick_canvas_desc">常用畫布尺寸直達與範本專案入口</string>
+    <string name="home_card_shortcuts_title">畫室捷徑</string>
+    <string name="home_card_shortcuts_desc">茶繪連線、3D 畫冊與自動儲存恢復</string>
+    <string name="home_news_badge_update">資訊</string>
+    <string name="home_news_version_title">ReveriePaint %s 動態</string>
+    <string name="home_news_fallback_summary">點擊檢視最新版本的功能亮點、筆刷引擎改進與問題修復</string>
+    <string name="home_news_read_more">檢視詳情</string>
+    <string name="home_edit_layout">編輯版面</string>
+    <string name="home_edit_done">完成</string>
+    <string name="home_edit_hidden_tray">已隱藏卡片 · 點擊添回主頁</string>
+    <string name="home_edit_move_up">上移</string>
+    <string name="home_edit_move_down">下移</string>
+    <string name="home_edit_hide_card">隱藏卡片</string>
+    <string name="home_card_quote_title">每日一言</string>
+    <string name="home_quote_refresh">換一句</string>
+    <string name="home_quote_copied">已複製一言</string>
+    <string name="home_plugin_widget_limit">主頁最多同時顯示 %1$d 個外掛小工具</string>
+    <string name="plugin_home_widget_refresh">重新整理小工具</string>
+    <string name="plugin_home_widget_unavailable">外掛小工具暫不可用</string>
+    <string name="plugin_home_widget_edit_mode">WebView 小工具將在完成編輯後顯示</string>
+    <string name="home_edit_drag_hint">按住卡片自由拖曳排序，或點下方卡片添回主頁</string>
+    <string name="home_card_palette_title">今日靈感色板</string>
+    <string name="home_palette_refresh">換一組</string>
+    <string name="home_palette_save">存為色板</string>
+    <string name="home_palette_saved_toast">已儲存色板「%s」</string>
+    <string name="home_palette_color_applied">已設為畫筆顏色 %s</string>
+    <string name="home_card_brushes_title">常用筆刷榜</string>
+    <string name="home_brushes_empty">落筆創作幾幅作品後，這裡會記錄你最順手的筆刷</string>
+    <string name="home_brushes_strokes_count">%s 筆</string>
+    <string name="home_card_milestones_title">創作里程碑</string>
+    <string name="home_milestones_canvases">累計畫布</string>
+    <string name="home_milestones_time">創作時長</string>
+    <string name="home_milestones_streak">最長連畫</string>
+    <string name="home_milestones_days">%d 天</string>
+    <string name="home_palette_mode_harmony">隨機靈感</string>
+    <string name="home_palette_mode_artwork">畫作取色</string>
+    <string name="home_palette_rule_analogous">鄰近協調</string>
+    <string name="home_palette_rule_complementary">冷暖互補</string>
+    <string name="home_palette_rule_split_comp">分裂互補</string>
+    <string name="home_palette_rule_triadic">三角平衡</string>
+    <string name="home_palette_rule_morandi">莫蘭迪灰調</string>
+    <string name="home_palette_rule_monochrome">同色明度階</string>
+    <string name="home_palette_from_art_label">取自《%s》</string>
+    <string name="home_palette_no_art_hint">暫無畫作，顯示隨機和諧配色</string>
+    <string name="home_news_dialog_title">畫室資訊</string>
+    <string name="home_news_dialog_synced_at">同步於 %s</string>
+    <string name="home_news_dialog_local_subtitle">目前顯示本機兜底日誌 v%s</string>
+    <string name="home_news_refresh">重新整理資訊</string>
+    <string name="home_news_refresh_failed">讀取遠端資訊失敗，已保留本機快取或日誌</string>
+    <string name="home_news_changelog_btn">更新日誌</string>
+    <string name="home_news_pinned">置頂</string>
+    <string name="home_news_action_open_url">開啟連結</string>
+    <string name="home_news_action_plugin_market">前往外掛市集</string>
+    <string name="home_news_action_changelog">檢視完整更新日誌</string>
+    <string name="home_news_action_check_update">檢查應用更新</string>
+    <string name="home_news_prev_item">上一則資訊</string>
+    <string name="home_news_next_item">下一則資訊</string>
+
+    <!-- 工作區首次設定 -->
+    <string name="layout_app_ui_scale_title">整體介面縮放</string>
+    <string name="layout_app_ui_scale_desc">調整所有頁面與對話框的介面大小</string>
+    <string name="layout_app_font_scale_title">字型大小</string>
+    <string name="layout_app_font_scale_desc">獨立調整整個應用程式的文字大小</string>
+    <string name="workspace_setup_title">歡迎使用 ReveriePaint</string>
+    <string name="workspace_setup_subtitle">依照你的使用習慣選擇起始畫面與顯示比例</string>
+    <string name="workspace_setup_home_title">畫室首頁</string>
+    <string name="workspace_setup_home_desc_on">顯示最近作品、創作節奏、畫室資訊與外掛小工具</string>
+    <string name="workspace_setup_home_desc_off">隱藏畫室首頁，啟動後直接進入畫廊，並簡化底部導覽列</string>
+    <string name="workspace_setup_home_enable">開啟首頁</string>
+    <string name="workspace_setup_home_hide">僅保留畫廊</string>
+    <string name="workspace_setup_shader_title">動態背景</string>
+    <string name="workspace_setup_shader_desc">在畫室首頁與畫廊顯示柔和的主題色流光</string>
+    <string name="workspace_setup_shader_desc_perf_off">依照裝置效能測試，建議關閉以維持流暢</string>
+    <string name="workspace_setup_preview_title">即時縮放預覽</string>
+    <string name="workspace_setup_preview_body">按鈕、面板與文字會依此比例顯示</string>
+    <string name="workspace_setup_reset_scale">重設</string>
+    <string name="workspace_setup_footer_hint">這些選項之後都可以在設定中調整</string>
+    <string name="workspace_setup_confirm">開始創作</string>
+
+    <string name="canvas_memory_row_playback">動畫影格快取</string>
+    <string name="canvas_memory_row_pool">圖塊快取池</string>
+    <string name="guide_mode_off_short">關</string>
+    <string name="layout_home_default_hidden">隱藏主頁</string>
+    <string name="layout_quick_slider_style_classic">經典線條</string>
+    <string name="layout_quick_slider_style_desc">切換畫布側邊筆刷大小、不透明度與流量滑塊的視覺樣式</string>
+    <string name="layout_quick_slider_style_pill">膠囊圓鈕</string>
+    <string name="layout_quick_slider_style_pill_fill">填充膠囊</string>
+    <string name="layout_quick_slider_style_title">側邊滑塊外觀</string>
+    <string name="picker_continue">連續取色</string>
+    <string name="picker_return_brush">切回筆刷</string>
+    <string name="picker_return_previous">返回原工具</string>
+    <string name="quick_shape_bar_title">速創形狀: %s</string>
+    <string name="quick_shape_contour_curved">曲線</string>
+    <string name="quick_shape_contour_straight">直線</string>
+    <string name="quick_shape_drawer_title">速創形狀</string>
+    <string name="quick_shape_group_edit_handles">編輯與手柄</string>
+    <string name="quick_shape_group_recognition">辨識選項</string>
+    <string name="quick_shape_hint_circle">拖曳控制點調整大小，拖曳畫面移動圓形</string>
+    <string name="quick_shape_hint_contour">拖曳四個角調整輪廓，拖曳畫面移動整體</string>
+    <string name="quick_shape_hint_ellipse">拖曳控制點調整大小，拖曳旋轉點旋轉橢圓</string>
+    <string name="quick_shape_hint_generic">拖曳控制點調整形狀，拖曳畫面移動整體</string>
+    <string name="quick_shape_hint_line">拖曳端點調整方向，拖曳畫面移動整條線</string>
+    <string name="quick_shape_hint_quad">拖曳四個角調整形狀，拖曳畫面移動整體</string>
+    <string name="quick_shape_hint_triangle">拖曳三個頂點調整形狀，拖曳畫面移動整體</string>
+    <string name="quick_shape_hold_delay">駐筆停留時間</string>
+    <string name="quick_shape_hold_delay_hint">畫完停留多久觸發成形，越短越快但越容易誤觸</string>
+    <string name="quick_shape_settings_box_handles_hint">在矩形、四邊形和輪廓的四角與邊中點調整尺寸，保留獨立旋轉點</string>
+    <string name="quick_shape_settings_contour_hint">編輯四邊形或輪廓時，按住按鈕並用另一根手指或筆拖曳控制點</string>
+    <string name="quick_shape_settings_conversions">形狀轉換</string>
+    <string name="quick_shape_settings_conversions_hint">編輯矩形、四邊形或輪廓時，顯示轉為平行四邊形、矩形和正方形的按鈕</string>
+    <string name="quick_shape_settings_curved_hint">關閉時以直線連接頂點；開啟後允許曲線，四邊形和輪廓可在編輯列切換</string>
+    <string name="quick_shape_settings_master_hint">用筆刷畫完並停留片刻，抬筆後調整形狀；噴槍、繪圖輔助或非筆刷工具不觸發</string>
+    <string name="quick_shape_settings_relaxed_hint">容許矩形輕微歪斜、圓鈍角以及圓弧和三點曲線的抖動；圓弧仍需另外開啟</string>
+    <string name="quick_shape_stroke_too_large">筆畫尺寸過大，無法啟用速創形狀即時編輯</string>
+    <string name="theme_home_shader_auto_disabled_toast">偵測到動態背景掉幀，已自動關閉以維持流暢度，可在主題設定重新開啟</string>
+    <string name="theme_home_shader_follow_artwork_desc">開啟後會隨焦點畫作自動取色；關閉則嚴格跟隨目前主題色</string>
+    <string name="theme_home_shader_follow_artwork_title">從焦點畫作擷取氛圍色</string>
+    <string name="tool_guide_lines">輔助線</string>
+    <string name="tool_guide_lines_desc">顯示或隱藏繪圖輔助線，不影響吸附輔助</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="shortcut_preset_photoshop">Photoshop</string>
+    <string name="shortcut_preset_csp">Clip Studio Paint</string>
+    <string name="physical_keys">實體按鍵</string>
+    <string name="volume_keys">音量鍵</string>
+    <string name="volume_keys_desc">在畫布中按一下、按兩下，或按住連續調整</string>
+    <string name="button_common">常用</string>
+    <string name="button_first">第一側鍵</string>
+    <string name="button_second">第二側鍵</string>
+    <string name="button_tail">第三鍵／筆尾鍵</string>
+    <string name="button_up">音量 ＋</string>
+    <string name="button_down">音量 −</string>
+    <string name="button_click">按一下</string>
+    <string name="button_double">按兩下</string>
+    <string name="button_delay">啟用連按兩下後，按一下會等待約 %1$d 毫秒</string>
+    <string name="button_contact">按住落筆</string>
+    <string name="button_contact_desc">抬筆即恢復</string>
+    <string name="button_hover">懸空長按</string>
+    <string name="button_hover_desc">放開時執行</string>
+    <string name="button_repeat">持續按住</string>
+    <string name="button_repeat_desc">放開即停止調整</string>
+    <string name="button_customize">自訂這個按鍵</string>
+    <string name="button_customize_desc">關閉時沿用原快捷鍵或系統音量</string>
+    <string name="button_shortcut">原快捷鍵 · %1$s</string>
+    <string name="button_override">關閉自訂後會還原原本的快捷鍵「%1$s」</string>
+    <string name="button_unavailable">操作不可用</string>
+    <string name="button_first_contact">按住主鍵下筆</string>
+    <string name="button_second_contact">按住副鍵下筆</string>
+    <string name="shortcut_def_filter_recent_edit">重新調整上次濾鏡</string>
+    <string name="shortcut_def_filter_recent_apply">重複套用上次濾鏡</string>
+    <string name="shortcut_def_filter_compare">按住對比原圖</string>
+    <string name="shortcut_def_filter_reset">重置目前濾鏡參數</string>
+    <string name="shortcut_def_brush_fav">將目前筆刷加入或移出收藏</string>
+    <string name="shortcut_def_brush_rotate_left">筆尖左轉 15°</string>
+    <string name="shortcut_def_brush_rotate_right">筆尖右轉 15°</string>
+    <string name="shortcut_def_brush_rotate_reset">重置筆尖角度</string>
+    <string name="shortcut_def_brush_opacity_full">不透明度設為 100%</string>
+    <string name="shortcut_def_brush_opacity_half">不透明度設為 50%</string>
+    <string name="shortcut_def_layer_clip">切換剪貼至下方圖層</string>
+    <string name="shortcut_def_layer_inherit">切換繼承透明度</string>
+    <string name="shortcut_def_layer_mask_apply">套用蒙版</string>
+    <string name="shortcut_def_layer_flip_h">水平翻轉目前圖層</string>
+    <string name="shortcut_def_layer_flip_v">垂直翻轉目前圖層</string>
+    <string name="shortcut_def_layer_pick">選取筆尖下方的圖層</string>
+    <string name="shortcut_def_layer_opacity_inc">圖層不透明度增加 10%</string>
+    <string name="shortcut_def_layer_opacity_dec">圖層不透明度降低 10%</string>
+    <string name="shortcut_def_selection_erase">擦除選區內的畫素</string>
+    <string name="shortcut_def_selection_replace">替換選區</string>
+    <string name="shortcut_def_selection_add">新增到選區</string>
+    <string name="shortcut_def_selection_sub">從選區減去</string>
+    <string name="shortcut_def_selection_intersect">與選區相交</string>
+    <string name="shortcut_def_selection_sample">切換選區取樣範圍</string>
+    <string name="shortcut_def_guide_show">顯示或隱藏輔助線</string>
+    <string name="shortcut_def_guide_symmetry">開啟對稱繪畫</string>
+    <string name="shortcut_def_guide_perspective">開啟透視輔助</string>
+    <string name="shortcut_def_anim_first">跳到播放範圍起點</string>
+    <string name="shortcut_def_anim_last">跳到播放範圍終點</string>
+    <string name="shortcut_def_anim_new">新增空白關鍵幀</string>
+    <string name="shortcut_def_anim_duplicate">複製目前幀為關鍵幀</string>
+    <string name="shortcut_def_anim_copy">複製關鍵幀到剪貼簿</string>
+    <string name="shortcut_def_anim_cut">剪下關鍵幀</string>
+    <string name="shortcut_def_anim_paste">貼上關鍵幀</string>
+    <string name="shortcut_def_anim_clear">清空關鍵幀內容</string>
+    <string name="shortcut_def_anim_delete">移除關鍵幀</string>
+    <string name="shortcut_def_anim_track_onion">切換目前軌道的洋蔥皮</string>
+    <string name="shortcut_def_anim_all">選取目前軌道的所有幀</string>
+    <string name="shortcut_def_anim_none">取消選取幀</string>
+    <string name="shortcut_filter_controls">濾鏡操作</string>
+    <string name="shortcut_filter_groups">分類入口</string>
+    <string name="shortcut_unavailable">目前目標不支援此操作</string>
+    <string name="shortcut_no_recent">目前文件尚未套用濾鏡</string>
+    <string name="shortcut_no_filter">請先開啟濾鏡調節面板</string>
+    <string name="shortcut_no_frame">請先在時間軸選取關鍵幀</string>
+    <string name="shortcut_pick_hint">點按畫布選擇圖層</string>
+    <string name="shortcut_zoom_hint">以筆尖為中心縮放 · 按住可連續調整</string>
+    <string name="shortcut_drag_rotate">旋轉畫布</string>
+    <string name="shortcut_drag_size">拖曳調整筆徑</string>
+    <string name="shortcut_drag_palette">臨時色板</string>
+    <string name="shortcut_drag_off">不使用</string>
+    <string name="shortcut_drag_inherit">繼承全域</string>
+    <string name="shortcut_drag_global">全域</string>
+    <string name="shortcut_drag_title">按住並拖曳</string>
+    <string name="shortcut_bind_tab">操作綁定</string>
+    <string name="shortcut_mod_tab">修飾鍵</string>
+    <string name="shortcut_threshold">長按閾值 · %1$d 毫秒</string>
+    <string name="shortcut_drag_conflict">%1$s 已綁定一般操作，解除綁定後即可啟用修飾鍵</string>
+    <string name="shortcut_modifier_reserved">此鍵用於拖曳操作，請先在修飾鍵中停用</string>
+    <string name="shortcut_mod_explain">工具設定優先於全域設定，放開按鍵後，會等目前筆畫結束再還原</string>
+    <string name="shortcut_filter_items">單項</string>
+    <string name="shortcut_filter_actions">操作</string>
+    <string name="shortcut_new_items">新增</string>
+    <string name="shortcut_bound">已綁定</string>
+    <string name="shortcut_unbound_only">未綁定</string>
+    <string name="shortcut_modified_only">已修改</string>
+    <string name="shortcut_reverse_key">按鍵反查</string>
+    <string name="shortcut_reverse_help">按下組合鍵檢視用途</string>
+    <string name="shortcut_undo_changes">撤銷改動</string>
+    <string name="shortcut_preserved">保留 %1$s</string>
+    <string name="shortcut_changed_count">將更改 %1$d 項綁定</string>
+    <string name="shortcut_transfer">只移除衝突的按鍵</string>
+    <string name="shortcut_all_actions">全部</string>
+    <string name="shortcut_all_states">全部狀態</string>
+    <string name="shortcut_key_conflicts">有衝突</string>
+    <string name="shortcut_unknown_count">保留 %1$d 項無法辨識的操作</string>
+    <string name="shortcut_key_source">實體按鍵設定優先</string>
+    <string name="layer_comps">圖層複合</string>
+    <string name="comp_new">新增複合</string>
+    <string name="comp_default_name">複合 %1$d</string>
+    <string name="comp_name">複合名稱</string>
+    <string name="comp_replace">替換複合</string>
+    <string name="comp_replace_hint">以目前的圖層狀態取代「%1$s」</string>
+    <string name="comp_delete">刪除「%1$s」？畫布中的圖層會保留</string>
+    <string name="comp_record_style">同時記錄不透明度和混合模式</string>
+    <string name="comp_auto_add">新增圖層預設加入所有複合</string>
+    <string name="comp_auto_add_hint">關閉後，往後新增的圖層會在現有的複合中隱藏</string>
+    <string name="comp_hint">隨專案儲存圖層的顯示狀態，點選複合即可切換</string>
+    <string name="comp_visibility">僅顯示狀態</string>
+    <string name="comp_style">顯示狀態、不透明度、混合模式</string>
+    <string name="comp_png">匯出複合為 PNG</string>
+    <string name="comp_export_all">全部匯出 (ZIP)</string>
+    <string name="comp_rendering">正在渲染 %1$d / %2$d…</string>
+    <string name="comp_unavailable">請先結束編輯或播放，並離開單獨顯示及協作模式</string>
+    <string name="comp_error">無法處理該圖層複合</string>
+    <string name="comp_model_warning">預覽或匯出複合前，請先柵格化 3D 參考圖層</string>
 </resources>

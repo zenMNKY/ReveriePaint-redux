@@ -47,7 +47,6 @@ import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.exitPluginTool
 import com.reverie.paint.core.openPluginFormForTool
 import com.reverie.paint.core.pluginFormDialogId
-import com.reverie.paint.core.pluginFormLoadingStoreId
 import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginFormSchema
 import com.reverie.paint.core.pluginFormStoreId
@@ -85,7 +84,7 @@ internal fun PluginToolPanel(
     LaunchedEffect(activeTool.key, activeTool.paramsPath, vm.pluginFormDialogId) {
         if (vm.pluginFormDialogId == null &&
             (vm.pluginFormPluginId != activeTool.pluginId || vm.pluginFormStoreId != expectedStoreId) &&
-            pluginFormLoadingStoreId != expectedStoreId
+            vm.pluginManagerState.pluginFormLoadingStoreId != expectedStoreId
         ) {
             vm.openPluginFormForTool(activeTool)
         }
@@ -116,9 +115,10 @@ internal fun PluginToolPanel(
                     modifier = Modifier.widthIn(max = 120.dp),
                 ) {
                     if (toolIcon != null) {
-                        Image(
-                            bitmap = toolIcon.asImageBitmap(),
+                        PluginBitmapIcon(
+                            bitmap = toolIcon,
                             contentDescription = activeTool.name,
+                            tint = colors.accent,
                             modifier = Modifier.size(16.dp),
                         )
                     } else {

@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import kotlinx.coroutines.delay
 
@@ -75,6 +76,7 @@ internal class SettingsAnchorRegistry(private val scrollState: ScrollState) {
 }
 
 internal val LocalSettingsAnchors = compositionLocalOf<SettingsAnchorRegistry?> { null }
+internal val LocalSettingsContentMaxWidth = compositionLocalOf { 640.dp }
 
 /** 把设置行登记到当前滚动容器的锚点表里, 供搜索跳转后定位 */
 @Composable
@@ -115,6 +117,7 @@ internal fun SettingsScrollContainer(
                 content()
             }
         }
+        ReTopRightScrollIndicator(scrollState = scrollState)
     }
 
     LaunchedEffect(SettingsFocus.requestId) {

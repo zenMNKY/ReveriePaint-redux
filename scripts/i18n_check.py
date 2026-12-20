@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -221,23 +222,40 @@ def load_strings(path: Path) -> tuple[dict[str, str], list[str]]:
         if key in values:
             dupes.append(key)
         values[key] = "".join(el.itertext())
+    for el in root.findall("plurals"):
+        key = el.get("name", "")
+        if key in values:
+            dupes.append(key)
+            continue
+        items = {it.get("quantity"): "".join(it.itertext()) for it in el.findall("item")}
+        if "other" not in items:
+            dupes.append(key)
+            continue
+        values[key] = items["other"]
     return values, dupes
+
+
+def load_nontranslatable(path: Path) -> set[str]:
+    root = ET.parse(path).getroot()
+    return {el.get("name", "") for el in root.findall("string") if el.get("translatable") == "false"}
 
 
 def check_strings() -> list[Finding]:
     findings: list[Finding] = []
     en, en_dupes = load_strings(STRINGS_EN)
     zh, zh_dupes = load_strings(STRINGS_ZH)
+    nontrans = load_nontranslatable(STRINGS_EN)
+    translatable_en = set(en) - nontrans
     for key in en_dupes:
         findings.append(Finding(str(STRINGS_EN.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
     for key in zh_dupes:
         findings.append(Finding(str(STRINGS_ZH.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
 
-    for key in sorted(set(en) - set(zh)):
+    for key in sorted(translatable_en - set(zh)):
         findings.append(Finding(str(STRINGS_ZH.relative_to(REPO_ROOT)), 0, f"missing zh-rCN key: {key}"))
-    for key in sorted(set(zh) - set(en)):
+    for key in sorted(set(zh) - translatable_en):
         findings.append(Finding(str(STRINGS_EN.relative_to(REPO_ROOT)), 0, f"extra zh-rCN key: {key}"))
-    for key in sorted(set(en) & set(zh)):
+    for key in sorted(translatable_en & set(zh)):
         a, b = sorted(placeholders(en[key])), sorted(placeholders(zh[key]))
         if a != b:
             findings.append(
@@ -270,7 +288,7 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
         return [], False
     diff = subprocess.run(
         [
-            "git", "-C", str(REPO_ROOT), "diff", "--unified=0", base, "HEAD",
+            "git", "-C", str(REPO_ROOT), "diff", "--no-color", "--unified=0", base,
             "--", "app/src/main/java",
         ],
         capture_output=True,
@@ -279,26 +297,43 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
     if diff.returncode != 0:
         return [Finding("git", 0, diff.stderr.strip())], True
 
-    findings: list[Finding] = []
+    return persisted_key_findings(diff.stdout), True
+
+
+def persisted_key_findings(diff: str) -> list[Finding]:
+    """Compare keys, not their surrounding expressions. Count repeated uses per file."""
+    changes: Counter[tuple[str, str, bool]] = Counter()
     current = ""
-    for raw in diff.stdout.splitlines():
-        if raw.startswith("+++ b/"):
-            current = raw[6:]
+    for raw in diff.splitlines():
+        if raw.startswith("diff --git "):
+            current = ""
             continue
-        if not raw.startswith("+") or raw.startswith("+++"):
+        if raw.startswith("+++ "):
+            current = raw[4:].removeprefix("b/")
             continue
+        if not current.endswith(".kt") or not raw.startswith(("+", "-")):
+            continue
+        delta = 1 if raw.startswith("+") else -1
         line = raw[1:]
-        if not current.endswith(".kt"):
+        for key in PERSISTED_WRITE_RE.findall(line):
+            changes[current, key, False] += delta
+        for name, key in PERSISTED_CONST_RE.findall(line):
+            changes[current, key, name.endswith("_PREFIX")] += delta
+
+    findings: list[Finding] = []
+    for (file, key, is_prefix), count in changes.items():
+        if count <= 0:
             continue
-        keys: list[str] = []
-        keys += PERSISTED_WRITE_RE.findall(line)
-        keys += [value for _name, value in PERSISTED_CONST_RE.findall(line)]
-        for key in keys:
-            if key in LEGACY_PERSISTED_KEYS:
-                continue
-            if not KEY_RE.fullmatch(key) or key.endswith("_") or "__" in key or len(key) > 64:
-                findings.append(Finding(current, 0, f"new persisted key is not snake_case: '{key}'"))
-    return findings, True
+    findings: list[Finding] = []
+    for (file, key, is_prefix), count in changes.items():
+        if count <= 0:
+            continue
+        if key in LEGACY_PERSISTED_KEYS:
+            continue
+        normalized = key.removesuffix("_") if is_prefix else key
+        if not KEY_RE.fullmatch(normalized) or normalized.endswith("_") or "__" in key or len(key) > 64:
+            findings.append(Finding(file, 0, f"new persisted key is not snake_case: '{key}'"))
+    return findings
 
 
 # --------------------------------------------------------------------------- main

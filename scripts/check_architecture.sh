@@ -9,21 +9,34 @@ cd "$ROOT_DIR"
 
 ERRORS=0
 
-echo "[1/4] Checking unidirectional dependencies (ui -> core -> model)..."
+echo "[1/5] Checking unidirectional dependencies (ui -> core -> model)..."
 
-# Rule: model must not depend on core or ui
-if grep -rnE "import com\.reverie\.paint\.(core|ui)" app/src/main/java/com/reverie/paint/model/ 2>/dev/null; then
-    echo "ERROR: Architecture violation: 'model' layer cannot import 'core' or 'ui'"
+# Match imports and inline qualified names in both layers, excluding comment-only lines.
+check_layer_references() {
+    local layer="$1" forbidden="$2" matches
+    matches=$(grep -rnE --include='*.kt' "com\.reverie\.paint\.($forbidden)\\b" \
+        "app/src/main/java/com/reverie/paint/$layer/" \
+        | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
+    if [ -n "$matches" ]; then
+        echo "ERROR: Architecture violation: '$layer' cannot reference $forbidden:"
+        echo "$matches"
+        ERRORS=$((ERRORS + 1))
+    fi
+}
+
+check_layer_references model 'core|ui|MainActivity'
+check_layer_references core 'ui|MainActivity'
+
+# Rule: model must not depend on Android runtime APIs (androidx.annotation is compile-time only and allowed)
+MODEL_ANDROID=$(grep -rnE '^[[:space:]]*import[[:space:]]+(android|androidx)\.' app/src/main/java/com/reverie/paint/model/ --include='*.kt' 2>/dev/null \
+    | grep -vE 'import androidx\.annotation\.' || true)
+if [ -n "$MODEL_ANDROID" ]; then
+    echo "ERROR: Architecture violation: 'model' layer must stay pure Kotlin (no android.*/androidx.* runtime imports):"
+    echo "$MODEL_ANDROID"
     ERRORS=$((ERRORS + 1))
 fi
 
-# Rule: core must not depend on ui
-if grep -rnE "import com\.reverie\.paint\.ui" app/src/main/java/com/reverie/paint/core/ 2>/dev/null; then
-    echo "ERROR: Architecture violation: 'core' layer cannot import 'ui'"
-    ERRORS=$((ERRORS + 1))
-fi
-
-echo "[2/4] Checking JNI boundary encapsulation..."
+echo "[2/5] Checking JNI boundary encapsulation..."
 
 # Rule: JNI native methods can only be declared in ReverieCoreBridge.kt
 ILLEGAL_NATIVE=$(grep -rn "external fun " app/src/main/java/ 2>/dev/null | grep -v "ReverieCoreBridge.kt" || true)
@@ -33,7 +46,7 @@ if [ -n "$ILLEGAL_NATIVE" ]; then
     ERRORS=$((ERRORS + 1))
 fi
 
-echo "[3/4] Checking C++ SPDX license headers..."
+echo "[3/5] Checking C++ SPDX license headers..."
 
 # Rule: C++ files must contain SPDX GPL header
 for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
@@ -43,7 +56,7 @@ for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
     fi
 done
 
-echo "[4/4] Checking banned process-aborting system APIs..."
+echo "[4/5] Checking banned process-aborting system APIs..."
 
 # Rule: never (re)introduce Android's system motion predictor. Its native libinput
 # MotionPredictor::initializeObjects() calls LOG_ALWAYS_FATAL_IF(!mModel) -> abort() the
@@ -62,6 +75,21 @@ fi
 # Rule: the corresponding Jetpack dependency must not come back either
 if grep -qE 'implementation\("androidx\.input:input-motionprediction' app/build.gradle.kts 2>/dev/null; then
     echo "ERROR: Banned dependency androidx.input:input-motionprediction in app/build.gradle.kts"
+    ERRORS=$((ERRORS + 1))
+fi
+
+echo "[5/5] Checking ViewModel state ownership..."
+
+# Kotlin allocates the delegate of a top-level extension once for the entire process.
+# Top-level vars in partial files also outlive their owner. Match plain properties
+# separately so forwarding extension getters/setters remain allowed.
+SHARED_STATE=$(grep -nE \
+    -e '^(@[[:alnum:]_]+ )*(internal |private |public )?var [[:alnum:]_]+([[:space:]]|:|=|$)' \
+    -e '^(internal |private |public )?(val|var) PaintViewModel\.[[:alnum:]_]+.* by (androidx\.compose\.runtime\.)?mutable(Int|Long|Float|Double)?StateOf\(' \
+    app/src/main/java/com/reverie/paint/core/PaintViewModel*.kt || true)
+if [ -n "$SHARED_STATE" ]; then
+    echo "ERROR: Move shared mutable properties into their owning session or cache:"
+    echo "$SHARED_STATE"
     ERRORS=$((ERRORS + 1))
 fi
 

@@ -116,6 +116,31 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "store.keys" to null,
     "store.clear" to null,
 
+    // ---------------------------------------------------------------- provider: 持久化设置与面板动态图标/状态 ----
+    // settings.*: 插件独立持久化设置键值与表单恢复 (仅插件自身命名空间, 无额外权限)
+    // panel.setIcon / panel.setStatus: 更新插件自己声明的浮动面板图标/折叠状态 (读 workspace 时内部二次校验 WORKSPACE)
+    "settings.get" to null,
+    "settings.set" to null,
+    "settings.getAll" to null,
+    "settings.reset" to null,
+    "panel.setIcon" to null,
+    "panel.setStatus" to null,
+    "panel.close" to null,
+    "panel.list" to null,
+    "panel.setBounds" to null,
+    "panel.getBounds" to null,
+    "dialog.close" to null,
+    "ui.toast" to null,
+
+    // ---------------------------------------------------------------- provider: 笔尖指针与追踪 (PluginHostPointer.kt) ----
+    "pointer.current" to PluginPermission.DOCUMENT_META,
+    "pointer.poll" to PluginPermission.DOCUMENT_META,
+    "gamepad.axes.get" to PluginPermission.DOCUMENT_META,
+    "gamepad.axes.poll" to PluginPermission.DOCUMENT_META,
+    "shortcut.list" to PluginPermission.DOCUMENT_META,
+    // Action-specific permissions are checked again in PluginShortcutPolicy.
+    "shortcut.run" to PluginPermission.DOCUMENT_META,
+
     // ---------------------------------------------------------------- provider: 调整层与内置滤镜 (PluginHostAdjustment.kt)
     "filters.list" to PluginPermission.DOCUMENT_META,
     "filter.applyType" to PluginPermission.LAYER_WRITE,
@@ -234,6 +259,9 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "layers.extras.moveOut" to PluginPermission.LAYER_WRITE,
     "layers.extras.stamp" to PluginPermission.LAYER_WRITE,
 
+    // ---------------------------------------------------------------- provider: 大画布局部贴图 (PluginHostLayerStamp.kt)
+    "layers.stampImage" to PluginPermission.LAYER_WRITE,
+
     // ---------------------------------------------------------------- provider: 工程内嵌资产 (PluginHostAsset.kt)
     // 键强制落在 reverie.anim.plugin.<pluginId>.* 命名空间, 插件互相不可见, 也碰不到用户音频/动画标记
     "asset.list" to PluginPermission.DOCUMENT_META,
@@ -272,6 +300,22 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "gesture.suppressed" to PluginPermission.STYLUS_WRITE,
     // 只读当前工具 id (主线程读 Compose 快照状态), 不含任何写操作
     "tool.current" to PluginPermission.DOCUMENT_META,
+    "tool.list" to PluginPermission.DOCUMENT_META,
+    "tool.select" to PluginPermission.DOCUMENT_META,
+
+    // ---------------------------------------------------------------- provider: 非笔刷工具选项与辅助参考线 (PluginHostToolOptions.kt)
+    "tool.options.get" to PluginPermission.DOCUMENT_META,
+    "tool.options.set" to PluginPermission.LAYER_WRITE,
+    "guide.get" to PluginPermission.DOCUMENT_META,
+    "guide.set" to PluginPermission.LAYER_WRITE,
+
+    // ---------------------------------------------------------------- provider: 色板与剪贴板扩展 (PluginHostExtras.kt)
+    "palettes.addColor" to PluginPermission.PALETTE_WRITE,
+    "palettes.removeColor" to PluginPermission.PALETTE_WRITE,
+    "colors.recent" to PluginPermission.PALETTE_READ,
+    "selection.copy" to PluginPermission.SELECTION_WRITE,
+    "selection.cut" to PluginPermission.SELECTION_WRITE,
+    "selection.paste" to PluginPermission.LAYER_WRITE,
 
     // ---------------------------------------------------------------- provider: 图层只读查询 (PluginHostLayerQuery.kt)
     // 一次返回整棵图层树 (含 parent/children 与全部标志), 图层缩略图与内容包围盒

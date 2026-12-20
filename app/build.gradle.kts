@@ -64,6 +64,15 @@ val telemetryKey = if (telemetryOff) {
         ?: localProps.getProperty("TELEMETRY_KEY", "")
 }
 
+val newsFeedOff = (project.findProperty("newsFeed") as? String)?.toBoolean() == false
+val newsFeedUrl = if (newsFeedOff) {
+    ""
+} else {
+    (project.findProperty("newsFeedUrl") as? String)
+        ?: System.getenv("NEWS_FEED_URL")
+        ?: localProps.getProperty("NEWS_FEED_URL", "https://revp-news.lanrhyme.top/feed.json")
+}
+
 abstract class SyncChangelogAssetsTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -190,13 +199,14 @@ android {
         }
         minSdk = 23
         targetSdk = 33
-        versionCode = 81
-        versionName = "1.13.0"
+        versionCode = 86
+        versionName = "1.15.0"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")
         buildConfigField("String", "TELEMETRY_ENDPOINT", "\"$telemetryEndpoint\"")
         buildConfigField("String", "TELEMETRY_KEY", "\"$telemetryKey\"")
+        buildConfigField("String", "NEWS_FEED_URL", "\"$newsFeedUrl\"")
         buildConfigField("String", "GRAPHICS_CORE_VERSION", "\"$graphicsCoreVersion\"")
         val builtinBrushAssetsHash: String = run {
             val md = MessageDigest.getInstance("MD5")
@@ -365,7 +375,9 @@ android {
             // Compress the native libs so the APK stays small on disk;
             // they're extracted (and decompressed) at install time.
             useLegacyPackaging = true
-            pickFirsts += listOf("**/libreverie_jni.so", "**/*.so")
+            // Use Android zlib even when an old jniLibs directory still contains the NDK link stub.
+            excludes += "**/libz.so"
+            pickFirsts += listOf("**/libreverie_jni.so", "**/libreverie_core.so")
         }
     }
 
@@ -414,6 +426,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("com.materialkolor:material-color-utilities:4.1.1")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.core:core-ktx:1.17.0")
@@ -431,7 +444,7 @@ dependencies {
     // 已永久移除 androidx.input:input-motionprediction: 其 native MotionPredictor 在预测模型
     // 缺失/损坏的机型上走 LOG_ALWAYS_FATAL 直接 abort 整个进程, Java 侧 catch 无法拦截。
     // 详见 docs/incidents/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md, 禁令由 scripts/check_architecture.sh 守护。
-    // ONNX Runtime Mobile 端侧轻量神经网络推理引擎 (用于智能阴影辅助等端侧 AI 特性)
+    // ONNX Runtime 供已授权的插件在端侧运行模型
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // 桌面小组件 (Jetpack Glance 声明式组件与 Material 3 动态取色)
     implementation("androidx.glance:glance-appwidget:1.1.1")

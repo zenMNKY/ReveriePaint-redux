@@ -25,7 +25,9 @@
  */
 package com.reverie.paint.core.plugin
 
+import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import com.reverie.paint.core.ReverieCoreBridge
+import com.reverie.paint.core.SelectionOverlay
 import com.reverie.paint.core.buildSelectionOverlayLocked
 import com.reverie.paint.core.discardTransientTransformSelection
 import com.reverie.paint.core.engineSync
@@ -65,7 +67,6 @@ private const val SELECTION_EXPAND_MIN = -64
 private const val SELECTION_EXPAND_MAX = 64
 private const val SELECTION_FEATHER_MAX = 32
 private const val SELECTION_CLOSE_GAP_MAX = 32
-private const val SELECTION_SMOOTH_MAX = 16
 
 /** 坐标允许越出画布的余量 = 该轴边长的一半, 形变结果包围盒最多膨胀到 2x2 倍文档面积 */
 private fun coordSlack(extent: Int): Double = extent.coerceAtLeast(1).toDouble() * 0.5
@@ -350,19 +351,16 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
         val closeGap = ctx.args.optInt("closeGap", 4).coerceIn(0, SELECTION_CLOSE_GAP_MAX)
-        val smooth = ctx.args.optInt("smooth", 0).coerceIn(0, SELECTION_SMOOTH_MAX)
+        val smooth = ctx.args.optInt("smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
         var applied = false
         var outOfBounds = false
-        var overlay: android.graphics.Bitmap? = null
-        var outline: androidx.compose.ui.graphics.Path? = null
+        var overlay: SelectionOverlay? = null
         val done = ctx.vm.engineSync(
             notify = false,
             timeoutMs = SELECTION_OP_TIMEOUT_MS,
             afterMain = ctx.guardedAfterMain("selection.color.contiguous") {
                 if (applied) {
-                    ctx.vm.hasSelection = overlay != null
-                    ctx.vm.selectionOverlayBitmap = overlay
-                    ctx.vm.selectionOutlinePath = outline
+                    ctx.vm.selectionSession.overlay = overlay
                     // 与 UI 魔棒同口径: 变换工具留下的临时暂存选区要丢弃, 否则"撤销变换选区"会还原出过期选区。
                     // 必须等引擎确认成功之后再丢: 选区操作失败时用户的暂存选区不可恢复
                     ctx.vm.discardTransientTransformSelection()
@@ -377,7 +375,6 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
             }
             ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
             overlay = ctx.vm.buildSelectionOverlayLocked()
-            outline = ctx.vm.pendingSelectionOutlinePath
             ctx.vm.refreshDisplay()
             applied = true
             true
@@ -403,19 +400,16 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val sampleMerged = ctx.args.optBoolean("sampleMerged", true)
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
-        val smooth = ctx.args.optInt("smooth", 0).coerceIn(0, SELECTION_SMOOTH_MAX)
+        val smooth = ctx.args.optInt("smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
         var applied = false
         var outOfBounds = false
-        var overlay: android.graphics.Bitmap? = null
-        var outline: androidx.compose.ui.graphics.Path? = null
+        var overlay: SelectionOverlay? = null
         val done = ctx.vm.engineSync(
             notify = false,
             timeoutMs = SELECTION_OP_TIMEOUT_MS,
             afterMain = ctx.guardedAfterMain("selection.color.similar") {
                 if (applied) {
-                    ctx.vm.hasSelection = overlay != null
-                    ctx.vm.selectionOverlayBitmap = overlay
-                    ctx.vm.selectionOutlinePath = outline
+                    ctx.vm.selectionSession.overlay = overlay
                     // 同上: 成功后才丢暂存选区
                     ctx.vm.discardTransientTransformSelection()
                     PluginEvents.post("selection.changed")
@@ -428,7 +422,6 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
             }
             ReverieCoreBridge.selectSimilarAt(x, y, tolerance, sampleMerged, expand, feather, smooth)
             overlay = ctx.vm.buildSelectionOverlayLocked()
-            outline = ctx.vm.pendingSelectionOutlinePath
             ctx.vm.refreshDisplay()
             applied = true
             true

@@ -27,6 +27,7 @@ import com.reverie.paint.core.plugin.PluginWorkspace
 import com.reverie.paint.core.plugin.resetPluginBus
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.PluginOverlayState
+import com.reverie.paint.core.plugin.PluginPointerTracker
 import com.reverie.paint.core.plugin.PluginStrokeEvents
 import com.reverie.paint.core.plugin.PluginStrokeParamApply
 import com.reverie.paint.core.plugin.PluginStrokeSession
@@ -64,54 +65,101 @@ data class PluginInstallFailure(val code: PluginInstallErrorCode, val detail: St
 
 // ---------------------------------------------------------------- 状态镜像
 
-internal var PaintViewModel.pluginManagerOpen: Boolean by mutableStateOf(false)
-internal var PaintViewModel.installedPlugins: List<InstalledPlugin> by mutableStateOf(emptyList())
-internal var PaintViewModel.pluginIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
-internal var PaintViewModel.pluginTexts: Map<String, PluginLocalizedText> by mutableStateOf(emptyMap())
-internal var PaintViewModel.pluginImportBusy: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginInstallError: PluginInstallFailure? by mutableStateOf(null)
-internal var PaintViewModel.pluginPermissionPrompt: InstalledPlugin? by mutableStateOf(null)
-private val pendingPermissionPromptIds = ArrayDeque<String>()
-internal var PaintViewModel.pluginUninstallPrompt: InstalledPlugin? by mutableStateOf(null)
-internal var PaintViewModel.pluginDetailId: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginDetailReadme: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginDetailReadmeLoading: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginLogOpen: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginLogText: String by mutableStateOf("")
-
-private var pluginDetailLoadSeq = 0L
+internal var PaintViewModel.pluginManagerOpen: Boolean
+    get() = pluginManagerState.pluginManagerOpen
+    set(value) { pluginManagerState.pluginManagerOpen = value }
+internal var PaintViewModel.installedPlugins: List<InstalledPlugin>
+    get() = pluginManagerState.installedPlugins
+    set(value) { pluginManagerState.installedPlugins = value }
+internal var PaintViewModel.pluginIcons: Map<String, Bitmap>
+    get() = pluginManagerState.pluginIcons
+    set(value) { pluginManagerState.pluginIcons = value }
+internal var PaintViewModel.pluginTexts: Map<String, PluginLocalizedText>
+    get() = pluginManagerState.pluginTexts
+    set(value) { pluginManagerState.pluginTexts = value }
+internal var PaintViewModel.pluginImportBusy: Boolean
+    get() = pluginManagerState.pluginImportBusy
+    set(value) { pluginManagerState.pluginImportBusy = value }
+internal var PaintViewModel.pluginInstallError: PluginInstallFailure?
+    get() = pluginManagerState.pluginInstallError
+    set(value) { pluginManagerState.pluginInstallError = value }
+internal var PaintViewModel.pluginPermissionPrompt: InstalledPlugin?
+    get() = pluginManagerState.pluginPermissionPrompt
+    set(value) { pluginManagerState.pluginPermissionPrompt = value }
+internal var PaintViewModel.pluginUninstallPrompt: InstalledPlugin?
+    get() = pluginManagerState.pluginUninstallPrompt
+    set(value) { pluginManagerState.pluginUninstallPrompt = value }
+internal var PaintViewModel.pluginDetailId: String?
+    get() = pluginManagerState.pluginDetailId
+    set(value) { pluginManagerState.pluginDetailId = value }
+internal var PaintViewModel.pluginDetailReadme: String?
+    get() = pluginManagerState.pluginDetailReadme
+    set(value) { pluginManagerState.pluginDetailReadme = value }
+internal var PaintViewModel.pluginDetailReadmeLoading: Boolean
+    get() = pluginManagerState.pluginDetailReadmeLoading
+    set(value) { pluginManagerState.pluginDetailReadmeLoading = value }
+internal var PaintViewModel.pluginLogOpen: Boolean
+    get() = pluginManagerState.pluginLogOpen
+    set(value) { pluginManagerState.pluginLogOpen = value }
+internal var PaintViewModel.pluginLogText: String
+    get() = pluginManagerState.pluginLogText
+    set(value) { pluginManagerState.pluginLogText = value }
 
 /** 资源包笔刷导入进行中 (管理页按钮禁用, 防重复导入) */
-internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginBrushImportBusy: Boolean
+    get() = pluginManagerState.pluginBrushImportBusy
+    set(value) { pluginManagerState.pluginBrushImportBusy = value }
 
 /** 插件覆盖升级修订号 (同 id 同 htmlPath 覆盖升级时触发 WebView 热重载) */
-internal var PaintViewModel.pluginUpgradeRevision: Int by mutableIntStateOf(0)
+internal var PaintViewModel.pluginUpgradeRevision: Int
+    get() = pluginManagerState.pluginUpgradeRevision
+    set(value) { pluginManagerState.pluginUpgradeRevision = value }
 
 /** 单调递增刷新代际, 防止启动并发扫描覆盖最新安装/启停/卸载状态 */
-private var pluginRefreshSeq = 0L
 
 // ---------------------------------------------------------------- 脚本控制台状态镜像
 
-internal var PaintViewModel.pluginConsoleOpen: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginConsoleInput: String by mutableStateOf("")
-internal var PaintViewModel.pluginConsoleOutput: String by mutableStateOf("")
-internal var PaintViewModel.pluginConsoleBusy: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginConsoleOpen: Boolean
+    get() = pluginManagerState.pluginConsoleOpen
+    set(value) { pluginManagerState.pluginConsoleOpen = value }
+internal var PaintViewModel.pluginConsoleInput: String
+    get() = pluginManagerState.pluginConsoleInput
+    set(value) { pluginManagerState.pluginConsoleInput = value }
+internal var PaintViewModel.pluginConsoleOutput: String
+    get() = pluginManagerState.pluginConsoleOutput
+    set(value) { pluginManagerState.pluginConsoleOutput = value }
+internal var PaintViewModel.pluginConsoleBusy: Boolean
+    get() = pluginManagerState.pluginConsoleBusy
+    set(value) { pluginManagerState.pluginConsoleBusy = value }
 
 /** 控制台沙盒绑定的脚本插件 id (host API 权限沿用该插件授权集); null = 尚未选择 */
-internal var PaintViewModel.pluginConsolePluginId: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginConsolePluginId: String?
+    get() = pluginManagerState.pluginConsolePluginId
+    set(value) { pluginManagerState.pluginConsolePluginId = value }
 
 /** 用户显式选了「不绑定」: 与「尚未选择」区分, 否则运行时会静默回落成首个插件并继承其写权限 */
-internal var PaintViewModel.pluginConsoleUnbound: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginConsoleUnbound: Boolean
+    get() = pluginManagerState.pluginConsoleUnbound
+    set(value) { pluginManagerState.pluginConsoleUnbound = value }
 
 /** 当前打开的声明式参数表单 (插件 id + 存储键 + schema + 用户值) */
-internal var PaintViewModel.pluginFormPluginId: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginFormStoreId: String? by mutableStateOf(null)
-internal var pluginFormLoadingStoreId: String? = null
+internal var PaintViewModel.pluginFormPluginId: String?
+    get() = pluginManagerState.pluginFormPluginId
+    set(value) { pluginManagerState.pluginFormPluginId = value }
+internal var PaintViewModel.pluginFormStoreId: String?
+    get() = pluginManagerState.pluginFormStoreId
+    set(value) { pluginManagerState.pluginFormStoreId = value }
 
 /** 显式请求弹出的参数对话框 (管理页/悬浮窗「调整参数」); 工具面板内联表单不置此位 */
-internal var PaintViewModel.pluginFormDialogId: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginFormSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
-internal var PaintViewModel.pluginFormValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginFormDialogId: String?
+    get() = pluginManagerState.pluginFormDialogId
+    set(value) { pluginManagerState.pluginFormDialogId = value }
+internal var PaintViewModel.pluginFormSchema: PluginParamSchema
+    get() = pluginManagerState.pluginFormSchema
+    set(value) { pluginManagerState.pluginFormSchema = value }
+internal var PaintViewModel.pluginFormValues: Map<String, PluginParamValue>
+    get() = pluginManagerState.pluginFormValues
+    set(value) { pluginManagerState.pluginFormValues = value }
 
 private fun PaintViewModel.syncAllPluginRegistries() {
     syncPluginQuickActions()
@@ -119,7 +167,9 @@ private fun PaintViewModel.syncAllPluginRegistries() {
     syncPluginTools()
     syncPluginPanels()
     syncPluginDialogs()
+    syncPluginHomeWidgets()
     syncPluginShortcuts()
+    syncPluginEventListeners()
 }
 
 // ---------------------------------------------------------------- 扫描与导入
@@ -137,14 +187,14 @@ private fun List<InstalledPlugin>.sameAuthState(other: List<InstalledPlugin>): B
 
 internal fun PaintViewModel.refreshInstalledPlugins() {
     if (!isAppContextReady()) return
-    val seq = ++pluginRefreshSeq
+    val seq = ++pluginManagerState.pluginRefreshSeq
     viewModelScope.launch(Dispatchers.IO) {
         PluginDiagnostics.init(appContext.filesDir)
         val list = PluginRepository.scan(appContext, prefs)
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
-            if (seq != pluginRefreshSeq) return@withContext
+            if (seq != pluginManagerState.pluginRefreshSeq) return@withContext
             val authChanged = !installedPlugins.sameAuthState(list)
             installedPlugins = list
             // 仅在启停/授权/安装版本实际变化时递增纪元, 避免打开插件窗触发无谓的总线与定时器清空
@@ -156,7 +206,7 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
     }
 }
 
-private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<String, Bitmap> {
+internal fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<String, Bitmap> {
     val result = HashMap<String, Bitmap>()
     for (p in list) {
         if (p.isBroken) continue
@@ -169,7 +219,7 @@ private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<Str
 internal fun decodePluginEntryIcon(plugin: InstalledPlugin, relativePath: String?, sizePx: Int = 96): Bitmap? =
     PluginRepository.loadIconFromPath(plugin, relativePath, sizePx)
 
-private fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
+internal fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
     val result = HashMap<String, PluginLocalizedText>()
     for (p in list) {
         if (p.isBroken) continue
@@ -191,81 +241,93 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
-            pluginRefreshSeq++
+            pluginManagerState.pluginRefreshSeq++
             pluginImportBusy = false
-            // 覆盖升级时立刻销毁该插件常驻沙盒并清空缓存的面板参数/控件树/打开中的对话框, 使新脚本与新 schema 即刻生效
-            if (result is PluginInstallResult.Success) {
-                pluginUpgradeRevision++
-                val upgradedId = result.plugin.id
-                PluginSurfaceSandbox.destroyByPlugin(upgradedId)
-                ModelJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                clearPendingSurfaceActionsByPlugin(upgradedId)
-                invalidatePluginPanelParams(upgradedId)
-                val panelPrefix = "panel:$upgradedId:"
-                pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
-                if (pluginDialogSession?.pluginId == upgradedId) {
-                    closePluginDialog()
-                }
-                if (pluginFormPluginId == upgradedId ||
-                    pluginFormLoadingStoreId == upgradedId ||
-                    pluginFormLoadingStoreId?.startsWith("tool:$upgradedId:") == true
-                ) {
-                    pluginFormLoadSeq++
-                    pluginFormLoadingStoreId = null
-                    flushAllPluginParamPersist()
-                    pluginFormPluginId = null
-                    pluginFormStoreId = null
-                    if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
-                    pluginFormSchema = PluginParamSchema.EMPTY
-                    pluginFormValues = emptyMap()
-                }
+            applyInstalledPluginResult(result, list, icons, texts)
+        }
+    }
+}
+
+/** 在主线程同步安装/升级产物并清理被覆盖插件的常驻沙盒与缓存态 (SAF 与插件市场共用) */
+internal fun PaintViewModel.applyInstalledPluginResult(
+    result: PluginInstallResult,
+    list: List<InstalledPlugin>,
+    icons: Map<String, Bitmap>,
+    texts: Map<String, PluginLocalizedText>,
+) {
+    // 覆盖升级时立刻销毁该插件常驻沙盒并清空缓存的面板参数/控件树/打开中的对话框, 使新脚本与新 schema 即刻生效
+    if (result is PluginInstallResult.Success) {
+        pluginUpgradeRevision++
+        val upgradedId = result.plugin.id
+        PluginSurfaceSandbox.destroyByPlugin(upgradedId)
+        ModelJobRegistry.cancelPlugin(this, upgradedId, "plugin upgraded")
+        clearPendingSurfaceActionsByPlugin(upgradedId)
+        invalidatePluginPanelParams(upgradedId)
+        invalidatePluginHomeWidgets(upgradedId)
+        invalidatePluginSettingsState(upgradedId)
+        val panelPrefix = "panel:$upgradedId:"
+        pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
+        if (pluginDialogSession?.pluginId == upgradedId) {
+            closePluginDialog()
+        }
+        if (pluginFormPluginId == upgradedId ||
+            pluginManagerState.pluginFormLoadingStoreId == upgradedId ||
+            pluginManagerState.pluginFormLoadingStoreId?.startsWith("tool:$upgradedId:") == true
+        ) {
+            pluginManagerState.pluginFormLoadSeq++
+            pluginManagerState.pluginFormLoadingStoreId = null
+            flushAllPluginParamPersist()
+            pluginFormPluginId = null
+            pluginFormStoreId = null
+            if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
+            pluginFormSchema = PluginParamSchema.EMPTY
+            pluginFormValues = emptyMap()
+        }
+    }
+    installedPlugins = list
+    // 覆盖升级后旧作业不得继续写回: 只取消被升级插件自身的网络/文件/定时/总线/手势状态, 不波及其他插件
+    if (result is PluginInstallResult.Success) {
+        val upgradedId = result.plugin.id
+        bumpPluginAuthEpoch()
+        // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
+        resetPluginGestureSuppressions(upgradedId)
+        resetPluginBus(upgradedId)
+        NetJobRegistry.cancelPlugin(this, upgradedId, "plugin upgraded")
+        PluginWorkspace.clearPlugin(this, upgradedId, "plugin upgraded")
+        PluginFileJobs.cancelPlugin(this, upgradedId, "plugin upgraded")
+        JobScheduler.cancelPlugin(upgradedId, "plugin upgraded")
+    }
+    pluginIcons = icons
+    pluginTexts = texts
+    syncAllPluginRegistries()
+    if (result is PluginInstallResult.Success) {
+        pruneUpgradedPluginEntries(result.plugin)
+        val upgradedId = result.plugin.id
+        val panelPrefix = "panel:$upgradedId:"
+        openPluginPanelKeys.filter { it.startsWith(panelPrefix) }.forEach { key ->
+            ensurePluginPanelParams(key)
+            refreshPluginPanelSurface(key)
+        }
+        val activeTool = activePluginTool()
+        if (activeTool != null && activeTool.pluginId == upgradedId) {
+            openPluginFormForTool(activeTool)
+        } else if (activePluginToolId == upgradedId) {
+            openPluginForm(upgradedId)
+        }
+        if (pluginDetailId == upgradedId) {
+            openPluginDetail(upgradedId)
+        }
+    }
+    when (result) {
+        is PluginInstallResult.Success -> {
+            if (result.needsPermissionConfirm) {
+                pluginPermissionPrompt = result.plugin
+            } else {
+                showActionToast(R.string.plugin_install_success, null, result.plugin.displayName)
             }
-            installedPlugins = list
-            // 覆盖升级后旧作业不得继续写回: 只取消被升级插件自身的网络/文件/定时/总线/手势状态, 不波及其他插件
-            if (result is PluginInstallResult.Success) {
-                val upgradedId = result.plugin.id
-                bumpPluginAuthEpoch()
-                // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
-                resetPluginGestureSuppressions(upgradedId)
-                resetPluginBus(upgradedId)
-                NetJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                PluginWorkspace.clearPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                PluginFileJobs.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                JobScheduler.cancelPlugin(upgradedId, "plugin upgraded")
-            }
-            pluginIcons = icons
-            pluginTexts = texts
-            syncAllPluginRegistries()
-            if (result is PluginInstallResult.Success) {
-                pruneUpgradedPluginEntries(result.plugin)
-                val upgradedId = result.plugin.id
-                val panelPrefix = "panel:$upgradedId:"
-                openPluginPanelKeys.filter { it.startsWith(panelPrefix) }.forEach { key ->
-                    ensurePluginPanelParams(key)
-                    refreshPluginPanelSurface(key)
-                }
-                val activeTool = activePluginTool()
-                if (activeTool != null && activeTool.pluginId == upgradedId) {
-                    openPluginFormForTool(activeTool)
-                } else if (activePluginToolId == upgradedId) {
-                    openPluginForm(upgradedId)
-                }
-                if (pluginDetailId == upgradedId) {
-                    openPluginDetail(upgradedId)
-                }
-            }
-            when (result) {
-                is PluginInstallResult.Success -> {
-                    if (result.needsPermissionConfirm) {
-                        pluginPermissionPrompt = result.plugin
-                    } else {
-                        showActionToast(R.string.plugin_install_success, null, result.plugin.displayName)
-                    }
-                }
-                is PluginInstallResult.Failure -> {
-                    pluginInstallError = PluginInstallFailure(result.code, result.detail)
-                }
-            }
+        }
+        is PluginInstallResult.Failure -> {
+            pluginInstallError = PluginInstallFailure(result.code, result.detail)
         }
     }
 }
@@ -279,7 +341,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         pluginPermissionPrompt = plugin
         return
     }
-    pluginRefreshSeq++
+    pluginManagerState.pluginRefreshSeq++
     PluginRepository.setEnabled(prefs, id, enabled)
     installedPlugins = installedPlugins.map { if (it.id == id) it.copy(enabled = enabled) else it }
     bumpPluginAuthEpoch()
@@ -313,15 +375,15 @@ internal fun PaintViewModel.enablePlugins(ids: List<String>) {
             setPluginEnabled(id, true)
         } else if (pluginPermissionPrompt == null) {
             pluginPermissionPrompt = plugin
-        } else if (pluginPermissionPrompt?.id != id && id !in pendingPermissionPromptIds) {
-            pendingPermissionPromptIds.addLast(id)
+        } else if (pluginPermissionPrompt?.id != id && id !in pluginManagerState.pendingPermissionPromptIds) {
+            pluginManagerState.pendingPermissionPromptIds.addLast(id)
         }
     }
 }
 
 private fun PaintViewModel.showNextPendingPermissionPrompt() {
-    while (pendingPermissionPromptIds.isNotEmpty()) {
-        val nextId = pendingPermissionPromptIds.removeFirst()
+    while (pluginManagerState.pendingPermissionPromptIds.isNotEmpty()) {
+        val nextId = pluginManagerState.pendingPermissionPromptIds.removeFirst()
         val next = installedPlugins.find { it.id == nextId } ?: continue
         if (!next.isBroken && !next.enabled && next.needsPermissionConfirm) {
             pluginPermissionPrompt = next
@@ -341,7 +403,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
     if (!isAppContextReady()) return
     val plugin = installedPlugins.find { it.id == id } ?: return
     val manifest = plugin.manifest ?: return
-    pluginRefreshSeq++
+    pluginManagerState.pluginRefreshSeq++
     PluginRepository.grantPermissions(prefs, id, manifest.permissions)
     PluginRepository.setEnabled(prefs, id, true)
     installedPlugins = installedPlugins.map {
@@ -361,7 +423,7 @@ internal fun PaintViewModel.requestUninstallPlugin(id: String) {
 
 internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     pluginUninstallPrompt = null
-    pendingPermissionPromptIds.removeAll { it == id }
+    pluginManagerState.pendingPermissionPromptIds.removeAll { it == id }
     if (pluginPermissionPrompt?.id == id) {
         dismissPluginPermissionPrompt()
     }
@@ -375,6 +437,8 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     resetPluginGestureSuppressions(id)
     clearPendingSurfaceActionsByPlugin(id)
     invalidatePluginPanelParams(id)
+    invalidatePluginHomeWidgets(id)
+    invalidatePluginSettingsState(id)
     val panelPrefix = "panel:$id:"
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
     if (pluginDialogSession?.pluginId == id) {
@@ -390,7 +454,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
-            pluginRefreshSeq++
+            pluginManagerState.pluginRefreshSeq++
             installedPlugins = list
             bumpPluginAuthEpoch()
             pluginIcons = icons
@@ -412,6 +476,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             }
             cleanupUninstalledPluginShortcuts(id)
             syncAllPluginRegistries()
+            prunePluginHomeWidgetCards(id)
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) closePluginDetail()
             if (pluginConsolePluginId == id) {
@@ -491,8 +556,6 @@ internal fun PaintViewModel.syncPluginActionQuickActions() {
 
 // ---------------------------------------------------------------- 声明式参数表单
 
-private var pluginFormLoadSeq = 0L
-
 internal fun PaintViewModel.openPluginForm(
     id: String,
     paramsPathOverride: String? = null,
@@ -513,8 +576,8 @@ internal fun PaintViewModel.openPluginForm(
         PluginRepository.saveParamValues(prefs, prevStoreId, pluginFormValues)
     }
     val plugin = installedPlugins.find { it.id == id } ?: return
-    val seq = ++pluginFormLoadSeq
-    pluginFormLoadingStoreId = storeId
+    val seq = ++pluginManagerState.pluginFormLoadSeq
+    pluginManagerState.pluginFormLoadingStoreId = storeId
     viewModelScope.launch(Dispatchers.IO) {
         val schema = if (paramsPathOverride != null) {
             PluginRepository.loadParamsFromPath(plugin, paramsPathOverride)
@@ -523,8 +586,8 @@ internal fun PaintViewModel.openPluginForm(
         }
         val values = PluginRepository.loadParamValues(prefs, storeId, schema)
         withContext(Dispatchers.Main) {
-            if (seq != pluginFormLoadSeq) return@withContext
-            pluginFormLoadingStoreId = null
+            if (seq != pluginManagerState.pluginFormLoadSeq) return@withContext
+            pluginManagerState.pluginFormLoadingStoreId = null
             pluginFormPluginId = id
             pluginFormStoreId = storeId
             pluginFormSchema = schema
@@ -549,22 +612,21 @@ internal fun PaintViewModel.updatePluginFormValue(key: String, value: PluginPara
 }
 
 /** 滑块拖动期高频改值, 落盘做 400ms 防抖; 按 storeId 分别计时, 不同面板/对话框互不冲掉 */
-private val pluginParamPersistRunnables = HashMap<String, Runnable>()
 
 internal fun PaintViewModel.schedulePluginParamPersist(storeId: String, values: Map<String, PluginParamValue>) {
     if (!isAppContextReady()) return
-    pluginParamPersistRunnables.remove(storeId)?.let { mainHandler.removeCallbacks(it) }
+    pluginManagerState.pluginParamPersistRunnables.remove(storeId)?.let { mainHandler.removeCallbacks(it) }
     val r = Runnable {
-        pluginParamPersistRunnables.remove(storeId)
+        pluginManagerState.pluginParamPersistRunnables.remove(storeId)
         if (isAppContextReady()) PluginRepository.saveParamValues(prefs, storeId, values)
     }
-    pluginParamPersistRunnables[storeId] = r
+    pluginManagerState.pluginParamPersistRunnables[storeId] = r
     mainHandler.postDelayed(r, 400)
 }
 
 /** 立即落盘某个 store 的待写值 (关闭表单/面板/对话框时调用, 防丢最后一次拖动) */
 internal fun PaintViewModel.flushPluginParamPersist(storeId: String) {
-    pluginParamPersistRunnables.remove(storeId)?.let {
+    pluginManagerState.pluginParamPersistRunnables.remove(storeId)?.let {
         mainHandler.removeCallbacks(it)
         it.run()
     }
@@ -572,16 +634,16 @@ internal fun PaintViewModel.flushPluginParamPersist(storeId: String) {
 
 /** 丢弃某个 store 的待写值 (随后由调用方直接写入新值) */
 internal fun PaintViewModel.cancelPluginParamPersist(storeId: String) {
-    pluginParamPersistRunnables.remove(storeId)?.let { mainHandler.removeCallbacks(it) }
+    pluginManagerState.pluginParamPersistRunnables.remove(storeId)?.let { mainHandler.removeCallbacks(it) }
 }
 
 internal fun PaintViewModel.hasPendingPluginParamPersist(storeId: String): Boolean =
-    pluginParamPersistRunnables.containsKey(storeId)
+    pluginManagerState.pluginParamPersistRunnables.containsKey(storeId)
 
 /** 立即落盘所有待写值 (插件升级/卸载等要清空表单的场景) */
 internal fun PaintViewModel.flushAllPluginParamPersist() {
-    val pending = pluginParamPersistRunnables.values.toList()
-    pluginParamPersistRunnables.clear()
+    val pending = pluginManagerState.pluginParamPersistRunnables.values.toList()
+    pluginManagerState.pluginParamPersistRunnables.clear()
     pending.forEach {
         mainHandler.removeCallbacks(it)
         it.run()
@@ -600,8 +662,8 @@ internal fun PaintViewModel.resetPluginFormValues() {
 }
 
 internal fun PaintViewModel.closePluginForm() {
-    pluginFormLoadSeq++
-    pluginFormLoadingStoreId = null
+    pluginManagerState.pluginFormLoadSeq++
+    pluginManagerState.pluginFormLoadingStoreId = null
     val id = pluginFormPluginId
     val storeId = pluginFormStoreId ?: id
     if (storeId != null) {
@@ -639,7 +701,7 @@ internal fun PaintViewModel.importPluginPalette(id: String) {
                 createNewPalette(p.name, p.colors)
             }
             PluginDiagnostics.log("palette.import", "id" to id, "count" to palettes.size)
-            showActionToast(R.string.plugin_palette_imported, null, palettes.size)
+            showPluralToast(R.plurals.plugin_palette_imported, null, palettes.size, palettes.size)
         }
     }
 }
@@ -693,12 +755,12 @@ internal fun PaintViewModel.importPluginGradients(id: String) {
                 )
             }.filter { (it.nameStr to it.stops) !in existingKeys }
             if (added.isEmpty()) {
-                showActionToast(R.string.plugin_gradient_imported, null, 0)
+                showPluralToast(R.plurals.plugin_gradient_imported, null, 0, 0)
                 return@withContext
             }
             GradientPresetManager.saveUserPresets(appContext, existing + added)
             PluginDiagnostics.log("gradient.import", "id" to id, "count" to added.size)
-            showActionToast(R.string.plugin_gradient_imported, null, added.size)
+            showPluralToast(R.plurals.plugin_gradient_imported, null, added.size, added.size)
         }
     }
 }
@@ -733,7 +795,7 @@ internal fun PaintViewModel.importPluginPatterns(id: String) {
                 showActionToast(R.string.plugin_pattern_import_failed)
             } else {
                 PluginDiagnostics.log("pattern.import", "id" to id, "count" to imported)
-                showActionToast(R.string.plugin_pattern_imported, null, imported)
+                showPluralToast(R.plurals.plugin_pattern_imported, null, imported, imported)
             }
         }
     }
@@ -802,7 +864,7 @@ internal fun PaintViewModel.importPluginBrushes(id: String) {
 internal fun PaintViewModel.openPluginDetail(id: String) {
     pluginDetailId = id
     pluginDetailReadme = null
-    val seq = ++pluginDetailLoadSeq
+    val seq = ++pluginManagerState.pluginDetailLoadSeq
     val plugin = installedPlugins.find { it.id == id }
     val localized = pluginTexts[id]
     val hasReadme = plugin != null && !plugin.isBroken &&
@@ -815,7 +877,7 @@ internal fun PaintViewModel.openPluginDetail(id: String) {
     viewModelScope.launch(Dispatchers.IO) {
         val text = PluginRepository.loadReadme(plugin!!, localized)
         withContext(Dispatchers.Main) {
-            if (seq != pluginDetailLoadSeq || pluginDetailId != id) return@withContext
+            if (seq != pluginManagerState.pluginDetailLoadSeq || pluginDetailId != id) return@withContext
             pluginDetailReadme = text
             pluginDetailReadmeLoading = false
         }
@@ -823,7 +885,7 @@ internal fun PaintViewModel.openPluginDetail(id: String) {
 }
 
 internal fun PaintViewModel.closePluginDetail() {
-    pluginDetailLoadSeq++
+    pluginManagerState.pluginDetailLoadSeq++
     pluginDetailId = null
     pluginDetailReadme = null
     pluginDetailReadmeLoading = false
@@ -985,8 +1047,11 @@ internal fun PaintViewModel.appendPluginConsoleOutput(text: String) {
  * 挂接点: loadProject after / performGoHomeNow / startPainting / onCleared
  */
 internal fun PaintViewModel.resetPluginRuntimeState() {
+    pluginShortcutsState.pendingHoldReleaseTask = null
+    pluginShortcutsState.activePluginHolds.clear()
+    pluginListenersState.listenerLastDispatchedMs.clear()
     closePluginForm()
-    pendingPermissionPromptIds.clear()
+    pluginManagerState.pendingPermissionPromptIds.clear()
     pluginPermissionPrompt = null
     pluginUninstallPrompt = null
     pluginInstallError = null
@@ -994,6 +1059,8 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     NetJobRegistry.cancelAll(this, "document changed")
     JobScheduler.cancelAll("document changed")
     PluginOverlayState.clear()
+    PluginPointerTracker.clear()
+    pluginInput.reset()
     // 笔画事件缓冲同样跨文档: 不清会让新文档的插件读到上一份文档的笔迹坐标, 且 seq 不复位会让插件保存的 since 静默丢事件
     PluginStrokeEvents.clear()
     // 事件缓冲是应用级: 换文档即清空, 避免上一个文档的事件 (含文件名) 被下一个文档里的插件读到
@@ -1004,6 +1071,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     closePluginDetail()
     pluginBrushImportBusy = false
     pluginPanelSurfaces = emptyMap()
+    releasePluginHomeWidgetSurfaces()
     closePluginDialog()
     clearAllPendingSurfaceActions()
     PluginSurfaceSandbox.destroyAll()
@@ -1132,4 +1200,40 @@ private fun PaintViewModel.pruneUpgradedPluginEntries(plugin: InstalledPlugin) {
 
 internal fun PaintViewModel.teardownPluginRuntimes() {
     teardownPluginFilterSession()
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginManagerState {
+    var pluginManagerOpen: Boolean by mutableStateOf(false)
+    var installedPlugins: List<InstalledPlugin> by mutableStateOf(emptyList())
+    var pluginIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+    var pluginTexts: Map<String, PluginLocalizedText> by mutableStateOf(emptyMap())
+    var pluginImportBusy: Boolean by mutableStateOf(false)
+    var pluginInstallError: PluginInstallFailure? by mutableStateOf(null)
+    var pluginPermissionPrompt: InstalledPlugin? by mutableStateOf(null)
+    var pluginUninstallPrompt: InstalledPlugin? by mutableStateOf(null)
+    var pluginDetailId: String? by mutableStateOf(null)
+    var pluginDetailReadme: String? by mutableStateOf(null)
+    var pluginDetailReadmeLoading: Boolean by mutableStateOf(false)
+    var pluginLogOpen: Boolean by mutableStateOf(false)
+    var pluginLogText: String by mutableStateOf("")
+    var pluginBrushImportBusy: Boolean by mutableStateOf(false)
+    var pluginUpgradeRevision: Int by mutableIntStateOf(0)
+    var pluginConsoleOpen: Boolean by mutableStateOf(false)
+    var pluginConsoleInput: String by mutableStateOf("")
+    var pluginConsoleOutput: String by mutableStateOf("")
+    var pluginConsoleBusy: Boolean by mutableStateOf(false)
+    var pluginConsolePluginId: String? by mutableStateOf(null)
+    var pluginConsoleUnbound: Boolean by mutableStateOf(false)
+    var pluginFormPluginId: String? by mutableStateOf(null)
+    var pluginFormStoreId: String? by mutableStateOf(null)
+    var pluginFormDialogId: String? by mutableStateOf(null)
+    var pluginFormSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
+    var pluginFormValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
+    val pendingPermissionPromptIds = ArrayDeque<String>()
+    var pluginDetailLoadSeq = 0L
+    var pluginRefreshSeq = 0L
+    var pluginFormLoadingStoreId: String? = null
+    var pluginFormLoadSeq = 0L
+    val pluginParamPersistRunnables = HashMap<String, Runnable>()
 }

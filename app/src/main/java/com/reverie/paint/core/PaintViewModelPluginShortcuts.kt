@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.reverie.paint.R
 import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.PluginEvents
+import com.reverie.paint.core.plugin.PluginPointerTracker
 import com.reverie.paint.model.ALL_SHORTCUT_DEFINITIONS
 import com.reverie.paint.model.PLUGIN_SHORTCUT_ID_PREFIX
 import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_ACTION
@@ -27,17 +29,22 @@ import com.reverie.paint.model.parsePluginShortcutId
 import com.reverie.paint.model.pluginShortcutBelongsToPlugin
 import com.reverie.paint.model.pluginShortcutId
 import com.reverie.paint.model.resolvePluginDefaultKeys
+import com.reverie.paint.model.resolvePluginPanelAnchorOrigin
 import com.reverie.paint.model.resolveShortcutKeys
 import com.reverie.paint.model.setDynamicShortcutDefinitions
 import com.reverie.paint.model.plugin.PluginAction
 import com.reverie.paint.model.plugin.PluginDialogDef
+import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.model.plugin.PluginPanelDef
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginToolDef
 import com.reverie.paint.model.plugin.PluginType
+import org.json.JSONObject
 
 /** 动态插件快捷键修订号: 每次 [syncPluginShortcuts] 更新后递增, 驱动设置页重组 */
-internal var PaintViewModel.pluginShortcutsRevision: Int by mutableIntStateOf(0)
+internal var PaintViewModel.pluginShortcutsRevision: Int
+    get() = pluginShortcutsState.pluginShortcutsRevision
+    set(value) { pluginShortcutsState.pluginShortcutsRevision = value }
 
 // 接通 manifest 推荐快捷键与 i18n 条目本地化名称
 private fun pluginSuggestedShortcut(action: PluginAction): String? = action.shortcut
@@ -109,6 +116,8 @@ internal fun PaintViewModel.syncPluginShortcuts() {
                             section = ShortcutSection.PLUGIN_ACTIONS,
                             nameRes = R.string.shortcut_section_plugin_actions,
                             defaultKeys = acceptSuggested(pluginSuggestedShortcut(action)),
+                            holdAction = action.mode == PluginManifest.ACTION_MODE_HOLD,
+                            stylusBindable = action.stylus,
                             dynamicLabel = "$pluginTitle · $actionTitle",
                         ),
                     )
@@ -123,6 +132,8 @@ internal fun PaintViewModel.syncPluginShortcuts() {
                                 section = ShortcutSection.PLUGIN_TOOLS,
                                 nameRes = R.string.shortcut_section_plugin_tools,
                                 defaultKeys = acceptSuggested(pluginSuggestedShortcut(tool)),
+                                holdTemporary = tool.holdTemporary,
+                                stylusBindable = tool.stylus,
                                 dynamicLabel = "$pluginTitle · $toolTitle",
                             ),
                         )
@@ -137,6 +148,8 @@ internal fun PaintViewModel.syncPluginShortcuts() {
                             section = ShortcutSection.PLUGIN_PANELS,
                             nameRes = R.string.shortcut_section_plugin_panels,
                             defaultKeys = acceptSuggested(pluginSuggestedShortcut(panel)),
+                            holdAction = panel.holdMode,
+                            stylusBindable = panel.stylus,
                             dynamicLabel = "$pluginTitle · $panelTitle",
                         ),
                     )
@@ -150,6 +163,7 @@ internal fun PaintViewModel.syncPluginShortcuts() {
                             section = ShortcutSection.PLUGIN_DIALOGS,
                             nameRes = R.string.shortcut_section_plugin_dialogs,
                             defaultKeys = acceptSuggested(pluginSuggestedShortcut(dialog)),
+                            stylusBindable = dialog.stylus,
                             dynamicLabel = "$pluginTitle · $dialogTitle",
                         ),
                     )
@@ -251,13 +265,213 @@ internal fun PaintViewModel.executePluginShortcutAction(id: String): Boolean {
     }
 }
 
-/** 卸载插件时移除该插件所有 `plugin_sc:*:<pluginId>` 持久化快捷键绑定 */
+/** 卸载插件时移除该插件所有 `plugin_sc:*:<pluginId>` 持久化快捷键绑定与笔身按键绑定 */
 internal fun PaintViewModel.cleanupUninstalledPluginShortcuts(pluginId: String) {
     if (pluginId.isBlank()) return
     val remaining = shortcutBindings.filterKeys { !pluginShortcutBelongsToPlugin(it, pluginId) }
     if (remaining.size != shortcutBindings.size) {
         shortcutBindings = remaining
         saveShortcuts()
+    }
+    cleanupStylusPluginBindings(pluginId)
+}
+
+// ---------------------------------------------------------------- 插件快捷键 Press-and-Hold 状态机
+
+internal data class ActivePluginHold(
+    val shortcutId: String,
+    val sourceKey: String,
+    val startMs: Long,
+    val kind: String,
+    val pluginId: String,
+    val itemId: String,
+    val releaseEntry: String? = null,
+    val panelKey: String? = null,
+    val priorPanelOpen: Boolean = false,
+    val priorPanelCollapsed: Boolean = false,
+)
+
+private fun PaintViewModel.buildHoldPointerPayload(): JSONObject {
+    val density = if (isAppContextReady()) {
+        appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
+    } else {
+        1f
+    }
+    return PluginPointerTracker.snapshot(density, floatingHostWidthPx, floatingHostHeightPx)
+}
+
+internal fun PaintViewModel.isPluginHoldShortcut(id: String): Boolean {
+    if (!id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) return false
+    val ref = parsePluginShortcutId(id) ?: return false
+    val plugin = installedPlugins.find { it.id == ref.pluginId } ?: return false
+    if (plugin.isBroken || !plugin.enabled) return false
+    val manifest = plugin.manifest ?: return false
+    return when (ref.kind) {
+        PLUGIN_SHORTCUT_KIND_ACTION -> {
+            val action = manifest.actions.firstOrNull { it.id == ref.itemId } ?: return false
+            action.mode == PluginManifest.ACTION_MODE_HOLD
+        }
+        PLUGIN_SHORTCUT_KIND_PANEL -> {
+            val panel = manifest.panels.firstOrNull { it.id == ref.itemId } ?: return false
+            panel.holdMode
+        }
+        else -> false
+    }
+}
+
+internal fun PaintViewModel.beginPluginHoldShortcut(id: String, sourceKey: String): Boolean {
+    if (pluginShortcutsState.activePluginHolds.containsKey(sourceKey)) return true
+    val ref = parsePluginShortcutId(id) ?: return false
+    val plugin = installedPlugins.find { it.id == ref.pluginId } ?: return false
+    if (plugin.isBroken || !plugin.enabled) return false
+    val manifest = plugin.manifest ?: return false
+    val itemId = ref.itemId ?: return false
+    val now = android.os.SystemClock.uptimeMillis()
+
+    return when (ref.kind) {
+        PLUGIN_SHORTCUT_KIND_ACTION -> {
+            if (manifest.type != PluginType.SCRIPT_JS) return false
+            val action = manifest.actions.firstOrNull { it.id == itemId } ?: return false
+            if (action.mode != PluginManifest.ACTION_MODE_HOLD) return false
+            pluginShortcutsState.activePluginHolds[sourceKey] = ActivePluginHold(
+                shortcutId = id,
+                sourceKey = sourceKey,
+                startMs = now,
+                kind = PLUGIN_SHORTCUT_KIND_ACTION,
+                pluginId = ref.pluginId,
+                itemId = itemId,
+                releaseEntry = action.onRelease ?: action.entry,
+            )
+            PluginEvents.post("shortcut.down", id)
+            val payload = JSONObject()
+                .put("phase", "down")
+                .put("actionId", itemId)
+                .put("shortcutId", id)
+                .put("source", sourceKey)
+                .put("pointer", buildHoldPointerPayload())
+                .toString()
+            runPluginScript(
+                id = ref.pluginId,
+                entry = action.entry,
+                paramsJsonProvider = { payload },
+                onEnvelope = { _, _ -> },
+                silentBusy = true,
+            )
+            true
+        }
+
+        PLUGIN_SHORTCUT_KIND_PANEL -> {
+            if (manifest.type != PluginType.SCRIPT_JS) return false
+            val panel = manifest.panels.firstOrNull { it.id == itemId } ?: return false
+            if (!panel.holdMode) return false
+            val key = pluginPanelKey(ref.pluginId, itemId)
+            ensurePluginPanelStateLoaded()
+            val wasOpen = key in openPluginPanelKeys
+            val wasCollapsed = key in pluginPanelCollapsed
+            pluginShortcutsState.activePluginHolds[sourceKey] = ActivePluginHold(
+                shortcutId = id,
+                sourceKey = sourceKey,
+                startMs = now,
+                kind = PLUGIN_SHORTCUT_KIND_PANEL,
+                pluginId = ref.pluginId,
+                itemId = itemId,
+                panelKey = key,
+                priorPanelOpen = wasOpen,
+                priorPanelCollapsed = wasCollapsed,
+            )
+            PluginEvents.post("shortcut.down", id)
+            val anchor = panel.holdAnchor ?: "cursor"
+            if (anchor == "cursor" || anchor == "center") {
+                val density = if (isAppContextReady()) {
+                    appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
+                } else {
+                    1f
+                }
+                val hostW = floatingHostWidthPx.takeIf { it > 0f } ?: 1280f
+                val hostH = floatingHostHeightPx.takeIf { it > 0f } ?: 800f
+                val wDp = (pluginPanelSizes[key]?.first?.takeIf { it > 0 } ?: panel.width ?: 212)
+                val hDp = (pluginPanelSizes[key]?.second?.takeIf { it > 0 } ?: panel.height ?: 240)
+                val origin = resolvePluginPanelAnchorOrigin(
+                    anchor = anchor,
+                    x = null,
+                    y = null,
+                    unit = "dp",
+                    offsetXDp = 0f,
+                    offsetYDp = 0f,
+                    cursorPx = PluginPointerTracker.latestScreenPos(),
+                    panelWidthPx = wDp * density,
+                    panelHeightPx = (hDp + 24) * density,
+                    hostWidthPx = hostW,
+                    hostHeightPx = hostH,
+                    density = density,
+                )
+                setPluginPanelPosition(key, origin.first, origin.second)
+            }
+            if (wasCollapsed) setPluginPanelCollapsed(key, false)
+            openPluginPanel(key)
+            true
+        }
+
+        else -> false
+    }
+}
+
+internal fun PaintViewModel.endPluginHoldShortcut(sourceKey: String): Boolean {
+    val hold = pluginShortcutsState.activePluginHolds.remove(sourceKey) ?: return false
+    val heldMs = (android.os.SystemClock.uptimeMillis() - hold.startMs).coerceAtLeast(0L)
+    PluginEvents.post("shortcut.up", hold.shortcutId)
+
+    when (hold.kind) {
+        PLUGIN_SHORTCUT_KIND_PANEL -> {
+            val key = hold.panelKey ?: return true
+            if (!hold.priorPanelOpen) {
+                closePluginPanel(key)
+            } else if (hold.priorPanelCollapsed) {
+                setPluginPanelCollapsed(key, true)
+            }
+        }
+
+        PLUGIN_SHORTCUT_KIND_ACTION -> {
+            val entry = hold.releaseEntry ?: return true
+            val dispatchRelease = {
+                val payload = JSONObject()
+                    .put("phase", "up")
+                    .put("actionId", hold.itemId)
+                    .put("shortcutId", hold.shortcutId)
+                    .put("source", hold.sourceKey)
+                    .put("heldMs", heldMs)
+                    .put("pointer", buildHoldPointerPayload())
+                    .toString()
+                runPluginScript(
+                    id = hold.pluginId,
+                    entry = entry,
+                    paramsJsonProvider = { payload },
+                    onEnvelope = { _, _ -> },
+                    silentBusy = true,
+                )
+            }
+            if (pluginScriptBusy) {
+                pluginShortcutsState.pendingHoldReleaseTask = dispatchRelease
+            } else {
+                dispatchRelease()
+            }
+        }
+    }
+    return true
+}
+
+internal fun PaintViewModel.drainPendingPluginHoldReleases() {
+    val task = pluginShortcutsState.pendingHoldReleaseTask ?: return
+    if (pluginScriptBusy) return
+    pluginShortcutsState.pendingHoldReleaseTask = null
+    task()
+}
+
+internal fun PaintViewModel.releaseAllPluginHoldShortcuts() {
+    if (pluginShortcutsState.activePluginHolds.isEmpty()) return
+    val keys = pluginShortcutsState.activePluginHolds.keys.toList()
+    for (k in keys) {
+        endPluginHoldShortcut(k)
     }
 }
 
@@ -321,4 +535,11 @@ internal fun PaintViewModel.pruneUpgradedPluginShortcuts(plugin: InstalledPlugin
         return true
     }
     return false
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginShortcutsState {
+    var pluginShortcutsRevision: Int by mutableIntStateOf(0)
+    val activePluginHolds = LinkedHashMap<String, ActivePluginHold>()
+    var pendingHoldReleaseTask: (() -> Unit)? = null
 }

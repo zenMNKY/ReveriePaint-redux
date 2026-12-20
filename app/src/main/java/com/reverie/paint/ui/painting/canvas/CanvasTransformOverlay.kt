@@ -20,6 +20,10 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.TransformMode
+import com.reverie.paint.core.TransformState
+import com.reverie.paint.core.MlsWarp
+import com.reverie.paint.core.tfHandles
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.TransformPreviewGeometry
@@ -75,7 +79,7 @@ internal fun DrawScope.drawTransformPreview(
         val height = bmpHeight.toInt()
     }
                 // Draw transform preview
-                val previewBmp = vm.transformPreviewBitmap
+                val previewBmp = vm.transformSession.previewBitmap
                 @Suppress("UNUSED_VARIABLE")
                 val puppetVer = tfState.puppetMeshVersion
                 if (tool != Tool.TRANSFORM || !tfState.active || tfState.mode != TransformMode.DISTORT || previewBmp == null) {

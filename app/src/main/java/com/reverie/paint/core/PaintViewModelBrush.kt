@@ -32,7 +32,6 @@ import java.io.File
 import org.json.JSONObject
 import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -535,18 +534,6 @@ import kotlinx.coroutines.withContext
         }
     }
 
-    internal fun PaintViewModel.resetBrushParams() {
-        val index = brushPresetIndex
-        // 没有选中预设时什么也没重置，不弹「已重置」（否则是假反馈）
-        val preset = brushPresets.firstOrNull { it.index == index } ?: return
-        BrushStoreVm.reset(this, preset.id)
-        android.widget.Toast.makeText(
-            appContext,
-            appContext.getString(R.string.brush_reset_toast),
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
-    }
-
     /** Check if a brush preset has modified parameters */
     internal fun PaintViewModel.isBrushModified(id: String): Boolean {
         @Suppress("UNUSED_VARIABLE")
@@ -556,6 +543,7 @@ import kotlinx.coroutines.withContext
 
     /** Capture initial parameter snapshot when opening Brush Studio */
     internal fun PaintViewModel.captureBrushStudioSnapshot() {
+        brushStudioInitial = null
         val preset = brushPresets.firstOrNull { it.index == brushPresetIndex } ?: return
         brushStudioInitial = BrushStoreVm.captureStudio(preset.id, BrushStoreVm.VmFlushHost(this), toolBrushStates, memoryToolId())
         brushStudioInitialKppBytes = null
@@ -587,28 +575,28 @@ import kotlinx.coroutines.withContext
     }
 
     /** Revert parameters (overrides + this tool's size/opacity/flow memory) to the state when Brush Studio was entered */
-    internal fun PaintViewModel.revertBrushStudioSnapshot(): Boolean {
-        val preset = brushPresets.firstOrNull { it.index == brushPresetIndex } ?: return false
+    internal fun PaintViewModel.revertBrushStudioSnapshot(onComplete: (Boolean) -> Unit) {
+        val id = brushPresets.firstOrNull { it.index == brushPresetIndex }?.id
         val initial = brushStudioInitial
-        if (initial != null) {
-            BrushStoreVm.revertStudio(preset.id, initial, toolBrushStates)?.let {
-                toolBrushStates = it
-                persistToolBrushStates()
+        if (id == null || initial == null || initial.presetId != id) return onComplete(false)
+        val states = toolBrushStates
+        viewModelScope.launch {
+            val restored = withContext(Dispatchers.IO) { BrushStoreVm.revertStudio(id, initial, states) }
+            if (restored == null) return@launch onComplete(false)
+            // A tool switch during I/O must not roll back any other brush's memory.
+            toolBrushStates = if (toolBrushStates === states) restored else initial.restoreMemory(toolBrushStates)
+            persistToolBrushStates()
+            if (brushPresets.any { it.index == brushPresetIndex && it.id == id }) {
+                brushDynamicOptions.clear()
+                selectBrushPreset(brushPresetIndex)
             }
+            onComplete(true)
         }
-        brushDynamicOptions.clear()
-        selectBrushPreset(preset.index)
-        return true
     }
 
-    /** Reset a brush preset back to factory default parameters */
-    internal fun PaintViewModel.resetBrushPresetToDefault(presetId: String) {
-        BrushStoreVm.reset(this, presetId)
-        android.widget.Toast.makeText(
-            appContext,
-            appContext.getString(R.string.brush_reset_toast),
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
+    /** Reset a brush preset back to factory default parameters. */
+    internal fun PaintViewModel.resetBrushPresetToDefault(presetId: String, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch { onComplete(BrushStoreVm.reset(this@resetBrushPresetToDefault, presetId)) }
     }
 
     /** Share a brush preset (.kpp or .bundle if it has custom tip) via system share sheet */
@@ -798,6 +786,11 @@ import kotlinx.coroutines.withContext
             rememberToolParamSnapshot()
         }
         com.reverie.paint.core.brushstore.BrushApply.applyLive(com.reverie.paint.core.brushstore.ControlId.SIZE, clamped)
+        com.reverie.paint.core.plugin.PluginEvents.postThrottled(
+            "brush.sizeChanged",
+            String.format(java.util.Locale.US, "%.2f", clamped),
+            80L,
+        )
     }
 
     internal fun PaintViewModel.commitColorCompareBaseline() {
@@ -879,6 +872,11 @@ import kotlinx.coroutines.withContext
             rememberToolParamSnapshot()
         }
         com.reverie.paint.core.brushstore.BrushApply.applyLive(com.reverie.paint.core.brushstore.ControlId.OPACITY, v)
+        com.reverie.paint.core.plugin.PluginEvents.postThrottled(
+            "brush.opacityChanged",
+            String.format(java.util.Locale.US, "%.3f", v),
+            80L,
+        )
     }
 
     /** Reload all brush presets from filesDir and update Compose state */
@@ -900,6 +898,7 @@ import kotlinx.coroutines.withContext
                 if (rank.isEmpty()) list.toList()
                 else list.toList().sortedBy { rank[it.id] ?: (rank.size + it.index) }
             cachedToolPresetSizes.clear()
+            com.reverie.paint.core.brushstore.BrushApply.invalidateNativeMetaCache()
             brushPresets = ordered
             brushPresetsLoaded = true
             if (ordered.isNotEmpty()) {
@@ -968,17 +967,20 @@ import kotlinx.coroutines.withContext
     }
 
     /** 删除指定笔刷 (内置笔刷不可删除) */
-    internal fun PaintViewModel.deleteBrushPreset(presetIndex: Int): Boolean {
+    internal fun PaintViewModel.deleteBrushPreset(
+        presetIndex: Int,
+        onComplete: (Boolean) -> Unit = {},
+    ): Boolean {
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
         // Native-table index (BrushPresetInfo.index), not list position.
         val preset = brushPresets.firstOrNull { it.index == presetIndex } ?: return false
         if (preset.isBuiltIn) {
             return false // 内置笔刷禁止删除
         }
-        val job = purgeBrushPresets(listOf(preset))
         viewModelScope.launch {
-            job?.join()
-            reloadBrushPresets()
+            val deleted = purgeBrushPresets(listOf(preset))
+            if (deleted > 0) reloadBrushPresets()
+            onComplete(deleted == 1)
         }
         return true
     }
@@ -987,39 +989,33 @@ import kotlinx.coroutines.withContext
      * 删除自定义笔刷的唯一实现（单个 / 批量 / 删组共用）：磁盘文件与库里的 identity+快照+覆盖+缩略图经
      * [com.reverie.paint.core.brushstore.BrushImportPipeline.delete]，再清按工具记忆、分组、收藏、最近、排序。调用方负责挡内置并 reload。
      */
-    private fun PaintViewModel.purgeBrushPresets(targets: List<BrushPresetInfo>): Job? {
-        if (targets.isEmpty()) return null
+    private suspend fun PaintViewModel.purgeBrushPresets(targets: List<BrushPresetInfo>): Int {
+        if (targets.isEmpty()) return 0
         val dir = ResourceDirs.presets(appContext.filesDir)
         val ids = targets.map { it.id }
-        // 磁盘删除 (含 identity JSON 序列化落盘) 与状态持久化都搬到 IO 线程:
-        // 放在主线程会让"删除笔刷组"点一下就 ANR (遥测 c1712a5b5ca0)。返回的 Job 完成后调用方才能 reload。
-        return viewModelScope.launch {
-            val deletedIds = withContext(Dispatchers.IO) {
-                ids.mapNotNull {
-                    com.reverie.paint.core.brushstore.BrushImportPipeline.delete(it, dir)
-                }.toSet()
-            }
-            val hasDeleted = deletedIds.isNotEmpty()
-            if (hasDeleted) {
-                deletedIds.forEach { BrushStrokePreviewCache.invalidate(it) }
-                // W-08：identity+快照+覆盖一起删，否则下次启动会被 materializeAll 复活
-                toolBrushStates = toolBrushStates.mapValues { (_, s) ->
-                    val nextS = if (s.presetId in deletedIds) s.copy(presetId = "", presetIndex = -1) else s
-                    nextS.copy(paramMemory = nextS.paramMemory - deletedIds)
-                }
-            }
-            userBrushGroups = userBrushGroups - deletedIds
-            favoriteBrushIds = favoriteBrushIds - deletedIds
-            recentBrushIds = recentBrushIds.filter { it !in deletedIds }
-            quickBrushOrder = quickBrushOrder.filter { it !in deletedIds }
-            brushOrder = brushOrder.filter { it !in deletedIds }
-            withContext(Dispatchers.IO) {
-                if (hasDeleted) persistToolBrushStates()
-                persistBrushPanelState()
-                saveBrushOrder()
-                saveBrushGroups()
-            }
+        val deletedIds = withContext(Dispatchers.IO) {
+            ids.mapNotNull {
+                com.reverie.paint.core.brushstore.BrushImportPipeline.delete(it, dir)
+            }.toSet()
         }
+        if (deletedIds.isEmpty()) return 0
+        deletedIds.forEach { BrushStrokePreviewCache.invalidate(it) }
+        toolBrushStates = toolBrushStates.mapValues { (_, s) ->
+            val next = if (s.presetId in deletedIds) s.copy(presetId = "", presetIndex = -1) else s
+            next.copy(paramMemory = next.paramMemory - deletedIds)
+        }
+        userBrushGroups = userBrushGroups - deletedIds
+        favoriteBrushIds = favoriteBrushIds - deletedIds
+        recentBrushIds = recentBrushIds.filter { it !in deletedIds }
+        quickBrushOrder = quickBrushOrder.filter { it !in deletedIds }
+        brushOrder = brushOrder.filter { it !in deletedIds }
+        withContext(Dispatchers.IO) {
+            persistToolBrushStates()
+            persistBrushPanelState()
+            saveBrushOrder()
+            saveBrushGroups()
+        }
+        return deletedIds.size
     }
 
     /**
@@ -1116,28 +1112,31 @@ import kotlinx.coroutines.withContext
         customBrushGroups = customBrushGroups.filter { it != name }
         categoryOrder = categoryOrder.filter { it != name }
         viewModelScope.launch {
-            job?.join()
-            withContext(Dispatchers.IO) {
-                saveBrushGroups()
-                saveCategoryOrder()
+            val deleted = purgeBrushPresets(targets)
+            // Keep the group accessible when some files could not be removed.
+            if (deleted == targets.size) {
+                userBrushGroups = userBrushGroups.filterValues { it != name }
+                customBrushGroups = customBrushGroups.filter { it != name }
+                categoryOrder = categoryOrder.filter { it != name }
+                withContext(Dispatchers.IO) {
+                    saveBrushGroups()
+                    saveCategoryOrder()
+                }
             }
             reloadBrushPresets()
+            onComplete(deleted == targets.size)
         }
-        return true
     }
 
-    /** 批量删除笔刷 (内置只读笔刷会自动跳过并保留) */
-    internal fun PaintViewModel.deleteBrushPresetsBatch(presetNames: List<String>): Int {
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return 0
-        val targets = brushPresets.filter { it.name in presetNames && !it.isBuiltIn }
-        if (targets.isEmpty()) return 0
-
-        val job = purgeBrushPresets(targets)
+    /** Batch deletion reports completed removals, excluding built-ins. */
+    internal fun PaintViewModel.deleteBrushPresetsBatch(ids: Set<String>, onComplete: (Int) -> Unit) {
+        if (BrushStoreBootstrap.readOnly) return onComplete(0)
+        val targets = brushPresets.filter { it.id in ids && !it.isBuiltIn }
         viewModelScope.launch {
-            job?.join()
-            reloadBrushPresets()
+            val deleted = purgeBrushPresets(targets)
+            if (deleted > 0) reloadBrushPresets()
+            onComplete(deleted)
         }
-        return targets.size
     }
 
     /** 批量移动笔刷到指定分组 */
@@ -1213,6 +1212,7 @@ import kotlinx.coroutines.withContext
         val presetName: String? = null,
         val groupName: String? = null,
         val count: Int = 1,
+        val groupCount: Int = 1,
     )
 
     /** 画笔包超出内存/解析预算时的统一提示 (IO 线程调用, 内部切回主线程) */
@@ -1638,39 +1638,27 @@ import kotlinx.coroutines.withContext
                         brushImportProgressIsArchive = false
                     }
                 }
-                val importedPresets = result.imported.map { it.name }
-                val presetToTagMap = result.imported.mapNotNull { imp -> imp.tag?.let { imp.name to it } }.toMap()
-                val presetToIdMap = result.imported.mapNotNull { imp -> imp.id?.let { imp.name to it } }.toMap()
-
-                if (importedPresets.isNotEmpty()) {
-                    var newCustomGroups = customBrushGroups
-                    var newUserGroups = userBrushGroups
-                    var targetFinalGroup = canonicalBrushGroupId(defaultGroupName)
-
-                    for (preset in importedPresets) {
-                        val rawTag = presetToTagMap[preset]?.trim()
-                        val validTag = rawTag?.takeIf { !isGenericBrushGroupName(it) }
-                            ?.let { canonicalBrushGroupId(it) }
-                        val tag = canonicalBrushGroupId(chosenGroup ?: validTag ?: defaultGroupName)
-                        if (!newCustomGroups.contains(tag) && tag !in BrushGroupIds.BUILT_IN &&
-                            tag !in BrushGroupIds.PINNED
-                        ) {
-                            newCustomGroups = newCustomGroups + tag
-                        }
-                        presetToIdMap[preset]?.let { newUserGroups = newUserGroups + (it to tag) }
-                        targetFinalGroup = tag
-                    }
-
+                val imported = result.imported
+                if (imported.isNotEmpty()) {
+                    val groups = importedBrushGroups(imported, chosenGroup, defaultGroupName)
+                    val distinctGroups = groups.toSet()
+                    val assignments = imported.mapIndexedNotNull { i, brush ->
+                        brush.id?.let { it to groups[i] }
+                    }.toMap()
                     withContext(Dispatchers.Main) {
-                        customBrushGroups = newCustomGroups
-                        userBrushGroups = newUserGroups
+                        customBrushGroups = customBrushGroups + distinctGroups.filter {
+                            it !in BrushGroupIds.BUILT_IN && it !in customBrushGroups
+                        }
+                        userBrushGroups = userBrushGroups + assignments
                         saveBrushGroups()
                     }
 
                     BrushImportResult(
                         success = true,
-                        presetName = importedPresets.firstOrNull(),
-                        groupName = targetFinalGroup,
+                        presetName = imported.first().name,
+                        groupName = groups.first(),
+                        count = imported.size,
+                        groupCount = distinctGroups.size,
                     )
                 } else {
                     BrushImportResult(success = false)

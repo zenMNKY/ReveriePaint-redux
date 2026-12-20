@@ -62,6 +62,7 @@ private sealed interface AllToolItem {
     data class PluginPanel(val entry: com.reverie.paint.core.PluginPanelEntry) : AllToolItem
     object PluginOverlay : AllToolItem
     object GuideLines : AllToolItem
+    object FilterLibrary : AllToolItem
 }
 
 @Composable
@@ -71,6 +72,7 @@ fun AllToolsPanel(
     onTool: (Tool) -> Unit,
     onOpenBrush: () -> Unit,
     onClose: () -> Unit,
+    onOpenFilters: ((List<Int>) -> Unit)? = null,
     opacity: Float = 0.94f,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
@@ -84,7 +86,7 @@ fun AllToolsPanel(
             it !in customSet && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
         }
         ToolGroup.entries.map { g -> g to moreTools.filter { it.group == g } }
-            .filter { it.second.isNotEmpty() }
+            .filter { it.first == ToolGroup.OTHER || it.second.isNotEmpty() }
     }
     val pinnedPlugins = remember(vm.pinnedPluginEntries) { vm.pinnedPluginEntries.toSet() }
     val pluginTools = remember(vm.pluginTools, pinnedPlugins) {
@@ -233,7 +235,12 @@ fun AllToolsPanel(
                 ) {
                     groupedTools.forEach { (group, tools) ->
                         val isViewGroup = group == ToolGroup.VIEW
-                        val itemsList = tools.map { AllToolItem.Regular(it) }
+                        val itemsList = buildList<AllToolItem> {
+                            tools.forEach { add(AllToolItem.Regular(it)) }
+                            if (group == ToolGroup.OTHER && onOpenFilters != null) {
+                                add(AllToolItem.FilterLibrary)
+                            }
+                        }
                         val chunked = itemsList.chunked(2)
 
                         if (isViewGroup) {
@@ -267,6 +274,7 @@ fun AllToolsPanel(
                                                     vm = vm,
                                                     onTool = onTool,
                                                     onOpenBrush = onOpenBrush,
+                                                    onOpenFilters = onOpenFilters,
                                                     onClose = onClose,
                                                     modifier = Modifier.weight(1f),
                                                 )
@@ -300,6 +308,7 @@ fun AllToolsPanel(
                                             vm = vm,
                                             onTool = onTool,
                                             onOpenBrush = onOpenBrush,
+                                            onOpenFilters = onOpenFilters,
                                             onClose = onClose,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -410,6 +419,7 @@ private fun AllToolCell(
     vm: PaintViewModel,
     onTool: (Tool) -> Unit,
     onOpenBrush: () -> Unit,
+    onOpenFilters: ((List<Int>) -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -417,13 +427,13 @@ private fun AllToolCell(
         is AllToolItem.Regular -> {
             val t = item.tool
             val isSelected = when (t) {
+                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
                 Tool.REFERENCE -> vm.referenceWindowOpen
                 Tool.SHORTCUT -> vm.quickActionWindowOpen
                 Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                Tool.COUNTDOWN -> vm.countdownWindowOpen
                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -523,9 +533,10 @@ private fun AllToolCell(
                     .padding(horizontal = 7.dp)
             ) {
                 if (icon != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = icon.asImageBitmap(),
+                    com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                        bitmap = icon,
                         contentDescription = toolLabel,
+                        tint = if (isSelected) Morandi.accentHi else Morandi.icon,
                         modifier = Modifier.size(17.dp),
                     )
                 } else {
@@ -576,9 +587,10 @@ private fun AllToolCell(
                     .padding(horizontal = 7.dp)
             ) {
                 if (icon != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = icon.asImageBitmap(),
+                    com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                        bitmap = icon,
                         contentDescription = toolLabel,
+                        tint = if (isSelected) Morandi.accentHi else Morandi.icon,
                         modifier = Modifier.size(17.dp),
                     )
                 } else {
@@ -691,6 +703,48 @@ private fun AllToolCell(
                 Text(
                     text = toolLabel,
                     color = if (isSelected) Morandi.accentHi else Morandi.text,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        AllToolItem.FilterLibrary -> {
+            val cellSource = remember { MutableInteractionSource() }
+            val toolLabel = stringResource(R.string.filter_library_title)
+            val isDisabled = vm.isCurrentLayerText && vm.selectedLayerIndices.isEmpty()
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier
+                    .height(34.dp)
+                    .pressScale(cellSource, pressedScale = 0.95f)
+                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .background(Morandi.panelHi.copy(alpha = 0.35f))
+                    .liquidHighlight(cellSource, Color.Unspecified, radius = 24.dp)
+                    .clickable(interactionSource = cellSource, indication = null) {
+                        val targets = vm.editTargetLayers().filter { idx ->
+                            idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                        }
+                        if (targets.isEmpty() && vm.isCurrentLayerText) {
+                            vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+                        } else {
+                            onClose()
+                            onOpenFilters?.invoke(targets)
+                        }
+                    }
+                    .padding(horizontal = 7.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_image_adjust),
+                    contentDescription = toolLabel,
+                    tint = if (isDisabled) Morandi.icon.copy(alpha = 0.35f) else Morandi.icon,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = toolLabel,
+                    color = if (isDisabled) Morandi.text.copy(alpha = 0.35f) else Morandi.text,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -324,23 +324,9 @@ int liquifyForcedPrecision()
 [[maybe_unused]] const int LIQUIFY_GROW_MAX_DABS = 512;
 
 // ---------------------------------------------------------------------------
-// Phase 6(稳定性 v2): 物化节流参数
-//
-// 真机 HUD 证据(test15): 单次 `liquify()` 调用峰值 **128.7ms**, 其中 rebase 段的同步物化
-// 126ms —— 相当于一次掉 8 帧, 是拖动期"卡顿/断触"的直接原因。现在整块物化会按行带入队,
-// 由拖动期与渲染帧按下面的时间预算分批消费。
-//   预算默认 4ms(≈1/4 帧): 单次调用不再出现 >10ms 的尖峰;
-//   `setprop debug.reverie.lqmatbudget 0` = 一键回到"整块物化"的旧行为(对照实验用)。
-// ---------------------------------------------------------------------------
-// 4ms → 6ms(test17 之后上调): 更快的消费速度 = 更短的队列寿命; 单帧代价仍 <1/2 帧,
-// 而"积压到收口点一次性消费"才是真正的尖峰来源。
+// Pace complete engine frames. Zero defers writeback to pen-up.
 const qint64 LIQUIFY_MAT_BUDGET_MS_DEFAULT = 8;
-// 行带高度: 越小越平滑, 但每带都要过一次 liquifyApplyLocked 的固定开销(选区/合成/统计)
-const int LIQUIFY_MAT_BAND_ROWS = 64;
-// 队列像素上限: 超过就先整体清空(退化为一次性物化), 防止积压无界增长
-const qint64 LIQUIFY_MAT_QUEUE_MAX_PX = 2 * 1024 * 1024;
 
-/** 分帧物化的时间预算(ms); 0 = 关闭分帧(旧行为)。 */
 qint64 liquifyMatBudgetMs()
 {
 #if defined(Q_OS_ANDROID)
@@ -378,24 +364,6 @@ bool liquifyRebaseNoFlush()
     return false;
 }
 
-// 重采样核: 默认三次卷积 (Catmull-Rom), `setprop debug.reverie.lqbilinear 1` 退回双线性。
-// 为什么换核: 每次手势都会把形变结果落回图层, 下一次手势从落盘结果重新采样 —— 双线性每
-// 过一遍抹平 0.5~1px 边缘, 涂几次线条就糊; 三次卷积单遍基本无损。
-bool liquifyBicubicRequested()
-{
-#if defined(Q_OS_ANDROID)
-    char value[PROP_VALUE_MAX] = {0};
-    if (__system_property_get("debug.reverie.lqbilinear", value) > 0 && value[0]) {
-        return QByteArray(value).toInt() == 0;
-    }
-#else
-    if (qEnvironmentVariableIsSet("REVERIE_LQ_BILINEAR")) {
-        return qgetenv("REVERIE_LQ_BILINEAR").toInt() == 0;
-    }
-#endif
-    return true;
-}
-
 // Materialize an inverse map against the gesture's immutable, tile-shared source.
 // Neither writeback bands nor preview cache windows define source boundaries.
 bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, KisPaintDeviceSP dst,
@@ -408,7 +376,6 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     float right = float(area.right()), bottom = float(area.bottom());
     // Bounds of a bilinear map attain their extrema at grid vertices. Include
     // every pixel here as the scratch offsets are also used by the sampling pass.
-    const bool bicubic = liquifyBicubicRequested();
     const int aw = area.width();
     const int ah = area.height();
     thread_local std::vector<LiquifyInverseField::Point> offsets;
@@ -418,12 +385,11 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     const int areaY = area.y();
     for (int y = 0; y < ah; ++y) {
         const float py = float(areaY + y);
-        const float psy = py + .5f;
         LiquifyInverseField::Point *rowOff = offsets.data() + size_t(y) * aw;
+        field.sampleRow(areaX, areaY + y, aw, rowOff, cache);
         for (int x = 0; x < aw; ++x) {
             const float px = float(areaX + x);
-            const auto off = field.sample(px + .5f, psy, &cache);
-            rowOff[x] = off;
+            const auto off = rowOff[x];
             if (off.x != 0.f || off.y != 0.f) {
                 const float sx = px - off.x;
                 const float sy = py - off.y;
@@ -436,7 +402,7 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     }
     // 三次卷积要 2px 邻域: 先把取样矩形外扩, 再夹到文档内 —— 否则四角会取到"透明",
     // 表现为边缘一圈半透黑边。
-    const int kernelPad = bicubic ? 2 : 1;
+    constexpr int kernelPad = 2;
     const QRect need = QRect(QPoint(int(std::floor(left)) - kernelPad, int(std::floor(top)) - kernelPad),
                              QPoint(int(std::ceil(right)) + kernelPad, int(std::ceil(bottom)) + kernelPad)) & doc;
     if (need.isEmpty()) return false;
@@ -453,7 +419,7 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     const int dxOrigin = areaX - need.x();
     const int dyOrigin = areaY - need.y();
 
-    const auto processRows = [bytes, result, offPtr, aw, needW, needH, needStride, dxOrigin, dyOrigin, ps, bicubic](
+    const auto processRows = [bytes, result, offPtr, aw, needW, needH, needStride, dxOrigin, dyOrigin, ps](
                                  int yStart, int yEnd) {
         for (int y = yStart; y < yEnd; ++y) {
             const size_t rowIdx = size_t(y) * aw;
@@ -476,47 +442,8 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
                 const float u = float(dxOrigin + x) - off.x;
                 const float v = float(srcRelY) - off.y;
                 const int ix = int(std::floor(u)), iy = int(std::floor(v));
-                if (bicubic) {
-                    if (ps == 4 && ix >= 1 && ix + 2 < needW && iy >= 1 && iy + 2 < needH) {
-                        const uint8_t *rowBase = bytes + size_t(iy - 1) * needStride + size_t(ix - 1) * 4;
-                        LiquifyPixelSampling::bicubic16RowPtr(
-                            rowBase,
-                            rowBase + needStride,
-                            rowBase + needStride * 2,
-                            rowBase + needStride * 3,
-                            u - ix, v - iy, out);
-                    } else {
-                        const uint8_t *tap[16];
-                        for (int j = 0; j < 4; ++j) {
-                            const int py = iy - 1 + j;
-                            const int cy = py < 0 ? 0 : (py >= needH ? needH - 1 : py);
-                            const uint8_t *rowPtr = bytes + size_t(cy) * needStride;
-                            for (int i = 0; i < 4; ++i) {
-                                const int px = ix - 1 + i;
-                                const int cx = px < 0 ? 0 : (px >= needW ? needW - 1 : px);
-                                tap[j * 4 + i] = rowPtr + size_t(cx) * ps;
-                            }
-                        }
-                        LiquifyPixelSampling::bicubic16(tap, u - ix, v - iy, ps, out);
-                    }
-                } else {
-                    if (ix >= 0 && ix + 1 < needW && iy >= 0 && iy + 1 < needH) {
-                        const uint8_t *r0 = bytes + size_t(iy) * needStride + size_t(ix) * ps;
-                        const uint8_t *r1 = r0 + needStride;
-                        LiquifyPixelSampling::bilinear(r0, r0 + ps, r1, r1 + ps, u - ix, v - iy, ps, out);
-                    } else {
-                        const int cx0 = ix < 0 ? 0 : (ix >= needW ? needW - 1 : ix);
-                        const int cx1 = (ix + 1) < 0 ? 0 : ((ix + 1) >= needW ? needW - 1 : (ix + 1));
-                        const int cy0 = iy < 0 ? 0 : (iy >= needH ? needH - 1 : iy);
-                        const int cy1 = (iy + 1) < 0 ? 0 : ((iy + 1) >= needH ? needH - 1 : (iy + 1));
-                        const uint8_t *r0 = bytes + size_t(cy0) * needStride;
-                        const uint8_t *r1 = bytes + size_t(cy1) * needStride;
-                        LiquifyPixelSampling::bilinear(
-                            r0 + size_t(cx0) * ps, r0 + size_t(cx1) * ps,
-                            r1 + size_t(cx0) * ps, r1 + size_t(cx1) * ps,
-                            u - ix, v - iy, ps, out);
-                    }
-                }
+                LiquifyPixelSampling::sampleBicubic(bytes, needW, needH, needStride, ps,
+                                                     ix, iy, u - ix, v - iy, out);
             }
         }
     };
@@ -935,35 +862,42 @@ void ReverieCore::liquifyEnqueueMaterialize(const QRect &rect)
 
 bool ReverieCore::liquifyDrainMaterialize(bool force)
 {
-    if (m_liquifyMatQueue.isEmpty()) return true;
+    if (m_liquifyMatQueue.isEmpty() && m_liquifyPendingDelta.isEmpty()) return true;
     if (!m_document) {
+        m_liquifyPendingDelta = QRect();
         m_liquifyMatQueue.clear();
         m_liquifyMatKeys.clear();
         return true;
     }
-    const qint64 budget = liquifyMatBudgetMs();
-    // 预算 0 = 关闭分帧物化: 队列只在抬笔/超限的 force 调用里被清空(旧行为)
-    if (!force && budget <= 0) return false;
     const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
-    QRect changed;
-    while (!m_liquifyMatQueue.isEmpty()) {
-        // Adjacent tiles on one row share a single warp/painter/composite operation.
-        // Keep the interactive quantum bounded; pen-up can consume a full row.
-        QRect band = m_liquifyMatQueue.first();
-        const int maxWidth = force ? m_document->width() : 512;
-        const int count = LiquifyMaterializeBatch::adjacentCount(m_liquifyMatQueue, maxWidth);
-        band = band.united(m_liquifyMatQueue[count - 1]);
-        for (int i = 0; i < count; ++i) {
-            const QRect &tile = m_liquifyMatQueue[i];
-            m_liquifyMatKeys.remove((qint64(tile.y()) << 32) | quint32(tile.x()));
-        }
-        m_liquifyMatQueue.remove(0, count);
-        // Warp/copy multiple bands first. Recompose once per drain, not once per
-        // 32-row chunk: no renderer can observe this engine-thread batch midway.
-        liquifyApplyLocked(band, false);
-        changed = changed.isEmpty() ? band : changed.united(band);
-        if (!force && QDateTime::currentMSecsSinceEpoch() - t0 >= budget) break;
+    if (!force) {
+        const qint64 budget = liquifyMatBudgetMs();
+        if (!budget || (m_liquifyPreview && liquifyPreviewHostDraw())) return true;
+        if (t0 - m_liquifyLastApplyMs < qMax(budget, m_liquifyApplyIntervalMs)) return false;
     }
+
+    // One engine task must complete the whole dirty set before rendering. Otherwise
+    // a line crossing a band boundary can contain two different displacement fields.
+    QRect changed;
+    const QRect pending = m_liquifyPendingDelta;
+    m_liquifyPendingDelta = QRect();
+    if (m_liquifyMatQueue.isEmpty() && LiquifyMaterializeBatch::fits(pending)) {
+        // Most strokes need just one warp, without padding to 128x32 tile boundaries.
+        changed = pending;
+        liquifyApplyLocked(pending, false);
+    } else {
+        liquifyEnqueueMaterialize(pending);
+        for (int i = 0; i < m_liquifyMatQueue.size();) {
+            const int count = LiquifyMaterializeBatch::blockCount(m_liquifyMatQueue, i);
+            const QRect block = m_liquifyMatQueue[i].united(m_liquifyMatQueue[i + count - 1]);
+            liquifyApplyLocked(block, false);
+            changed = changed.united(block);
+            i += count;
+        }
+        m_liquifyMatQueue.clear();
+        m_liquifyMatKeys.clear();
+    }
+    m_liquifyPendingDabs.clear();
     if (!changed.isEmpty() && !m_soloedNode && m_document) {
         const qint64 compositeStart = QDateTime::currentMSecsSinceEpoch();
         liquifyRecomposeProjection(changed);
@@ -972,15 +906,15 @@ bool ReverieCore::liquifyDrainMaterialize(bool force)
         s_liquifyStats[LqComposite].store(compositeMs, std::memory_order_relaxed);
         s_liquifyStats[LqTotal].store(totalMs, std::memory_order_relaxed);
         s_liquifyStats[LqAreaPx].store(qint64(changed.width()) * changed.height(), std::memory_order_relaxed);
-        m_liquifyLastApplyMs = QDateTime::currentMSecsSinceEpoch();
+        // Measure start-to-start, avoiding another full warp's worth of idle time.
+        m_liquifyLastApplyMs = t0;
         m_liquifyApplyIntervalMs = qBound<qint64>(LIQUIFY_APPLY_MIN_INTERVAL_MS, totalMs + 4, 32);
     }
-    return m_liquifyMatQueue.isEmpty();
+    return true;
 }
 
 bool ReverieCore::liquifyMaterializeTick()
 {
-    if (m_liquifyMatQueue.isEmpty()) return false;
     return !liquifyDrainMaterialize(false);
 }
 
@@ -1144,13 +1078,6 @@ void ReverieCore::liquifyEnd()
     // materialize —— 这是"预览近似、提交精确"的收口点(缺失它就会丢形变)。
     const bool previewWasOn = m_liquifyPreview;
     const QRect previewBounds = m_liquifyWorkerBounds;
-    // Flush any grid displacement that is still under the apply throttle
-    if (!m_liquifyTargets.isEmpty() && !m_liquifyPendingDelta.isNull()) {
-        liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-        m_liquifyPendingDelta = QRect();
-    }
-    // Phase 6: 抬笔收口 —— 队列必须彻底清空。此处允许一次性较大开销(没有输入在等),
-    // 但拖动期"提前物化"已把大部分位移落盘, 收口通常只剩最后几帧的量。
     liquifyDrainMaterialize(true);
     // 预览收口: 摘掉 overlay, 并让这块区域按真实文档重读一遍 —— 渲染循环只在"脏区"里重读,
     // 若不标脏, 预览像素会永远留在显示缓冲里(看起来像形变没提交, 其实只是没刷新)。
@@ -1486,7 +1413,7 @@ ReverieCore::LiquifyGridExport ReverieCore::liquifyGridExport()
 // 不 run()、不写图层、不触投影, 也能得到几何与方向正确的形变画面。**不追求画质与速度**。
 //
 // 预览用反向采样: dst(p) = src(p - offset(p)), 与 Krita 的前向多边形填充在纯平移下等价;
-// 位移场由网格点双线性插值得到(网格点就是 run() 用的同一批, 所以几何一致, 只有采样核是近似)。
+// 位移场由网格点双线性插值得到(网格点就是 run() 用的同一批, 所以几何一致, 代理分辨率下仅预览尺寸近似)。
 // ---------------------------------------------------------------------------
 void ReverieCore::liquifyPreviewCaptureLocked()
 {
@@ -1587,7 +1514,7 @@ void ReverieCore::liquifyPreviewBuildLocked()
     if (m_liquifyPreviewSrc.isEmpty() || m_liquifyPreviewOut.isEmpty()) return;
 
     const int ps = m_liquifyPreviewSrc.size() / qMax(1, b.width() * b.height());
-    if (ps <= 0) return;
+    if (ps != 4) return;
     const int prec = qMax(1, m_liquifyPrecision);
 
     // 网格点 -> 位移: 权重按 original 坐标算, 这样末尾被吸附到边界的格子也不会错位
@@ -1639,18 +1566,10 @@ void ReverieCore::liquifyPreviewBuildLocked()
             const int y0 = int(std::floor(v));
             const qreal fx = u - x0;
             const qreal fy = v - y0;
-            const quint8 transparent[4] = {0, 0, 0, 0};
-            const auto pixel = [&](int x, int y) -> const quint8 * {
-                return x >= 0 && x < bw && y >= 0 && y < bh
-                    ? src + (size_t(y) * bw + x) * ps : transparent;
-            };
-            const quint8 *p00 = pixel(x0, y0);
-            const quint8 *p10 = pixel(x0 + 1, y0);
-            const quint8 *p01 = pixel(x0, y0 + 1);
-            const quint8 *p11 = pixel(x0 + 1, y0 + 1);
             quint8 *o = out + (size_t(py) * pw + px) * 4;
             uint8_t straight[4];
-            PixelAlpha::bilinear(p00,p10,p01,p11,float(fx),float(fy),straight);
+            LiquifyPixelSampling::sampleBicubic(src, bw, bh, size_t(bw) * ps, ps,
+                                                 x0, y0, float(fx), float(fy), straight);
             PixelAlpha::toDisplay(straight,o,1);
         }
     }
@@ -2158,54 +2077,27 @@ void ReverieCore::liquifyAt(qreal fx, qreal fy, qreal tx, qreal ty, qreal streng
             // Sparse field survives rebase, but dirty pixels still need writeback.
             // Never discard an old dirty rectangle merely because an overlay is active.
             liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-            if (m_liquifyBatchRemaining == 0) liquifyDrainMaterialize(false);
             m_liquifyPendingDelta = QRect();
         }
     }
     m_liquifyPendingDelta =
         m_liquifyPendingDelta.isNull() ? dab : m_liquifyPendingDelta.united(dab);
 
-    // Throttled writeback: the grid update is cheap, the re-transform +
-    // layer copy is not - pace it adaptively and flush once at gesture end
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_liquifyBatchRemaining > 0) {
-        // Publish only after the complete batch, while retaining every subpixel dab.
-    } else if (m_liquifyPreview) {
-        if (liquifyPreviewHostDraw()) {
-            // Phase 2B: 采样在 GPU 上做 —— 引擎完全不碰像素, 只让调用方知道"网格变了"
+    // Only the complete input batch can be shown. Idle ticks also drain the
+    // last throttled delta if the stylus stops moving without lifting.
+    if (m_liquifyBatchRemaining == 0 && !ownBracket) {
+        if (m_liquifyPreview && liquifyPreviewHostDraw()) {
             if (!m_liquifyPreviewSrcRgba.isEmpty()) ++m_liquifyPreviewSeq;
         } else {
-            // Phase 2A-2: 预览态 —— 只重建低分辨率预览; 不 run()、不写图层、不触投影合成
-            liquifyPreviewBuildLocked();
+            if (m_liquifyPreview) liquifyPreviewBuildLocked();
+            const qint64 throttleT0 = QDateTime::currentMSecsSinceEpoch();
+            if (liquifyDrainMaterialize(false)) {
+                const qint64 throttleMs = QDateTime::currentMSecsSinceEpoch() - throttleT0;
+                addRebaseStat(LqrThrottleCount, 1);
+                addRebaseStat(LqrThrottleMs, throttleMs);
+                maxRebaseStat(LqrThrottleMaxMs, throttleMs);
+            }
         }
-        // Phase 6 原做法: "有预览时提前物化" —— 理由是被覆盖层盖住、用户看不见。
-        // 实测不成立: 拖动期按 **band (≤512 宽 × 32 行)** 分批落盘并逐批重组投影, 而覆盖层
-        // 只盖住自己那块, 于是同一帧里"已落盘的带"和"还在预览里的带"相邻出现 —— 快速涂时
-        // 画面像被切开一样(抬笔后预览拆掉、整体物化, 就恢复正常)。
-        //
-        // 现在: 宿主侧(GPU)预览在场时, 拖动期只攒脏区、不落盘; 抬笔/liquifyEnd 的
-        // force 排空一次性物化 (与"预览近似、提交精确"的口径一致)。
-        // 预算守卫仍在上面: 脏区并集超过预算时会先 flush 一次, 防止内存无界增长。
-        if (!m_liquifyPendingDelta.isNull() && liquifyMatBudgetMs() > 0 && !liquifyPreviewHostDraw()) {
-            liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-            const bool drained = m_liquifyBatchRemaining == 0 && liquifyDrainMaterialize(false);
-            m_liquifyPendingDelta = QRect();
-            if (drained) m_liquifyPendingDabs.clear();
-        }
-    } else if (ownBracket || now - m_liquifyLastApplyMs >= m_liquifyApplyIntervalMs) {
-        // Phase 3 埋点: 这条边是**节流**触发的物化, 与 rebase 边分开计 —— 否则会把两者混为一谈
-        const qint64 throttleT0 = QDateTime::currentMSecsSinceEpoch();
-        // Phase 6: 同样走分帧队列(预算内消费); 队列清空后才能丢弃重放列表
-        liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-        const bool drained = m_liquifyBatchRemaining == 0 && liquifyDrainMaterialize(false);
-        const qint64 throttleMs = QDateTime::currentMSecsSinceEpoch() - throttleT0;
-        addRebaseStat(LqrThrottleCount, 1);
-        addRebaseStat(LqrThrottleMs, throttleMs);
-        maxRebaseStat(LqrThrottleMaxMs, throttleMs);
-        m_liquifyPendingDelta = QRect();
-        if (drained) m_liquifyPendingDabs.clear();
-    } else if (!m_liquifyMatQueue.isEmpty()) {
-        liquifyDrainMaterialize(false);
     }
 
     // Phase 3 · Commit 1b 埋点: 记下这一次调用的成本。刻意放在 liquifyEnd() **之前** ——

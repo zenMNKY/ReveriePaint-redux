@@ -109,7 +109,7 @@ public:
     void removeLayer(int index);
     int copyLayer(int index);                            // returns new index
     int stampVisibleLayers();                            // returns new layer index
-    void clearLayer(int index);
+    bool clearLayer(int index);
     // 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片): 与 clearLayer 的语义差异见实现
     void clearLayerToTransparent(int index);
     void setCurrentLayer(int index);
@@ -130,6 +130,9 @@ public:
     void setLayerName(int index, const QString &name);
     bool layerVisible(int index) const;
     void setLayerVisible(int index, bool visible);
+    // -1: invalid/unavailable, 0: already matches, 1: applied as one undo step.
+    int applyLayerComp(const QString &states, const QString &label);
+    bool renderLayerCompPng(const QString &states, const QString &path, int maxEdge);
     bool layerLocked(int index) const;
     void setLayerLocked(int index, bool locked);
     bool layerAlphaLocked(int index) const;
@@ -190,14 +193,14 @@ public:
     void toggleSoloRawMode();
     // Keep set as layer indices (layer panel uses it to gray out hidden rows)
     QVector<int> soloKeepIndices() const;
-    // Render-time filtered composite (solo mode) - returns the composite of
-    // the soloed layer plus its ancestor groups, descendants and background
+    // Render-time filtered composite (solo mode) - updates the persistent solo
+    // projection incrementally for dirty rects (full rebuild on target/raw-mode change)
     KisPaintDeviceSP compositeSoloProjection();
     int currentLayerIndex() const { return m_currentLayer; }
     QVector<int> findLayersAtPoint(int x, int y, int radius = 4);
-    // Recursive solo composite of [startIdx, endIdx): groups composite their
-    // keep-set children into a temp device then apply their own opacity/blend
-    void compositeSoloRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &full);
+    // Recursive solo composite of [startIdx, endIdx) over dirty rect r: groups
+    // composite their keep-set children into a scratch device then apply their own opacity/blend
+    void compositeSoloRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &r);
     // Direct sub-region layer compositing for zero-latency in-stroke rendering
     struct LayerEntry;
     // excludeIdx: 合成时跳过 m_layers 里的这一项(含它的子树), -1 = 合成整摞。
@@ -740,15 +743,15 @@ public:
     void liquifyCancel();
 
     /**
-     * Phase 6(稳定性 v2): 物化节流的分帧推进点。
+     * 无新输入时继续尝试写回上次节流留下的形变。
      *
-     * 真机 HUD 证据(test15): 单次 `liquify()` 调用峰值 **128.7ms**, 其中 rebase 段的
-     * 同步物化 126ms —— 相当于一次掉 8 帧, 是拖动期"卡顿/断触"的直接原因。
-     * 现在整块物化会被拆成 64 行的行带入队, 由拖动期与渲染帧**按时间预算**
-     * (`debug.reverie.lqmatbudget`, 默认 4ms) 分批消费; 屏幕在拖动期由覆盖层预览盖住,
-     * 所以"半物化"状态对用户不可见(可用 `debug.reverie.lqmatbudget 0` 一键回到旧行为)。
+     * 引擎预览按完整脏区更新。节流发生在写回开始前，所有分块必须在同一引擎任务内完成，
+     * 否则跨越分块边界的线条会短暂错位。抬笔始终强制写回。
      *
-     * @return true = 仍有积压(调用方应继续按帧调用本方法)。
+     * debug.reverie.lqmatbudget 设定最小更新间隔（默认 8ms），0 表示只在抬笔时写回。
+     * 宿主预览独立更新，不需要调度引擎追帧。
+     *
+     * @return true 表示仍需在下一帧重试。
      */
     bool liquifyMaterializeTick();
 
@@ -874,9 +877,9 @@ private:
     void liquifyRecomposeProjection(const QRect &area);
 
     // ---- Phase 6: 物化节流(见 liquifyMaterializeTick 的说明) ----
-    /** 把一块待落盘区域按 64 行拆成行带追加进队列(超上限时先整体清空, 防积压失控)。 */
+    /** 将大块或不相交的脏区拆为 128×32 瓦片并去重。 */
     void liquifyEnqueueMaterialize(const QRect &rect);
-    /** 按预算消费队列; force = 全部消费。@return true = 队列已清空。 */
+    /** 尝试整批写回，force 跳过节流。返回 false 表示需要追帧。 */
     bool liquifyDrainMaterialize(bool force);
 
     // Phase 2A-2 预览态内部实现(见 LiquifyPreviewMeta 的公开接口说明)
@@ -1138,6 +1141,8 @@ public:
     void setBrushRatio(qreal v);
     void setBrushSharpness(qreal v);
     void setBrushRotation(qreal v);
+    bool setPigmentMixing(bool enabled);
+    bool pigmentMixing() const { return m_pigmentMixing; }
     void setBrushCompositeOp(const QString &op);
     void setBrushMirror(bool flipX, bool flipY);
     // 大笔刷最小 dab 步长保护 (性能优先, 代价是笔触密度略低)。默认开, 用户可在设置里关闭。
@@ -1430,6 +1435,9 @@ private:
     QVector<KisNodeSP> m_layerMirrorRefs;
     // 保护 m_layers / m_layerMirrorRefs 的重建与快照读取 (快照在主线程, 重建在核心线程)
     mutable std::mutex m_layerMirrorMutex;
+    // During an offscreen comp render, snapshots keep reading the original properties.
+    QVector<SoloBackup> m_layerCompMirror;
+    bool writePng(QImage img, const QString &path) const;
     // Layer thumbnail cache: keyed by node (survives index shifts from
     // add/remove/move). gen is bumped by markDirty (doc-wide ops) or
     // bumpLayerThumbGen (strokes); renderLayerThumb re-blits the cached
@@ -1483,6 +1491,16 @@ private:
     KisNode *m_soloedNode = nullptr;
     QVector<KisNode *> m_soloKeepNodes;
     bool m_soloRawMode = false;      // solo raw mode (pure color) on/off
+    KisPaintDeviceSP m_soloProjection;
+    bool m_soloProjectionValid = false;
+    const KisImage *m_soloProjectionDoc = nullptr;
+    QSize m_soloProjectionSize;
+    void invalidateSoloProjection() {
+        m_soloProjection = nullptr;
+        m_soloProjectionValid = false;
+        m_soloProjectionDoc = nullptr;
+        m_soloProjectionSize = QSize();
+    }
     int soloedIndex() const;         // current index of m_soloedNode, -1 if gone
     void computeSoloKeep();          // rebuild m_soloKeepNodes from m_layers
 
@@ -1575,8 +1593,8 @@ private:
     qint64 m_liquifyLastApplyMs = 0;
     // Union of dab influence rects not yet written back to the layer
     QRect m_liquifyPendingDelta;
-    // Phase 6: 分帧物化队列(每项 = 一个 64 行的行带, 见 liquifyMaterializeTick)。
-    // 拖动期由覆盖层预览盖住, 分批落盘对用户不可见; 抬笔/超限时强制清空。
+    // 与 m_liquifyPendingDelta 共同构成待写回区域。
+    // 相邻瓦片可以合并计算，全部完成后再更新投影。
     QVector<QRect> m_liquifyMatQueue;
     // Phase 7: 队列去重键(=(y<<32)|x)。同一行带重复入队会让队列随帧数线性膨胀,
     // 收口时一次性消费就是几百 ms 的尖峰(test17: rebase 峰值 975ms)。
@@ -1801,6 +1819,8 @@ private:
     QHash<KisNode *, StrokeParamsSnapshot> m_strokeParamsDragStarts;
 
     QColor m_strokeColor;
+    bool m_pigmentMixing = false;
+    bool m_strokePigmentMixing = false;
     qreal m_strokeOpacity = 1.0;
     // 间接绘制 (Wash 模式) 时挂到图层上的临时合成算子。KisPaintLayer::temporaryCompositeOp()
     // 是 protected 取不到, 而 compositeLayersRange 的直通快路径要知道它是不是 normal, 所以在

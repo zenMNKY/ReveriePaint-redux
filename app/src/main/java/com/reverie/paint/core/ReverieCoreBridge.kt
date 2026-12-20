@@ -146,6 +146,12 @@ object ReverieCoreBridge {
 
     external fun layerVisible(index: Int): Boolean
 
+    /** -1 failed, 0 unchanged, 1 applied as a single undo step. */
+    external fun applyLayerComp(states: String, label: String): Int
+
+    /** maxEdge = 0 for full resolution, positive for a preview. Preserves undo and redo. */
+    external fun renderLayerCompPng(states: String, path: String, maxEdge: Int): Boolean
+
     external fun currentLayerIndex(): Int
 
     external fun layerId(index: Int): Long
@@ -649,6 +655,13 @@ object ReverieCoreBridge {
     external fun setBrushSharpness(v: Double)
 
     external fun setBrushRotation(v: Double)
+
+    external fun setPigmentMixing(enabled: Boolean): Boolean
+
+    external fun pigmentMixing(): Boolean
+
+    /** Commands and display buffer belong to the scratch palette, independent of the open project. */
+    external fun processMixingPalette(buffer: FloatArray, count: Int, bitmap: Bitmap): Long
 
     external fun setBrushCompositeOp(op: String)
 
@@ -1261,8 +1274,8 @@ object ReverieCoreBridge {
     external fun copyCanvasToClipboard(cut: Boolean): Boolean
     external fun pasteCanvasClipboard(): Int
 
-    /** 清空图层像素; 对透明蒙版特判为重置全画布白 (清空=无遮罩=全部显示) */
-    external fun clearLayer(index: Int)
+    /** 清空图层或将透明蒙版重置为全透光。无改动或设备有未完成的事务时返回 false。 */
+    external fun clearLayer(index: Int): Boolean
 
     /** 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片), 分格稀疏蒙版兜底重画用;
      *  与 [clearLayer] 的语义差异: clearLayer 对透明蒙版会铺全画布白底 (等于关掉

@@ -64,7 +64,8 @@
     "subscribe": ["org.other.signal"]
   },
   "actions": [
-    { "id": "runStep", "name": "Run Step", "entry": "runStep", "description": "Execute step", "shortcut": "Ctrl+Shift+P" }
+    { "id": "runStep", "name": "Run Step", "entry": "runStep", "description": "Execute step", "shortcut": "Ctrl+Shift+P", "mode": "tap", "stylus": true },
+    { "id": "holdTool", "name": "Hold Action", "entry": "onHoldStart", "mode": "hold", "onRelease": "onHoldEnd", "shortcut": "H" }
   ],
   "tools": [
     {
@@ -74,14 +75,23 @@
       "entry": "onToolRun",
       "params": "tool_params.json",
       "shortcut": "Alt+I",
+      "holdTemporary": true,
+      "stylus": true,
       "stroke": { "onStart": "onStrokeStart", "onMove": "onStrokeMove", "onEnd": "onStrokeEnd", "intervalMs": 16 }
     }
   ],
   "panels": [
-    { "id": "mainPanel", "name": "Studio Panel", "html": "ui/panel.html", "width": 260, "height": 320 }
+    { "id": "mainPanel", "name": "Studio Panel", "html": "ui/panel.html", "width": 260, "height": 320, "holdMode": false, "stylus": true }
   ],
   "dialogs": [
-    { "id": "exportDlg", "name": "Settings", "entry": "renderDialog", "width": 320, "height": 280 }
+    { "id": "exportDlg", "name": "Settings", "entry": "renderDialog", "width": 320, "height": 280, "stylus": false }
+  ],
+  "homeWidgets": [
+    { "id": "palette", "name": "Home Palette", "description": "Quick swatches", "entry": "homePalette", "icon": "icons/palette.png" },
+    { "id": "note", "name": "Quick Note", "html": "ui/note.html", "height": 180 }
+  ],
+  "listeners": [
+    { "event": "tool.changed", "entry": "onToolChanged", "throttleMs": 120 }
   ]
 }
 ```
@@ -100,7 +110,7 @@
 | `type` | 是 | `filter_shader` / `script_js` / `pixel_wasm` / `resource_pack` |
 | `author` | 否 | `<= 100` 字符 |
 | `description` | 否 | `<= 2000` 字符 |
-| `license` | 否 | `<= 64` 字符 |
+| `license` | 否 | `<= 64` 字符，建议填 SPDX 标识（如 `MIT` / `GPL-3.0-or-later` / `Proprietary`），许可与商业边界见 [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) |
 | `homepage` | 否 | `<= 256` 字符，非空时仅允许 `http://` 或 `https://` |
 | `category` | 否 | `<= 64` 字符 |
 | `tags` | 否 | 字符串数组，`<= 8` 条，每条非空 `<= 32` 字符并自动去重 |
@@ -114,14 +124,14 @@
 |---|---|---|
 | `filter_shader` | `shader` | Fragment Shader 相对路径（如 `shaders/main.frag`），可附带 `params` |
 | `pixel_wasm` | `wasm` | WASM 模块相对路径（如 `wasm/main.wasm`），可附带 `params` |
-| `script_js` | `script` | QuickJS 脚本相对路径（如 `scripts/main.js`），可附带 `params`、`actions`、`tools`、`panels`、`dialogs`、`bus`、`models.json` |
+| `script_js` | `script` | QuickJS 脚本相对路径（如 `scripts/main.js`），可附带 `params`、`actions`、`tools`、`panels`、`dialogs`、`homeWidgets`、`bus`、`models.json` |
 | `resource_pack` | 以下至少其一 | `palette` / `gradient` / `pattern` / `brushes`（`.kpp` / `.abr` 数组，上限 `32` 条） |
 
-> 非 `script_js` 类型若声明 `tools`、`panels` 或 `dialogs` 会直接导致整份 `manifest.json` 被拒绝
+> 非 `script_js` 类型若声明 `tools`、`panels`、`dialogs` 或 `homeWidgets` 会直接导致整份 `manifest.json` 被拒绝
 
-### 2.3 `actions` / `tools` / `panels` / `dialogs` 子声明规范
+### 2.3 `actions` / `tools` / `panels` / `dialogs` / `homeWidgets` 子声明规范
 
-四类条目均最多声明 `8` 条，共享同一套可选说明与快捷键字段:
+五类条目均最多声明 `8` 条，共享同一套可选说明与快捷键字段（`homeWidgets` 不使用 `shortcut` / `stylus`）:
 
 - `id`: 必填，ASCII 标识符（`^[A-Za-z_][A-Za-z0-9_]{0,63}$`），在同数组内唯一
 - `name`: 必填，非空且 `<= 100` 字符
@@ -129,11 +139,28 @@
 - `description`: 可选，`<= 200` 字符
 - `shortcut`: 可选，`<= 64` 字符，仅限可打印 ASCII（`0x20..0x7E`）
 - `icon` / `params`: 安全相对路径，声明即校验存在性与 `PluginParamSchema`
+- `stylus`: 可选布尔值（缺省 `true`），控制该条目是否展示在手写笔侧键/隔空手势绑定器列表中
+- `actions[].mode` / `onRelease`: `mode` 可选 `"tap"`（默认）或 `"hold"`（按住触发）；仅当 `mode == "hold"` 时允许指定 `onRelease` 回调入口，松开按键/笔键或窗口失焦时自动触发收尾并传入 `heldMs` 与 `pointer`
+- `tools[].holdTemporary`: 可选布尔值（缺省 `false`），启用后支持长按快捷键临时切到该工具、松开后自动切回原工具
 - `tools[].stroke`: 可选对象 `{ "onStart", "onMove", "onEnd", "intervalMs"? }`
   - 三个回调函数名均必填且须为 ASCII 标识符
   - `intervalMs` 缺省 `32`，合法范围 `1..32`（`ms`）
-- `panels[]`: 支持 `html` 相对路径及可选 `width` (`160..420`)、`height` (`120..480`)
+- `panels[]`: 支持 `html` 相对路径及可选声明初始宽高 `width` (`160..420`)、`height` (`120..480`)（运行时可通过 `panel.setBounds` 扩展调整到 `120..560` x `96..640 dp`）；支持 `holdMode: true` + `holdAnchor` (`"cursor" | "center" | "last"`) 按住呼出、松开自动收起/关闭
 - `dialogs[]`: 支持 `html` 相对路径及可选 `width` (`220..460`)、`height` (`140..480`)
+- `homeWidgets[]`: 声明主页小组件，`entry` 与 `html` 至少给出其一（`html` 优先），`html` 可附带 `height` (`96..480`，控件树形态自适应内容高度)；`icon` 用作卡片与托盘图标；小组件键为 `plugin:<pluginId>:<widgetId>`
+
+### 2.6 `listeners` 后台粗粒度事件监听
+
+`script_js` 插件可在 `manifest.json` 顶层声明 `"listeners": [ ... ]`（需具备 `document_meta` 权限，最多 `16` 条）:
+
+手柄插件可声明 `{"event":"gamepad.axes.changed","entry":"onAxes","throttleMs":50}`。
+启用此监听后，绘画窗口会接管摇杆移动以避免同时触发系统合成的方向键。实体按键仍使用原有快捷键。
+通知是读取提示，轴值从 `gamepad.axes.get` 或 `gamepad.axes.poll` 获取。按住时可能没有新通知，连发前请重新读取当前状态。
+
+- 每条对象仅允许 `{ "event", "entry", "throttleMs"? }`:
+  - `event`: 须属于宿主事件白名单（`document.*`、`layers.changed`、`layer.activeChanged`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`tool.options.changed`、`guide.changed`、`gamepad.axes.changed`、`viewport.changed`、`history.changed`、`filter.committed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`）
+  - `entry`: ASCII 标识符，宿主在空闲时异步调用并传入 `{ event, detail, seq, pointer }`
+  - `throttleMs`: 可选整数，范围 `50..5000 ms`（缺省 `120 ms`），沙盒忙碌时静默跳过，绝不阻塞触摸与绘制热路径
 
 ### 2.4 `bus` 跨插件消息总线白名单
 
@@ -141,6 +168,16 @@
 - `bus` 仅允许 `publish` 与 `subscribe` 两个键，出现任何未知键即整包拒绝（fail-closed）
 - 主题格式白名单: `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`，长度 `<= 64`，不做 `trim`，禁止通配符 `*`、大写与空白
 - `publish` 与 `subscribe` 每项最多 `32` 个去重主题，两者互相独立，互不推导
+
+### 2.5 `settings` 独立持久化设置页
+
+插件可在 `manifest.json` 顶层声明 `"settings": { ... }`，宿主会在插件详情对话框中自动挂载「设置」标签页:
+
+- `params` / `entry` / `html` 三者至少声明其一（`entry` 与 `html` 仅限 `script_js` 插件）
+- `params`: 声明式参数表单文件路径（安全相对路径），宿主自动渲染表单、持久化到独立设置键并自带「恢复默认」按钮
+- `entry`: QuickJS 控件树入口名，交互时以 `surface == "settings"` 重入调用，适合配合 `settings.*` 接口读写自定义配置
+- `html` / `height`: 沙盒 WebView HTML 入口与可选高度（`140..480 dp`），页面内可通过 `window.reverie.invokeAsync('settings.*')` 读写持久化设置
+- 出现 `params`、`entry`、`html`、`height` 以外的未知键或非法路径时整包拒绝（`INVALID_SETTINGS`）
 
 ---
 
@@ -223,9 +260,11 @@
   "actions": { "runStep": "执行步骤" },
   "tools": { "inkHelper": "勾线助手" },
   "panels": { "mainPanel": "工作室面板" },
-  "dialogs": { "exportDlg": "导出设置" }
+  "dialogs": { "exportDlg": "导出设置" },
+  "homeWidgets": { "palette": "主页色板" }
 }
 ```
 
 - 匹配顺序: 先精确匹配完整区域标签（如 `zh-CN` / `zh-Hans`），未命中再回落语言主标签（如 `zh`），最后回落 `manifest.json` / `params.json` 原文
 - `readme` 字段若在本地化文件内覆盖，同样须通过 `PluginPathGuard` 与 `128 KiB` 大小上限校验
+- `homeWidgets` 映射的小组件 id 与 `manifest.json` 中 `homeWidgets[].id` 一致，用于主页卡片标题与编辑托盘显示

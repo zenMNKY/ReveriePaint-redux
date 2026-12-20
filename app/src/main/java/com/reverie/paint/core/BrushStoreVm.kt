@@ -9,6 +9,7 @@ import com.reverie.paint.core.brushstore.BrushApply
 import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.core.brushstore.BrushEditSession
 import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ControlClass
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -134,10 +136,40 @@ internal object BrushStoreVm {
         pendingControls[id]?.isNotEmpty() == true || id in inflightFlush
     }
 
+    /** Include slider changes still waiting for the debounce timer without forcing a reload or disk write. */
+    fun exportOverrides(id: String): BrushOverrideStore.Overrides = synchronized(lock) {
+        val saved = BrushOverrideStore.get(id)
+        val pending = pendingControls[id] ?: return saved
+        saved.copy(controls = saved.controls + pending)
+    }
+
     fun stage(vm: PaintViewModel, controlId: ControlId, v: Any) {
         val preset = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex } ?: return
         stage(preset.id, controlId, v, VmFlushHost(vm))
     }
+
+    /** Commit the three editor fields together, without marking the preset as tuned or changing its lock. */
+    fun saveMetadata(preset: BrushPresetInfo, author: String, version: String, description: String): BrushMetadata? =
+        synchronized(lock) {
+            if (preset.isBuiltIn || BrushStoreBootstrap.readOnly) return null
+            val entry = BrushStoreBootstrap.managedEntry(preset.id) ?: return null
+            if (entry.kind == BrushIdentity.Kind.BUILTIN) return null
+            val current = BrushMetadata.forPreset(preset)
+            val next = current.copy(
+                author = if (current.isAuthorLocked) current.author else author,
+                version = version,
+                description = description,
+            )
+            if (next.author.length > BrushMetadata.AUTHOR_LIMIT || version.length > BrushMetadata.VERSION_LIMIT ||
+                description.length > BrushMetadata.DESCRIPTION_LIMIT || version.isBlank() ||
+                (!next.isAuthorLocked && next.author.isBlank())
+            ) return null
+            if (next != current) {
+                val old = BrushOverrideStore.get(entry.id)
+                BrushOverrideStore.replace(entry.id, old.copy(controls = old.controls + next.controls()))
+            }
+            next
+        }
 
     fun mergeControl(id: String, controlId: ControlId, value: Any?): BrushOverrideStore.Overrides {
         val entry = resolveEntry(id)
@@ -249,17 +281,21 @@ internal object BrushStoreVm {
     fun flush(id: String, host: FlushHost? = null, onlyIfPending: Boolean = false): EffectivePresetBuilder.Result? {
         if (BrushStoreBootstrap.readOnly) return null
         val dir = presetDir() ?: return null
-        val had = synchronized(lock) {
-            persistJobs.remove(id)?.cancel()
-            val pending = pendingControls.remove(id)
-            pending?.forEach { (k, v) -> ControlId.fromKey(k)?.let { mergeControl(id, it, v) } }
-            val hadAny = !pending.isNullOrEmpty()
-            if (hadAny) inflightFlush += id
-            hadAny
-        }
-        if (onlyIfPending && !had) return null
+        var hadPending = false
         try {
-            val res = EffectivePresetBuilder.materialize(id, dir)
+            // Keep a delayed slider flush from merging stale controls in the middle of a reset.
+            val res = BrushEditSession.locked {
+                synchronized(lock) {
+                    persistJobs.remove(id)?.cancel()
+                    val pending = pendingControls.remove(id)
+                    pending?.forEach { (k, v) -> ControlId.fromKey(k)?.let { mergeControl(id, it, v) } }
+                    hadPending = !pending.isNullOrEmpty()
+                    if (hadPending) inflightFlush += id
+                }
+                if (onlyIfPending && !hadPending) return@locked null
+                EffectivePresetBuilder.materialize(id, dir)
+            }
+            if (onlyIfPending && !hadPending) return null
             if (res == null || res.written) {
                 BrushStrokePreviewCache.invalidate(id)
             }
@@ -271,7 +307,7 @@ internal object BrushStoreVm {
             }
             return res
         } finally {
-            synchronized(lock) { inflightFlush -= id }
+            if (hadPending) synchronized(lock) { inflightFlush -= id }
         }
     }
 
@@ -298,10 +334,19 @@ internal object BrushStoreVm {
      * [memory] 为 null 表示进入时该工具没有记忆条目（回滚时删除，退回出厂值）。
      */
     data class StudioSnapshot(
+        val presetId: String,
         val overrides: BrushOverrideStore.Overrides,
         val toolId: String,
         val memory: List<Double>?,
-    )
+    ) {
+        fun restoreMemory(
+            states: Map<String, PaintViewModel.ToolBrushState>,
+        ): Map<String, PaintViewModel.ToolBrushState> {
+            val state = states[toolId] ?: return states
+            val next = if (memory == null) state.paramMemory - presetId else state.paramMemory + (presetId to memory)
+            return states + (toolId to state.copy(paramMemory = next))
+        }
+    }
 
     fun captureStudio(
         id: String,
@@ -311,10 +356,11 @@ internal object BrushStoreVm {
     ): StudioSnapshot? {
         val e = BrushStoreBootstrap.managedEntry(id) ?: return null
         flush(e.id, if (hasPending(e.id)) host else null)
-        return StudioSnapshot(BrushOverrideStore.get(e.id), toolId, states[toolId]?.paramMemory?.get(e.id))
+        return StudioSnapshot(e.id, BrushOverrideStore.get(e.id), toolId, states[toolId]?.paramMemory?.get(e.id))
     }
 
     fun studioChanged(id: String, initial: StudioSnapshot, states: Map<String, PaintViewModel.ToolBrushState>): Boolean {
+        if (initial.presetId != id) return false
         val e = BrushStoreBootstrap.managedEntry(id) ?: return false
         if (states[initial.toolId]?.paramMemory?.get(e.id) != initial.memory) return true
         val cur = BrushOverrideStore.get(e.id)
@@ -329,36 +375,39 @@ internal object BrushStoreVm {
         initial: StudioSnapshot,
         states: Map<String, PaintViewModel.ToolBrushState>,
     ): Map<String, PaintViewModel.ToolBrushState>? {
-        if (BrushStoreBootstrap.readOnly) return null
+        if (initial.presetId != id || BrushStoreBootstrap.readOnly) return null
         val e = BrushStoreBootstrap.managedEntry(id) ?: return null
-        val dir = presetDir() ?: return null
-        synchronized(lock) {
-            persistJobs.remove(e.id)?.cancel()
-            pendingControls.remove(e.id)
-        }
-        BrushOverrideStore.replace(e.id, initial.overrides)
-        EffectivePresetBuilder.materialize(e.id, dir)
-        BrushStrokePreviewCache.invalidate(e.id)
+        if (!restorePreset(id, initial.overrides)) return null
         BrushDiagnostics.log("studio_revert", "id" to e.id, "controls" to initial.overrides.controls.size)
-        val s = states[initial.toolId] ?: return states
-        val mem = if (initial.memory != null) s.paramMemory + (e.id to initial.memory) else s.paramMemory - e.id
-        return states + (initial.toolId to s.copy(paramMemory = mem))
+        return initial.restoreMemory(states)
     }
 
     // ------------------------------------------------------------ 重置 / 已修改（W-06）
 
-    fun reset(vm: PaintViewModel, id: String): Boolean {
-        if (BrushStoreBootstrap.readOnly) return false
-        val e = BrushStoreBootstrap.managedEntry(id) ?: return false
+    internal fun restorePreset(id: String, overrides: BrushOverrideStore.Overrides? = null): Boolean {
         val dir = presetDir() ?: return false
-        synchronized(lock) {
-            persistJobs.remove(e.id)?.cancel()
-            pendingControls.remove(e.id)
+        val restored = BrushEditSession.locked {
+            val result = if (overrides == null) {
+                BrushEditSession.reset(id, dir)
+            } else {
+                BrushEditSession.restore(id, dir, overrides)
+            }
+            if (result == null) return@locked false
+            synchronized(lock) {
+                persistJobs.remove(id)?.cancel()
+                pendingControls.remove(id)
+            }
+            true
         }
-        BrushEditSession.reset(e.id, dir) ?: return false
-        BrushStrokePreviewCache.invalidate(e.id)
-        val pid = e.id
-        vm.toolBrushStates = vm.toolBrushStates.mapValues { (_, s) -> s.copy(paramMemory = s.paramMemory - pid) }
+        if (!restored) return false
+        BrushApply.invalidateNativeMetaCache(id)
+        BrushStrokePreviewCache.invalidate(id)
+        return true
+    }
+
+    suspend fun reset(vm: PaintViewModel, id: String): Boolean {
+        if (!withContext(Dispatchers.IO) { restorePreset(id) }) return false
+        vm.toolBrushStates = vm.toolBrushStates.mapValues { (_, s) -> s.copy(paramMemory = s.paramMemory - id) }
         vm.persistToolBrushStates()
         val preset = vm.brushPresets.firstOrNull { it.id == id }
         if (preset != null && preset.index == vm.brushPresetIndex) {

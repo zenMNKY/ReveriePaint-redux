@@ -342,14 +342,16 @@ private fun PaintViewModel.resolveGeomWithGrip(
 }
 
 private fun PaintViewModel.referenceGeometry(density: Float): QuickWindowGeom {
-    val w = referenceWindowWidth * density
-    val h = referenceWindowHeight * density
-    val barH = if (referenceBarsCollapsed) {
-        DragGripSpec.REFERENCE_STRIP_HEIGHT_DP
-    } else {
-        DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP
+    if (referenceWindowCollapsed) {
+        val ball = 46f * density
+        return resolveGeomWithGrip(referenceGrip, ball, ball, 0f, 0f, ball, ball)
     }
-    return resolveGeomWithGrip(referenceGrip, w, h, 0f, 0f, w, minOf(barH * density, h))
+    val w = referenceWindowWidth * density
+    val gripW = minOf(DragGripSpec.EXTERNAL_PILL_WIDTH_DP * density, w)
+    val gripH = DragGripSpec.EXTERNAL_PILL_HEIGHT_DP * density
+    val h = referenceWindowHeight * density + gripH
+    val gripLeft = ((w - gripW) / 2f).coerceAtLeast(0f)
+    return resolveGeomWithGrip(referenceGrip, w, h, gripLeft, 0f, gripW, gripH)
 }
 
 private fun PaintViewModel.quickActionGeometry(density: Float): QuickWindowGeom {
@@ -505,9 +507,9 @@ private fun PaintViewModel.quickColorGeometry(density: Float): QuickWindowGeom {
         gripW = w
         gripH = h
     } else {
-        val barW = DragGripSpec.PILL_WIDTH_DP * density
+        val barW = DragGripSpec.EXTERNAL_PILL_WIDTH_DP * density
         gripW = minOf(barW, w)
-        gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
+        gripH = minOf(DragGripSpec.EXTERNAL_PILL_HEIGHT_DP * density, h)
         gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
     }
     return resolveGeomWithGrip(quickColorGrip, w, h, gripLeft, 0f, gripW, gripH)
@@ -526,9 +528,9 @@ private fun PaintViewModel.quickOklchGeometry(density: Float): QuickWindowGeom {
         gripW = w
         gripH = h
     } else {
-        val barW = DragGripSpec.PILL_WIDTH_DP * density
+        val barW = DragGripSpec.EXTERNAL_PILL_WIDTH_DP * density
         gripW = minOf(barW, w)
-        gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
+        gripH = minOf(DragGripSpec.EXTERNAL_PILL_HEIGHT_DP * density, h)
         gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
     }
     return resolveGeomWithGrip(quickOklchGrip, w, h, gripLeft, 0f, gripW, gripH)
@@ -545,12 +547,6 @@ private fun PaintViewModel.quickLayerGeometry(density: Float): QuickWindowGeom {
         minOf(DragGripSpec.QUICK_LAYER_TOP_BAR_HEIGHT_DP * density, h)
     }
     return resolveGeomWithGrip(quickLayerGrip, w, h, 0f, 0f, w, gripH)
-}
-
-private fun PaintViewModel.countdownGeometry(density: Float): QuickWindowGeom {
-    val w = if (countdownWindowWidth > 0f) countdownWindowWidth else 156f * density
-    val h = if (countdownWindowHeight > 0f) countdownWindowHeight else 42f * density
-    return QuickWindowGeom(w, h, 0f, 0f, w, h)
 }
 
 private fun PaintViewModel.captureQuickWindowAnchor(
@@ -622,11 +618,6 @@ internal fun PaintViewModel.reapplyQuickLayerAnchor(density: Float) =
     reapplyAnchorForWindow(
         quickLayerWindowX, quickLayerWindowY, quickLayerGeometry(density), quickLayerAnchors, density,
     ) { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny }
-
-internal fun PaintViewModel.reapplyCountdownAnchor(density: Float) =
-    reapplyAnchorForWindow(
-        countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors, density,
-    ) { nx, ny -> countdownWindowX = nx; countdownWindowY = ny }
 
 /**
  * 宿主测量尺寸变化或方向变化时，统一从准确视口尺寸解析所有悬浮小窗位置。
@@ -728,10 +719,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
                 if (oldLand) { quickLayerWindowX_land = x; quickLayerWindowY_land = y }
                 else { quickLayerWindowX_port = x; quickLayerWindowY_port = y }
             }
-            backfillOldAnchor(countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors) { x, y ->
-                if (oldLand) { countdownWindowX_land = x; countdownWindowY_land = y }
-                else { countdownWindowX_port = x; countdownWindowY_port = y }
-            }
         }
 
         // 2. 切换快捷笔刷横竖排记忆（排布变更时清空旧测量宽高与把手，防止第一帧按旧尺寸计算边缘）
@@ -820,12 +807,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
             if (newIsLandscape) quickLayerWindowX_land else quickLayerWindowX_port,
             if (newIsLandscape) quickLayerWindowY_land else quickLayerWindowY_port,
         ) { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny }
-
-        switchSlot(
-            countdownAnchors,
-            if (newIsLandscape) countdownWindowX_land else countdownWindowX_port,
-            if (newIsLandscape) countdownWindowY_land else countdownWindowY_port,
-        ) { nx, ny -> countdownWindowX = nx; countdownWindowY = ny }
 
         // 5. 同步钉住主面板的横竖屏活跃锚点
         brushPanelAnchors.active = brushPanelAnchors.forOrientation(newIsLandscape)
@@ -945,15 +926,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
             else { quickLayerWindowX_port = nx; quickLayerWindowY_port = ny }
         },
         persistPromoted = { persistQuickLayerState(updateAnchor = false) },
-    )
-    resolveWindow(
-        countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors,
-        writeXY = { nx, ny -> countdownWindowX = nx; countdownWindowY = ny },
-        writeLegacySlot = { nx, ny ->
-            if (isLandscapeMode) { countdownWindowX_land = nx; countdownWindowY_land = ny }
-            else { countdownWindowX_port = nx; countdownWindowY_port = ny }
-        },
-        persistPromoted = { persistCountdownWindowState(updateAnchor = false) },
     )
 
     // 插件悬浮小窗: 整窗夹取 (无边缘锚点), 未定位哨兵不夹
@@ -1111,20 +1083,7 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
         )
     }
 
-    if (isFloatingWindowPositioned(countdownWindowX, countdownWindowY)) {
-        val geom = countdownGeometry(density)
-        val maxX = (parentW - geom.w).coerceAtLeast(0f)
-        val maxY = (parentH - geom.h).coerceAtLeast(0f)
-        val nextX = countdownWindowX.coerceIn(0f, maxX)
-        val nextY = countdownWindowY.coerceIn(0f, maxY)
-        if (nextX != countdownWindowX || nextY != countdownWindowY) {
-            countdownWindowX = nextX
-            countdownWindowY = nextY
-            if (persist) persistCountdownWindowState()
-        }
-    }
-
-    // 插件悬浮小窗: 整窗夹取 (同倒计时窗), 未定位哨兵不夹
+    // 插件悬浮小窗: 整窗夹取, 未定位哨兵不夹
     if (isFloatingWindowPositioned(pluginWindowX, pluginWindowY)) {
         val width = if (pluginWindowWidth > 0f) pluginWindowWidth else 240f * density
         val height = if (pluginWindowHeight > 0f) pluginWindowHeight else 160f * density
@@ -1319,9 +1278,6 @@ internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.Q
         }
         com.reverie.paint.model.QuickAction.TOGGLE_QUICK_LAYER -> {
             toggleQuickLayer()
-        }
-        com.reverie.paint.model.QuickAction.SHADING_ASSIST -> {
-            openShadingAssist()
         }
         com.reverie.paint.model.QuickAction.PAN -> {
             if (currentToolId == "pan") {

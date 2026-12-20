@@ -14,7 +14,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.reverie.paint.R
 import com.reverie.paint.model.NO_BINDING
+import com.reverie.paint.model.PLUGIN_SHORTCUT_ID_PREFIX
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_TOOL
 import com.reverie.paint.model.RotationSnap
+import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.ShortcutRepeat
@@ -24,6 +27,7 @@ import com.reverie.paint.model.encodeShortcutBindings
 import com.reverie.paint.model.findShortcutConflicts
 import com.reverie.paint.model.findShortcutDefinition
 import com.reverie.paint.model.mergeShortcutScheme
+import com.reverie.paint.model.parsePluginShortcutId
 import com.reverie.paint.model.resolveShortcutKeys
 import org.json.JSONObject
 
@@ -79,6 +83,7 @@ internal fun PaintViewModel.updateUndoBarEnabled(enabled: Boolean) {
 internal fun PaintViewModel.updateStrokeStabilizer(value: Float) {
     strokeStabilizer = value.coerceIn(0f, 1f)
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateBrushSizeScalesWithCanvas(enabled: Boolean) {
@@ -104,9 +109,16 @@ internal fun PaintViewModel.toggleCanvasTouchDisabled() {
     )
 }
 
-internal fun PaintViewModel.updateStrokeSmoothingType(type: Int) {
-    strokeSmoothingType = type.coerceIn(0, 2)
+internal fun PaintViewModel.updateFilterOptions(options: StrokeFilterOptions) {
+    filterOptions = options.bounded()
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
+}
+
+internal fun PaintViewModel.updateStrokeSmoothingType(type: Int) {
+    strokeSmoothingType = type.coerceIn(0, PaintViewModel.SMOOTHING_PIXEL)
+    saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothnessDistanceMin(value: Double) {
@@ -115,6 +127,7 @@ internal fun PaintViewModel.updateStrokeSmoothnessDistanceMin(value: Double) {
         strokeSmoothnessDistanceMax = strokeSmoothnessDistanceMin
     }
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothnessDistanceMax(value: Double) {
@@ -123,6 +136,7 @@ internal fun PaintViewModel.updateStrokeSmoothnessDistanceMax(value: Double) {
         strokeSmoothnessDistanceMin = strokeSmoothnessDistanceMax
     }
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothDistanceLocked(locked: Boolean) {
@@ -131,21 +145,25 @@ internal fun PaintViewModel.updateStrokeSmoothDistanceLocked(locked: Boolean) {
         strokeSmoothnessDistanceMax = strokeSmoothnessDistanceMin
     }
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothPressure(enabled: Boolean) {
     strokeSmoothPressure = enabled
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeScalableDistance(enabled: Boolean) {
     strokeScalableDistance = enabled
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeTailAggressiveness(value: Double) {
     strokeTailAggressiveness = value.coerceIn(0.0, 1.0)
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.saveViewSettings() {
@@ -169,6 +187,7 @@ internal fun PaintViewModel.saveViewSettings() {
         o.put("stroke_smooth_pressure", strokeSmoothPressure)
         o.put("stroke_scalable_distance", strokeScalableDistance)
         o.put("stroke_tail_aggressiveness", strokeTailAggressiveness)
+        filterOptions.writeTo(o)
         prefs().edit().putString("view_settings", o.toString()).apply()
     } catch (_: Exception) {
     }
@@ -196,13 +215,15 @@ internal fun PaintViewModel.loadViewSettings() {
         strokeStabilizer = o.optDouble("stroke_stabilizer", 0.0).toFloat().coerceIn(0f, 1f)
         brushSizeScalesWithCanvas = o.optBoolean("brush_size_scales_with_canvas", true)
         isViewTransformLocked = o.optBoolean("is_view_transform_locked", false)
-        strokeSmoothingType = o.optInt("stroke_smoothing_type", PaintViewModel.SMOOTHING_BASIC).coerceIn(0, 2)
+        strokeSmoothingType = o.optInt("stroke_smoothing_type", PaintViewModel.SMOOTHING_BASIC)
+            .coerceIn(0, PaintViewModel.SMOOTHING_PIXEL)
         strokeSmoothnessDistanceMin = o.optDouble("stroke_smoothness_dist_min", 30.0).coerceIn(PaintViewModel.SMOOTHING_DISTANCE_MIN, PaintViewModel.SMOOTHING_DISTANCE_MAX)
         strokeSmoothnessDistanceMax = o.optDouble("stroke_smoothness_dist_max", 30.0).coerceIn(PaintViewModel.SMOOTHING_DISTANCE_MIN, PaintViewModel.SMOOTHING_DISTANCE_MAX)
         strokeSmoothDistanceLocked = o.optBoolean("stroke_smooth_distance_locked", true)
         strokeSmoothPressure = o.optBoolean("stroke_smooth_pressure", true)
         strokeScalableDistance = o.optBoolean("stroke_scalable_distance", true)
         strokeTailAggressiveness = o.optDouble("stroke_tail_aggressiveness", 0.5).coerceIn(0.0, 1.0)
+        filterOptions = StrokeFilterOptions.readFrom(o)
         checkBrushSizeLimit()
     } catch (_: Exception) {
     }
@@ -219,48 +240,19 @@ internal fun PaintViewModel.loadViewSettings() {
 internal fun PaintViewModel.getShortcutKeys(id: String): List<String> =
     resolveShortcutKeys(shortcutBindings, id).filter { it.isNotBlank() && it != NO_BINDING }
 
-/**
- * 写入一个动作的按键绑定（空列表 = 解绑）。
- * 不自动解绑冲突动作: 由 UI 先调 [findShortcutConflictsFor] 弹冲突确认,
- * 用户选择「替换」后再调 [unbindShortcut] 解绑对方。
- */
+/** Caller confirms any conflicts first. Persist both sides in one transaction. */
 internal fun PaintViewModel.setShortcutKeys(id: String, keys: List<String>) {
     val def = findShortcutDefinition(id) ?: return
-    val cleaned = keys.map { it.trim() }.filter { it.isNotEmpty() && it != NO_BINDING }
-        .distinctBy { com.reverie.paint.model.normalizeShortcut(it) }
-        .take(com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION)
-    val map = shortcutBindings.toMutableMap()
-    // 与出厂默认完全一致时直接清掉这条记录，避免"点开又原样保存"把动作标成已自定义
-    val sameAsDefault = cleaned.size == def.defaultKeys.size &&
-        cleaned.indices.all { com.reverie.paint.model.isShortcutMatch(cleaned[it], def.defaultKeys[it]) }
-    if (sameAsDefault) map.remove(id) else map[id] = cleaned
-    shortcutBindings = map
-    saveShortcuts()
-}
-
-internal fun PaintViewModel.unbindShortcut(id: String) = setShortcutKeys(id, emptyList())
-
-/** 单个动作恢复出厂绑定 (不改变其它动作)。 */
-internal fun PaintViewModel.resetShortcutBinding(id: String) {
-    if (!shortcutBindings.containsKey(id)) return
-    val map = shortcutBindings.toMutableMap()
-    map.remove(id)
-    shortcutBindings = map
-    saveShortcuts()
+    commitBindings(com.reverie.paint.model.replaceShortcutKeys(shortcutBindings, def, keys))
 }
 
 internal fun PaintViewModel.resetShortcuts() {
-    shortcutBindings = emptyMap()
-    try {
-        prefs().edit().remove("shortcut_bindings").apply()
-    } catch (_: Exception) {
-    }
+    commitBindings(emptyMap())
 }
 
 /** 应用某个快捷键方案：替换内置绑定，保留用户的 `plugin_sc:` 插件自定义绑定（仅重置全部会清空）。 */
 internal fun PaintViewModel.applyShortcutPreset(preset: ShortcutPreset) {
-    shortcutBindings = applyShortcutPresetPreservingPlugins(shortcutBindings, preset)
-    saveShortcuts()
+    commitBindings(applyShortcutPresetPreservingPlugins(shortcutBindings, preset))
     showActionToast(R.string.shortcut_preset_applied, R.drawable.ic_grid, getString(preset.labelRes))
 }
 
@@ -291,8 +283,7 @@ internal fun PaintViewModel.exportShortcutScheme(): String = encodeShortcutBindi
 internal fun PaintViewModel.importShortcutScheme(text: String?): Int {
     val imported = decodeShortcutBindings(text)
     if (imported.isEmpty()) return 0
-    shortcutBindings = mergeShortcutScheme(shortcutBindings, imported)
-    saveShortcuts()
+    commitBindings(mergeShortcutScheme(shortcutBindings, imported))
     return imported.size
 }
 
@@ -305,6 +296,7 @@ internal fun PaintViewModel.saveShortcuts() {
 
 internal fun PaintViewModel.loadShortcuts() {
     try {
+        loadShortcutInput()
         val raw = prefs().getString("shortcut_bindings", null)
         if (!raw.isNullOrBlank()) {
             val decoded = decodeShortcutBindings(raw)
@@ -334,11 +326,6 @@ internal fun PaintViewModel.loadShortcuts() {
     } catch (_: Exception) {
     }
 }
-
-private var lastRepeatActionTime = 0L
-
-private const val REPEAT_INTERVAL_FAST_MS = 50L
-private const val REPEAT_INTERVAL_SLOW_MS = 200L
 
 /**
  * Convert a Compose KeyEvent to a canonical key combination string like "LeftCtrl + S",
@@ -526,45 +513,96 @@ fun keyEventToString(event: KeyEvent): String {
 
 private fun PaintViewModel.beginTemporaryToolHoldIfNeeded(
     def: ShortcutDefinition,
-    keyStr: String,
+    keyCode: Int,
     now: Long,
 ) {
-    if (!def.holdTemporary || !shortcutHoldTemporaryTools) return
+    if (!def.holdTemporary || !shortcutHoldTemporaryTools || shortcutInput.down) return
+    clearTemporaryToolHoldState()
+    if (def.id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+        val ref = parsePluginShortcutId(def.id) ?: return
+        if (ref.kind != PLUGIN_SHORTCUT_KIND_TOOL || ref.itemId == null) return
+        val pluginToolKeyStr = pluginToolKey(ref.pluginId, ref.itemId)
+        if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id && activePluginToolKey == pluginToolKeyStr) return
+        holdTemporaryToolId = pluginToolKeyStr
+        holdTemporaryBaseToolId = currentToolId
+        holdTemporaryBasePluginToolKey =
+            if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id) activePluginToolKey else null
+        holdTemporaryKey = keyCode
+        holdTemporaryStartMs = now
+        return
+    }
     val toolId = def.id.removePrefix("tool_")
     if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) return
     if (currentToolId == toolId) return
     holdTemporaryToolId = toolId
     holdTemporaryBaseToolId = currentToolId
-    holdTemporaryKey = com.reverie.paint.model.normalizeShortcut(keyStr)
+    holdTemporaryBasePluginToolKey = activePluginToolKey.takeIf { currentToolId == com.reverie.paint.model.Tool.PLUGIN.id }
+    holdTemporaryKey = keyCode
     holdTemporaryStartMs = now
 }
 
-private fun PaintViewModel.endTemporaryToolHold(event: KeyEvent): Boolean {
-    val boundKey = holdTemporaryKey ?: return false
-    val keyStr = keyEventToString(event)
-    if (keyStr.isBlank() || !com.reverie.paint.model.isShortcutMatch(keyStr, boundKey)) return false
+internal fun PaintViewModel.endTemporaryToolHold(force: Boolean = false): Boolean {
+    if (holdTemporaryKey == null) return false
+    if (shortcutInput.down && !force) {
+        shortcutInput.releaseAfterUp = true
+        return true
+    }
     val toolId = holdTemporaryToolId
     val baseToolId = holdTemporaryBaseToolId
+    val basePluginKey = holdTemporaryBasePluginToolKey
     val heldMs = android.os.SystemClock.uptimeMillis() - holdTemporaryStartMs
-    clearTemporaryToolHold()
+    val restore = force || shortcutInput.usedTool || heldMs >= shortcutInput.threshold
+    clearTemporaryToolHoldState()
+    if (!restore || pendingToolIdAfterStroke != null) return true
+    if (toolId != null && toolId.startsWith("tool:")) {
+        if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id &&
+            activePluginToolKey == toolId
+        ) {
+            if (basePluginKey != null) {
+                selectPluginToolKey(basePluginKey)
+            } else if (baseToolId != null) {
+                applyTool(baseToolId)
+            }
+        }
+        return true
+    }
     if (baseToolId != null &&
-        com.reverie.paint.model.shouldRevertTemporaryTool(heldMs, currentToolId, toolId)
+        currentToolId == toolId
     ) {
-        applyTool(baseToolId)
+        if (basePluginKey != null) selectPluginToolKey(basePluginKey) else applyTool(baseToolId)
     }
     return true
 }
 
-/** 丢掉挂起的临时工具状态 (切后台/按键丢失时用, 不改变当前工具)。 */
-internal fun PaintViewModel.clearTemporaryToolHold() {
+private fun PaintViewModel.clearTemporaryToolHoldState() {
+    shortcutInput.usedTool = false
+    shortcutInput.releaseAfterUp = false
     holdTemporaryToolId = null
     holdTemporaryBaseToolId = null
+    holdTemporaryBasePluginToolKey = null
     holdTemporaryKey = null
     holdTemporaryStartMs = 0L
+}
+
+/** Release keyboard captures when focus is lost or a document closes. */
+internal fun PaintViewModel.clearTemporaryToolHold() {
+    val input = shortcutInput
+    input.down = false
+    input.pickLayer = false
+    input.consumingPick = false
+    if (input.resizing) updateBrushSize(input.sizeBefore)
+    input.resizing = false
+    if (input.compareCode >= 0) input.compare?.invoke(false)
+    input.compareCode = -1
+    input.pluginKeys.clear()
+    documentTasks.shortcutZoom.reset()
+    endTemporaryToolHold(force = true)
+    endShortcutDrag()
+    releaseAllPluginHoldShortcuts()
     // 按键丢失 / 切后台 / 离开绘画页: 保持态的所有来源一并复位, 且**必须通知视图侧**收尾
     // (只清 VM 标志会让视图卡在 gestureRotateHoldActive + isInteracting, 之后每个手势都被判成"视图忙")
     resetViewHolds()
-    notifyViewEndGestureHold()
+    canvasHost?.endGestureRotateHold()
 }
 
 // ---------------------------------------------------------------- 视图保持态的来源位 (B1/B2)
@@ -627,18 +665,10 @@ internal fun panHoldSources(): Int = ViewHoldBits.pan
 
 /** 视图卸载 / 切后台 / 离开绘画页: 所有来源的保持态一并复位 (B2) */
 internal fun PaintViewModel.resetViewHolds() {
+    volumeKeys.reset()
     ViewHoldBits.clearAll()
     if (isRotateHolding) isRotateHolding = false
     if (isSpacePanning) isSpacePanning = false
-}
-
-/**
- * 让触摸视图收掉它自己的手势保持态 (gestureRotateHoldActive / isInteracting)。
- *
- * core 不得反向依赖 ui 层, 故这里用全限定引用 (与 PluginHostView 读 activeTouchView 同一做法)。
- */
-internal fun notifyViewEndGestureHold() {
-    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.endGestureRotateHold()
 }
 
 private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): ShortcutDefinition? =
@@ -664,33 +694,20 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
         return false
     }
 
-    // 1. 空格键按住临时平移画布 (Spacebar Hold-to-Pan)。与 Krita 一致，这条通道固定在
-    //    按键层实现（需要 KeyDown/KeyUp 成对语义），不进入可重绑目录。
-    if (event.key == Key.Spacebar) {
-        if (event.type == KeyEventType.KeyDown) {
-            setPanHoldSource(ViewHoldSource.KEYBOARD, true)
-        } else if (event.type == KeyEventType.KeyUp) {
-            // 只清键盘自己的位: 手势 / 插件按住的平移保持态不能被一次按键松开抢走
-            setPanHoldSource(ViewHoldSource.KEYBOARD, false)
-        }
-        return true
+    val native = event.nativeKeyEvent
+    val code = native.keyCode
+    if (event.type == KeyEventType.KeyUp) {
+        if (releaseShortcutInput(native)) return true
+        shortcutInput.pluginKeys.remove(code)?.let { return endPluginHoldShortcut(it) }
+        return holdTemporaryKey == code && endTemporaryToolHold(force = native.isCanceled)
     }
-
-    // 1.1 R 键按住临时旋转画布 (Hold-to-Rotate)
-    if (event.key == Key.R && !event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed && !event.nativeKeyEvent.isMetaPressed) {
-        if (event.type == KeyEventType.KeyDown) {
-            setRotateHoldSource(ViewHoldSource.KEYBOARD, true)
-        } else if (event.type == KeyEventType.KeyUp) {
-            setRotateHoldSource(ViewHoldSource.KEYBOARD, false)
-        }
-        return true
-    }
-
-    // 2. 工具键松开: 长按期间临时切进来的工具要回到按住之前的工具
-    if (event.type == KeyEventType.KeyUp) return endTemporaryToolHold(event)
-
     if (event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.Escape && shortcutInput.pickLayer) {
+        shortcutInput.pickLayer = false
+        return true
+    }
     val keyStr = keyEventToString(event)
+    if (beginShortcutDrag(native, keyStr)) return true
     if (keyStr.isBlank()) return false
 
     val targetDef = findShortcutDefinitionForKey(keyStr)
@@ -708,12 +725,12 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
                 return true
 
             ShortcutRepeat.FAST -> {
-                if (now - lastRepeatActionTime < REPEAT_INTERVAL_FAST_MS) return true
+                if (now - lastRepeatActionTime < ShortcutRepeat.FAST.intervalMs) return true
                 lastRepeatActionTime = now
             }
 
             ShortcutRepeat.SLOW -> {
-                if (now - lastRepeatActionTime < REPEAT_INTERVAL_SLOW_MS) return true
+                if (now - lastRepeatActionTime < ShortcutRepeat.SLOW.intervalMs) return true
                 lastRepeatActionTime = now
             }
         }
@@ -722,8 +739,22 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
     }
 
     if (targetDef != null) {
-        beginTemporaryToolHoldIfNeeded(targetDef, keyStr, now)
-        executeShortcutAction(targetDef.id)
+        if (targetDef.id == "filter_compare") {
+            shortcutInput.compareCode = code
+            shortcutInput.compare?.invoke(true)
+                ?: showActionToast(R.string.shortcut_no_filter, R.drawable.ic_image_adjust)
+            return true
+        }
+        if (targetDef.holdAction) {
+            if (repeatCount == 0) {
+                val normDown = com.reverie.paint.model.normalizeShortcut(keyStr)
+                val source = "key:$normDown"
+                if (beginPluginHoldShortcut(targetDef.id, source)) shortcutInput.pluginKeys[code] = source
+            }
+            return true
+        }
+        beginTemporaryToolHoldIfNeeded(targetDef, code, now)
+        executeShortcutAction(targetDef.id, repeating = repeatCount > 0)
         return true
     }
     return false
@@ -734,28 +765,6 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
  */
 internal fun PaintViewModel.handleNativeKeyEvent(event: android.view.KeyEvent): Boolean {
     if (currentPage != Page.PAINTING) return false
-
-    // 空格键长按平移：必须同时拦截 ACTION_DOWN 与 ACTION_UP
-    if (event.keyCode == android.view.KeyEvent.KEYCODE_SPACE) {
-        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            setPanHoldSource(ViewHoldSource.KEYBOARD, true)
-        } else if (event.action == android.view.KeyEvent.ACTION_UP) {
-            setPanHoldSource(ViewHoldSource.KEYBOARD, false)
-        }
-        return true
-    }
-
-    // R 键长按旋转：成对拦截 ACTION_DOWN 与 ACTION_UP
-    if (event.keyCode == android.view.KeyEvent.KEYCODE_R &&
-        !event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed && !event.isMetaPressed
-    ) {
-        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            setRotateHoldSource(ViewHoldSource.KEYBOARD, true)
-        } else if (event.action == android.view.KeyEvent.ACTION_UP) {
-            setRotateHoldSource(ViewHoldSource.KEYBOARD, false)
-        }
-        return true
-    }
 
     // 工具键按住/松开要靠 ACTION_UP 收尾, 其余动作仍只在 ACTION_DOWN 触发
     if (event.action != android.view.KeyEvent.ACTION_DOWN &&

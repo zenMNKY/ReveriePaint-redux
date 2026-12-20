@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Motion
@@ -61,6 +63,7 @@ import java.util.Date
 import java.util.Locale
 import com.reverie.paint.core.hasUnsavedChanges
 import com.reverie.paint.core.updateAutoSaveMaxSnapshots
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun RecentAutoSavesDialog(
@@ -137,7 +140,7 @@ fun RecentAutoSavesDialog(
                                 text = if (snapshots.isEmpty()) {
                                     stringResource(R.string.settings_auto_save_history_sub)
                                 } else {
-                                    stringResource(R.string.auto_save_history_stats_with_limit, snapshots.size, vm.autoSaveMaxSnapshots, totalMbStr)
+                                    pluralStringResource(R.plurals.auto_save_history_stats_with_limit, vm.autoSaveMaxSnapshots, snapshots.size, vm.autoSaveMaxSnapshots, totalMbStr)
                                 },
                                 color = colors.subText,
                                 fontSize = 12.sp,
@@ -300,22 +303,27 @@ fun RecentAutoSavesDialog(
                         }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(snapshots, key = { it.id }) { item ->
-                            SnapshotCard(
-                                snapshot = item,
-                                onRestore = {
-                                    pendingRestoreSnapshot = item
-                                },
-                                onDelete = {
-                                    AutoSaveHistoryManager.deleteSnapshot(context, item.id)
-                                    snapshots = AutoSaveHistoryManager.getSnapshots(context)
-                                },
-                            )
+                    val historyListState = rememberLazyListState()
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        LazyColumn(
+                            state = historyListState,
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(snapshots, key = { it.id }) { item ->
+                                SnapshotCard(
+                                    snapshot = item,
+                                    onRestore = {
+                                        pendingRestoreSnapshot = item
+                                    },
+                                    onDelete = {
+                                        AutoSaveHistoryManager.deleteSnapshot(context, item.id)
+                                        snapshots = AutoSaveHistoryManager.getSnapshots(context)
+                                    },
+                                )
+                            }
                         }
+                        ReTopRightScrollIndicator(listState = historyListState, topPadding = 6.dp, endPadding = 4.dp)
                     }
                 }
             }

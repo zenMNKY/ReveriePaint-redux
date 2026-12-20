@@ -44,17 +44,14 @@ import com.reverie.paint.ui.dialog.UpdateDialog
 import com.reverie.paint.ui.home.HomePage
 import com.reverie.paint.ui.painting.PaintingPage
 import com.reverie.paint.ui.replay.ReplayPage
+import com.reverie.paint.ui.painting.canvas.activeTouchView
 import com.reverie.paint.ui.painting.canvas.applyHighRefreshRateAndUnbuffered
 import com.reverie.paint.ui.painting.canvas.showsOwnBrushCursorAtWindowPos
 
 class MainActivity : ComponentActivity() {
+    private var currentViewModel: PaintViewModel? = null
+
     companion object {
-        @Volatile
-        var activityInstance: MainActivity? = null
-
-        @Volatile
-        var currentViewModel: PaintViewModel? = null
-
         const val EXTRA_ROUTE = "com.reverie.paint.EXTRA_ROUTE"
         const val EXTRA_PROJECT_PATH = "com.reverie.paint.EXTRA_PROJECT_PATH"
         const val ROUTE_CREATE = "create"
@@ -66,81 +63,6 @@ class MainActivity : ComponentActivity() {
 
         /** 等外部插件导入结束的上限 (忙位异常不复位时不再无限等待) */
         private const val PLUGIN_IMPORT_WAIT_LIMIT_MS = 60_000L
-
-        /** Apply (or remove) immersive mode on the UI thread. Immersive =
-         *  edge-to-edge content (decor fits windows = false) plus hidden
-         *  system bars (status bar + navigation bar); a swipe shows them
-         *  temporarily. Optionally extends into display cutout/notch area.
-         */
-        fun applyImmersive(
-            enable: Boolean,
-            extendToCutout: Boolean = true,
-        ) {
-            val act = activityInstance ?: return
-            act.runOnUiThread {
-                val w = act.window
-                val controller = androidx.core.view.WindowInsetsControllerCompat(w, w.decorView)
-                val cutoutMode = if (extendToCutout) {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    } else {
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
-                } else {
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                }
-
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    val lp = w.attributes
-                    lp.layoutInDisplayCutoutMode = cutoutMode
-                    w.attributes = lp
-                }
-                w.statusBarColor = android.graphics.Color.TRANSPARENT
-                w.navigationBarColor = android.graphics.Color.TRANSPARENT
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    w.isStatusBarContrastEnforced = false
-                    w.isNavigationBarContrastEnforced = false
-                }
-
-                if (enable) {
-                    controller.hide(
-                        androidx.core.view.WindowInsetsCompat.Type.systemBars(),
-                    )
-                    controller.systemBarsBehavior =
-                        androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                } else {
-                    controller.show(
-                        androidx.core.view.WindowInsetsCompat.Type.systemBars(),
-                    )
-                    currentViewModel?.let { vm ->
-                        val isDark = vm.isCurrentlyDark()
-                        val colors = if (isDark) com.reverie.paint.ui.theme.MorandiDarkColors else com.reverie.paint.ui.theme.MorandiLightColors
-                        applySystemBarsTheme(colors, isDark)
-                    }
-                }
-            }
-        }
-
-        fun applySystemBarsTheme(
-            colors: com.reverie.paint.ui.theme.AppColors,
-            isDark: Boolean,
-        ) {
-            val act = activityInstance ?: return
-            act.runOnUiThread {
-                val w = act.window
-                w.statusBarColor = android.graphics.Color.TRANSPARENT
-                w.navigationBarColor = android.graphics.Color.TRANSPARENT
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    w.isStatusBarContrastEnforced = false
-                    w.isNavigationBarContrastEnforced = false
-                }
-                w.setBackgroundDrawable(ColorDrawable(colors.bg.toArgb()))
-                val controller = androidx.core.view.WindowInsetsControllerCompat(w, w.decorView)
-                controller.isAppearanceLightStatusBars = !isDark
-                controller.isAppearanceLightNavigationBars = !isDark
-            }
-        }
 
         /**
          * Lock window display mode to the panel's maximum supported refresh rate (144Hz / 120Hz).
@@ -176,18 +98,97 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Apply (or remove) immersive mode on the UI thread. Immersive =
+     *  edge-to-edge content (decor fits windows = false) plus hidden
+     *  system bars (status bar + navigation bar); a swipe shows them
+     *  temporarily. Optionally extends into display cutout/notch area.
+     */
+    internal fun applyImmersive(
+        enable: Boolean,
+        extendToCutout: Boolean = true,
+    ) {
+        runOnUiThread {
+            if (isDestroyed || currentViewModel?.windowActivity !== this) return@runOnUiThread
+            val w = window
+            val controller = androidx.core.view.WindowInsetsControllerCompat(w, w.decorView)
+            val cutoutMode = if (extendToCutout) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            } else {
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            }
+
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                val lp = w.attributes
+                lp.layoutInDisplayCutoutMode = cutoutMode
+                w.attributes = lp
+            }
+            w.statusBarColor = android.graphics.Color.TRANSPARENT
+            w.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.isStatusBarContrastEnforced = false
+                w.isNavigationBarContrastEnforced = false
+            }
+
+            if (enable) {
+                controller.hide(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars(),
+                )
+                controller.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars(),
+                )
+                currentViewModel?.let { vm ->
+                    val isDark = vm.isCurrentlyDark()
+                    val colors = if (isDark) {
+                        com.reverie.paint.ui.theme.MorandiDarkColors
+                    } else {
+                        com.reverie.paint.ui.theme.MorandiLightColors
+                    }
+                    applySystemBarsTheme(colors, isDark)
+                }
+            }
+        }
+    }
+
+    internal fun applySystemBarsTheme(
+        colors: com.reverie.paint.ui.theme.AppColors,
+        isDark: Boolean,
+    ) {
+        runOnUiThread {
+            if (isDestroyed || currentViewModel?.windowActivity !== this) return@runOnUiThread
+            val w = window
+            w.statusBarColor = android.graphics.Color.TRANSPARENT
+            w.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.isStatusBarContrastEnforced = false
+                w.isNavigationBarContrastEnforced = false
+            }
+            w.setBackgroundDrawable(ColorDrawable(colors.bg.toArgb()))
+            val controller = androidx.core.view.WindowInsetsControllerCompat(w, w.decorView)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
+        }
+    }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(LanguageManager.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        activityInstance = this
         LanguageManager.init(this)
         applyHighRefreshRate(this)
 
         val vm = ViewModelProvider(this)[PaintViewModel::class.java]
         currentViewModel = vm
+        vm.attachWindow(this, com.reverie.paint.ui.AndroidWindowHost(this))
         val initialIsDark = vm.isCurrentlyDark()
         enableEdgeToEdge(
             statusBarStyle = if (initialIsDark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -220,8 +221,6 @@ class MainActivity : ComponentActivity() {
         val initialImmerse = (vm.currentPage == Page.PAINTING)
         applyImmersive(initialImmerse, vm.extendToCutout)
         setContent {
-            val vm: PaintViewModel = viewModel()
-            currentViewModel = vm
             val theme = com.reverie.paint.ui.theme.Theme.current
             val isDark = vm.isCurrentlyDark()
             androidx.compose.runtime.LaunchedEffect(theme, isDark) {
@@ -333,7 +332,7 @@ class MainActivity : ComponentActivity() {
         } else if (route == ROUTE_STATS) {
             currentViewModel?.let { vm ->
                 vm.currentPage = Page.HOME
-                vm.homeSelectedTab = 1
+                vm.homeSelectedTab = 2
                 vm.settingsInitialSubPage = "STATISTICS"
             }
         } else if (route == ROUTE_OPEN_PROJECT) {
@@ -568,8 +567,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        getSystemService(android.hardware.input.InputManager::class.java)?.let { manager ->
+            currentViewModel?.pluginInput?.resume(manager, hasWindowFocus())
+        }
         applyHighRefreshRate(this)
-        com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyHighRefreshRateAndUnbuffered()
+        currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
@@ -578,7 +580,7 @@ class MainActivity : ComponentActivity() {
             driver.onActivityResume(this)
             val tabletMgr = vm.tabletManager ?: vm.getOrCreateTabletManager(this)
             tabletMgr.canvasBoundsProvider = { out ->
-                val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                val tv = vm.activeTouchView
                 if (tv != null && tv.isAttachedToWindow && tv.width > 0 && tv.height > 0) {
                     tv.getLocationInWindow(out)
                     out[2] = tv.width
@@ -589,7 +591,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             tabletMgr.isCanvasCursorActiveProvider = { winX, winY ->
-                com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                vm.activeTouchView
                     ?.showsOwnBrushCursorAtWindowPos(winX, winY) == true
             }
             tabletMgr.onActivityResume(this)
@@ -599,6 +601,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        currentViewModel?.pluginInput?.pause()
+        currentViewModel?.volumeKeys?.reset()
         clearPenPostureHandler()
         super.onPause()
         val vm = currentViewModel
@@ -613,6 +617,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.reverie.paint.core.MirrorChyanCheckIn.pingIfNeeded(this)
         val vm = currentViewModel
         // 门控用 STARTED 而非 RESUMED: 分屏/悬浮窗失焦时仍算前台, 绘画音效
         // 必须保持可用; 只有真正切到后台才挂起音效管线
@@ -622,9 +627,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        currentViewModel?.pluginInput?.focus(hasFocus)
+        if (!hasFocus) {
+            currentViewModel?.volumeKeys?.reset()
+            currentViewModel?.clearTemporaryToolHold()
+        }
         if (hasFocus) {
             applyHighRefreshRate(this)
-            com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyHighRefreshRateAndUnbuffered()
+            currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
             currentViewModel?.let { vm ->
                 val shouldImmerse = (vm.currentPage == Page.PAINTING)
                 applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -640,7 +650,7 @@ class MainActivity : ComponentActivity() {
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         applyHighRefreshRate(this)
-        com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyHighRefreshRateAndUnbuffered()
+        currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
         currentViewModel?.let { vm ->
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -706,6 +716,7 @@ class MainActivity : ComponentActivity() {
         if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
             return true
         }
+        if (!isSynthetic && vm?.pluginInput?.motion(ev) == true) return true
         val remapped = if (tabletMgr != null && decorView != null && !isSynthetic) {
             tabletMgr.remapSystemMotionEventIfNeeded(ev, decorView)
         } else {
@@ -731,7 +742,7 @@ class MainActivity : ComponentActivity() {
                 lastGenericMotionButtonState = btn
             }
 
-            val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+            val touchView = vm?.activeTouchView
             if (touchView != null && touchView.isAttachedToWindow) {
                 try {
                     val action = targetEv.actionMasked
@@ -785,12 +796,12 @@ class MainActivity : ComponentActivity() {
             if (!vm.isShortcutRecordingActive && driver.onStylusKeyEvent(event)) {
                 return true
             }
+            if (vm.volumeKeys.handle(event)) return true
             // 三星 S Pen 隔空手势: 系统注入的单键 (AT/POUND/F7..F12) KeyEvent
             if (vm.currentPage == com.reverie.paint.core.Page.PAINTING &&
                 !vm.isTextInputActive && !vm.isShortcutRecordingActive
             ) {
-                val strokeActive = com.reverie.paint.ui.painting.canvas.CanvasTouchView
-                    .activeTouchView?.let { it.isAttachedToWindow && it.isInteracting } == true
+                val strokeActive = vm.activeTouchView?.let { it.isAttachedToWindow && it.isInteracting } == true
                 if (vm.handleSpenAirKeyEvent(event, strokeActive)) {
                     return true
                 }
@@ -818,11 +829,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         clearPenPostureHandler()
+        currentViewModel?.detachWindow(this)
+        currentViewModel = null
         super.onDestroy()
-        if (activityInstance == this) {
-            activityInstance = null
-            currentViewModel = null
-        }
     }
 }
 
@@ -859,6 +868,36 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
     } else {
         Modifier
     }
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val scaleAnimSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+        if (com.reverie.paint.ui.theme.Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.OFF) {
+            androidx.compose.animation.core.snap()
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.90f,
+                stiffness = if (com.reverie.paint.ui.theme.Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.FAST) 1200f else 420f,
+                visibilityThreshold = 0.0005f,
+            )
+        }
+    val animatedAppUiScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = vm.appUiScale,
+        animationSpec = scaleAnimSpec,
+        label = "AppUiScaleAnim",
+    )
+    val animatedAppFontScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = vm.appFontScale,
+        animationSpec = scaleAnimSpec,
+        label = "AppFontScaleAnim",
+    )
+    val appScaledDensity = androidx.compose.runtime.remember(baseDensity, animatedAppUiScale, animatedAppFontScale) {
+        androidx.compose.ui.unit.Density(
+            density = baseDensity.density * animatedAppUiScale,
+            fontScale = baseDensity.fontScale * animatedAppFontScale,
+        )
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides appScaledDensity,
+    ) {
     com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm, modifier = stageHoverModifier) {
         androidx.compose.animation.AnimatedContent(
             targetState = vm.currentPage,
@@ -983,6 +1022,10 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
         )
     }
 
+    if (vm.pluginMarketOpen && !vm.pluginManagerOpen) {
+        com.reverie.paint.ui.painting.plugin.PluginMarketDialog(vm = vm)
+    }
+
     val brushImportUris = vm.pendingExternalBrushUris
     if (!brushImportUris.isNullOrEmpty()) {
         com.reverie.paint.ui.dialog.ExternalBrushImportDialog(
@@ -1045,6 +1088,7 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
                 pendingRecoveryFile = null
             },
         )
+    }
     }
 }
 

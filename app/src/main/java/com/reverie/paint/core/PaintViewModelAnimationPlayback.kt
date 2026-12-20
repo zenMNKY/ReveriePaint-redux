@@ -47,10 +47,10 @@ internal fun PaintViewModel.animationPlay() {
         ReverieCoreBridge.setOnionSkinSuppressed(true)
         // 播放期间画布看整图 displayBitmap (代理分辨率帧缓存), 瓦片网格整体让位。
         clearDisplayTileGrid()
-        anim.prefetchGen++
+        anim.prefetchGen.incrementAndGet()
         val (pw, ph) = AnimationPlaybackModel.proxySize(renderW, renderH)
-        if (pw != anim.playbackProxyW || ph != anim.playbackProxyH) {
-            recycleProxyCacheOnRenderThread()
+        if (pw != anim.playbackProxyW || ph != anim.playbackProxyH || anim.playbackCacheRev != anim.revision) {
+            anim.playbackRamCache.clear()
             anim.playbackProxyW = pw
             anim.playbackProxyH = ph
         }
@@ -94,24 +94,10 @@ internal fun PaintViewModel.stopAnimationPlaybackForPageExit() {
     stopAnimAudio()
     AudioWaveformExtractor.stopScrub()
     // 代理帧缓存跨暂停保留供续播, 但离页必须释放: 否则画廊/回放页期间仍占着帧缓存预算
-    clearPlaybackRamCache()
-}
-
-/** 清理循环播放帧 RAM 缓存 (释放位图堆内存) */
-internal fun PaintViewModel.clearPlaybackRamCache() {
-    val bmpsToRecycle: List<Bitmap>
-    synchronized(anim.playbackRamCache) {
-        if (anim.playbackRamCache.isEmpty()) return
-        bmpsToRecycle = anim.playbackRamCache.values.toList()
-        anim.playbackRamCache.clear()
-    }
+    anim.prefetchGen.incrementAndGet()
     renderHandler?.post {
-        displayBitmap = frontBuffer
-        for (bmp in bmpsToRecycle) {
-            if (!bmp.isRecycled) {
-                bmp.recycle()
-            }
-        }
+        if (anim.playbackRamCache.values.any { it === displayBitmap }) displayBitmap = frontBuffer
+        anim.playbackRamCache.clear()
     }
 }
 
@@ -121,7 +107,6 @@ internal fun PaintViewModel.clearPlaybackRamCache() {
  */
 internal fun PaintViewModel.resetAnimationState() {
     stopAnimationPlaybackForPageExit()
-    clearPlaybackRamCache()
     anim.reset()
 }
 
@@ -425,11 +410,7 @@ internal fun PaintViewModel.animationStop() {
  */
 internal fun PaintViewModel.playbackStartFrame(): Int {
     if (anim.hasCustomPlaybackRange && anim.playbackEnd >= anim.playbackStart) return anim.playbackStart
-    return AnimationPlaybackModel.computeAutoPlaybackRange(
-        anim.keyframeCache,
-        anim.lastFrameHold,
-        anim.length,
-    ).first
+    return anim.autoRange().first
 }
 
 /**
@@ -438,11 +419,7 @@ internal fun PaintViewModel.playbackStartFrame(): Int {
  */
 internal fun PaintViewModel.playbackEndFrame(): Int {
     if (anim.hasCustomPlaybackRange && anim.playbackEnd >= anim.playbackStart) return anim.playbackEnd
-    return AnimationPlaybackModel.computeAutoPlaybackRange(
-        anim.keyframeCache,
-        anim.lastFrameHold,
-        anim.length,
-    ).last
+    return anim.autoRange().last
 }
 
 /** 单步播放。运行在 reverie-render 线程上 (由 animationPlay 投递)。 */
@@ -505,7 +482,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
 
     // 内容修订号变化 (落笔/关键帧增删/撤销) ⇒ 旧代理帧整体作废
     if (anim.playbackCacheRev != anim.revision) {
-        recycleProxyCacheOnRenderThread()
+        anim.playbackRamCache.clear()
         anim.playbackCacheRev = anim.revision
     }
 
@@ -520,11 +497,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
         val t0 = android.os.SystemClock.elapsedRealtimeNanos()
         val proxy = renderPlaybackProxyFrame()
         if (proxy != null) {
-            // 覆盖同一帧号的旧缓存, 但不能回收正在显示的那张
-            val stale = anim.playbackRamCache[next]
-            if (stale != null && stale !== displayBitmap && !stale.isRecycled) {
-                stale.recycle()
-            }
+            // HWUI may still hold a previously published frame. Only drop cache references.
             anim.playbackRamCache[next] = proxy
             displayBitmap = proxy
             // 按字节预算 (堆的 1/16, 上限 256MB) + 最远优先淘汰。代理帧长边 ≤1280,
@@ -577,21 +550,12 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
 
 /** 播放帧上屏: 与旧整图路径相同的硬件失效出口 (零 Handler hop)。 */
 private fun PaintViewModel.invalidateCanvasForPlayback() {
-    val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+    val tv = canvasHost
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN) {
-        tv?.postInvalidateOnAnimation()
+        tv?.requestCanvasInvalidateOnAnimation()
     } else {
-        tv?.postInvalidate()
+        tv?.requestCanvasInvalidate()
     }
-}
-
-/** 渲染线程上回收全部代理缓存帧 (正在显示的那张除外)。 */
-private fun PaintViewModel.recycleProxyCacheOnRenderThread() {
-    val showing = displayBitmap
-    for ((_, bmp) in anim.playbackRamCache) {
-        if (bmp !== showing && !bmp.isRecycled) bmp.recycle()
-    }
-    anim.playbackRamCache.clear()
 }
 
 /**
@@ -631,15 +595,15 @@ private fun PaintViewModel.renderPlaybackProxyFrame(): Bitmap? {
  */
 internal fun PaintViewModel.schedulePlaybackPrefetch() {
     if (!anim.enabled || anim.isPlaying || !anim.panelOpen) return
-    val gen = ++anim.prefetchGen
+    val gen = anim.prefetchGen.incrementAndGet()
     mainHandler.postDelayed({
-        if (gen != anim.prefetchGen || anim.isPlaying || !anim.panelOpen) return@postDelayed
+        if (gen != anim.prefetchGen.get() || anim.isPlaying || !anim.panelOpen) return@postDelayed
         renderHandler?.post { runPlaybackPrefetch(gen) }
     }, 250L)
 }
 
 private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
-    if (gen != anim.prefetchGen || anim.isPlaying || !anim.enabled) return
+    if (gen != anim.prefetchGen.get() || anim.isPlaying || !anim.enabled) return
     if (anim.shiftTraceActive || isStrokeRenderActive() || pendingCoreOps.get() > 0) return
     if (anim.playbackProxyW <= 0 || anim.playbackProxyH <= 0) {
         val (pw, ph) = AnimationPlaybackModel.proxySize(renderW, renderH)
@@ -647,7 +611,7 @@ private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
         anim.playbackProxyH = ph
     }
     if (anim.playbackCacheRev != anim.revision) {
-        recycleProxyCacheOnRenderThread()
+        anim.playbackRamCache.clear()
         anim.playbackCacheRev = anim.revision
     }
     val center = ReverieCoreBridge.animationCurrentTime()
@@ -656,7 +620,7 @@ private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
     var switchedTime = false
     try {
         for (f in (center - 1)..(center + 3)) {
-            if (gen != anim.prefetchGen || anim.isPlaying || isStrokeRenderActive()) return
+            if (gen != anim.prefetchGen.get() || anim.isPlaying || isStrokeRenderActive()) return
             if (f < start || f > end || f < 0) continue
             val cached = anim.playbackRamCache[f]
             if (cached != null && !cached.isRecycled &&
@@ -667,8 +631,6 @@ private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
             switchedTime = true
             ReverieCoreBridge.setAnimationCurrentTime(f, false)
             val proxy = renderPlaybackProxyFrame() ?: continue
-            val stale = anim.playbackRamCache[f]
-            if (stale != null && stale !== displayBitmap && !stale.isRecycled) stale.recycle()
             anim.playbackRamCache[f] = proxy
             trimPlaybackRamCache(f)
         }

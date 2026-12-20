@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.ui.painting.canvas.activeTouchView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -53,12 +54,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.max
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,6 +111,7 @@ import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
+import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReIconButton
@@ -127,14 +132,16 @@ import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.brush.BrushPanel
 import com.reverie.paint.ui.painting.brush.BrushStudioPage
 import com.reverie.paint.ui.painting.canvas.CanvasView
-import com.reverie.paint.ui.painting.canvas.TransformMode
-import com.reverie.paint.ui.painting.canvas.TransformState
+import com.reverie.paint.model.TransformMode
+import com.reverie.paint.core.TransformState
 import com.reverie.paint.ui.painting.canvas.widgetToImage
 import com.reverie.paint.ui.painting.canvas.clearMeasure
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.ui.painting.layers.LayerPanel
 import com.reverie.paint.ui.painting.layers.LayerDragOverlay
 import com.reverie.paint.ui.painting.layers.FilterSession
+import com.reverie.paint.ui.painting.layers.RecentFilter
+import com.reverie.paint.ui.painting.canvas.pickShortcutLayer
 import com.reverie.paint.ui.painting.layers.FilterSessionController
 import com.reverie.paint.ui.painting.layers.FilterTopPillHUD
 import com.reverie.paint.ui.painting.layers.filterItemNameRes
@@ -268,7 +275,7 @@ fun PaintingPage(
     // 否则只改本页 rotation，由 CanvasView 的 update 块同步。打开工程恢复方向属于静默初始化，不弹出缩放/旋转提示。
     LaunchedEffect(vm.pendingCanvasOrientation) {
         val restored = vm.pendingCanvasOrientation ?: return@LaunchedEffect
-        val view = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val view = vm.activeTouchView
         if (view != null) {
             view.applyViewTransform(view.canvasZoom, restored.rotationDegrees, view.canvasPanX, view.canvasPanY)
         } else {
@@ -298,7 +305,7 @@ fun PaintingPage(
             flipX = vm.viewFlipX,
             flipY = vm.viewFlipY,
         )
-        val view = canvasTouchView ?: com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val view = canvasTouchView ?: vm.activeTouchView
         if (view != null) {
             view.applyViewTransform(zoom, rotation, targetPanX, targetPanY)
         } else {
@@ -338,6 +345,8 @@ fun PaintingPage(
 
     var brushPanelOpen by remember { mutableStateOf(false) }
     var layerPanelOpen by remember { mutableStateOf(false) }
+    // 同画布会话保留图层列表滚动位置 (切换图层设置/混合模式/滤镜子页及开关面板后不回顶)
+    val layerListState = rememberLazyListState()
     // 图层面板未钉住且在滤镜调节页 (无遮罩, 画布可落笔) 时由 LayerPanel 回报。
     var layerPanelPassThrough by remember { mutableStateOf(false) }
     var targetFilterLayers by remember { mutableStateOf<List<Int>?>(null) }
@@ -365,15 +374,27 @@ fun PaintingPage(
     }
     // 快捷键打开滤镜页时预选的滤镜分类 id (LayerPanel → FiltersPage)
     var filterCategoryHint by remember { mutableStateOf<String?>(null) }
-    var activeFilterSession by remember { mutableStateOf<FilterSession?>(null) }
+    val recentFilter = remember(vm.documentTasks) { RecentFilter() }
+    var reuseFilter by remember(vm.documentTasks) { mutableStateOf(false) }
+    var activeFilterSession by remember(vm.documentTasks) { mutableStateOf<FilterSession?>(null) }
     val filterController = remember(activeFilterSession) {
         activeFilterSession?.let { session ->
             FilterSessionController(
                 session = session,
                 vm = vm,
-                onDismiss = { activeFilterSession = null }
+                recent = recentFilter,
+                reuse = reuseFilter,
+                onDismiss = {
+                    reuseFilter = false
+                    activeFilterSession = null
+                },
             ).also { it.init() }
         }
+    }
+
+    androidx.compose.runtime.DisposableEffect(vm, filterController) {
+        vm.shortcutInput.compare = filterController?.let { it::updateHoldingCompare }
+        onDispose { vm.shortcutInput.compare = null }
     }
 
     // 视图翻转的平移补偿: 翻转以**当前视图中心**为轴 (CSP 行为), 所以翻转前后
@@ -420,14 +441,7 @@ fun PaintingPage(
             return@LaunchedEffect
         }
         when (cmd) {
-            "zoom_in" -> {
-                zoom = (zoom * 1.2f).coerceAtMost(16f)
-                flashIndicator()
-            }
-            "zoom_out" -> {
-                zoom = (zoom / 1.2f).coerceAtLeast(0.1f)
-                flashIndicator()
-            }
+            "shortcut_zoom_changed" -> flashIndicator()
             "rotate_cw" -> {
                 rotation = (rotation + 90f) % 360f
                 flashIndicator()
@@ -487,9 +501,13 @@ fun PaintingPage(
                     settingsPanelOpen = true
                 }
             }
+            "open_guide" -> drawingGuidePanelOpen = true
+            "layer_pick" -> canvasTouchView?.pickShortcutLayer()
+            "filter_reset" -> filterController?.reset()
+                ?: vm.showActionToast(R.string.shortcut_no_filter, R.drawable.ic_image_adjust)
             "toggle_drawing_guide" -> drawingGuidePanelOpen = !drawingGuidePanelOpen
             "reset_view" -> {
-                com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.animateFitCanvas() ?: run {
+                vm.activeTouchView?.animateFitCanvas() ?: run {
                     zoom = 1f
                     rotation = 0f
                     panX = 0f
@@ -511,7 +529,7 @@ fun PaintingPage(
                 if (canvasEditMenuOpen) {
                     canvasEditMenuOpen = false
                 } else {
-                    val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                    val touchView = vm.activeTouchView
                     vm.quickMenuAnchor = touchView?.lastKnownCursorScreenPos
                         ?: touchView?.takeIf { it.width > 0 && it.height > 0 }
                             ?.let { androidx.compose.ui.geometry.Offset(it.width / 2f, it.height / 2f) }
@@ -531,31 +549,38 @@ fun PaintingPage(
             }
             "open_color" -> colorPanelOpen = true
             else -> {
-                if (cmd.startsWith(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX)) {
-                    // 快捷键直接打开某个滤镜: 跳过滤镜列表, 直接进该滤镜的调节浮窗
-                    val filterId = cmd.removePrefix(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
-                    val nameRes = filterId?.let { filterItemNameRes(it) }
-                    val targets = vm.editTargetLayers().filter { idx ->
-                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                val reuse = cmd == "filter_recent_edit" || cmd == "filter_recent_apply"
+                val category = cmd.startsWith("open_filter:")
+                if (reuse || category || cmd.startsWith(UI_CMD_FILTER_ITEM_PREFIX)) {
+                    val targets = vm.editTargetLayers().distinct().filter { idx ->
+                        val layer = vm.layers.getOrNull(idx) ?: return@filter false
+                        !layer.locked && !layer.isGroup && !layer.isBackground && layer.id !in vm.activeTextLayers &&
+                            layer.id !in vm.active3DLayers && vm.canEditLayerInCollab(layer)
                     }
-                    if (filterId != null && nameRes != null && targets.isNotEmpty()) {
-                        settingsPanelOpen = false
-                        layerPanelOpen = false
-                        targetFilterLayers = null
-                        vm.isLayerPanelPinned = false
-                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
-                        activeFilterSession =
-                            FilterSession(targets, filterId, context.getString(nameRes))
-                    } else if (vm.isCurrentLayerText) {
-                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
-                    }
-                } else if (cmd.startsWith("open_filter:")) {
-                    val targets = vm.editTargetLayers().filter { idx ->
-                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
-                    }
-                    if (targets.isEmpty() && vm.isCurrentLayerText) {
-                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
-                    } else {
+                    val filterId = if (reuse) recentFilter.id else cmd.removePrefix(UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
+                    val name = filterId?.let { filterItemNameRes(it) }
+                    if (filterController != null || vm.isFilterAdjustActive || vm.isHistoryBlockedByTransform ||
+                        targets.isEmpty() || vm.isBlockingLoading
+                    ) {
+                        vm.showActionToast(R.string.shortcut_unavailable, R.drawable.ic_image_adjust)
+                    } else if (reuse && filterId == null) {
+                        vm.showActionToast(R.string.shortcut_no_recent, R.drawable.ic_image_adjust)
+                    } else if (filterId != null && name != null) {
+                        val session = FilterSession(targets, filterId, context.getString(name))
+                        if (cmd == "filter_recent_apply") {
+                            val controller = FilterSessionController(session, vm, {}, recentFilter, reuse = true)
+                            controller.init()
+                            controller.commit()
+                        } else {
+                            settingsPanelOpen = false
+                            layerPanelOpen = false
+                            targetFilterLayers = null
+                            vm.isLayerPanelPinned = false
+                            vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                            reuseFilter = reuse
+                            activeFilterSession = session
+                        }
+                    } else if (category) {
                         settingsPanelOpen = false
                         targetFilterLayers = targets
                         filterCategoryHint = cmd.removePrefix("open_filter:")
@@ -598,7 +623,7 @@ fun PaintingPage(
     }
     val commitTransform: () -> Unit = {
         if (tfState.active) {
-            val isCopyOnly = vm.transformCopyOnly
+            val isCopyOnly = vm.transformSession.copyOnly
             val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
             when (effectiveMode) {
                 TransformMode.PERSPECTIVE -> {
@@ -659,7 +684,7 @@ fun PaintingPage(
                 }
             }
             tfState.active = false
-            vm.isImportTransformPending = false
+            vm.transformSession.importPending = false
             vm.applyTool(Tool.BRUSH.id)
         }
     }
@@ -668,17 +693,16 @@ fun PaintingPage(
         if (tfState.active) {
             vm.cancelTransformPreview()
             tfState.active = false
-            if (vm.isImportTransformPending) {
-                vm.isImportTransformPending = false
+            if (vm.transformSession.importPending) {
+                vm.transformSession.importPending = false
                 vm.removeLayer()
             }
             vm.applyTool(Tool.BRUSH.id)
         }
     }
 
-    androidx.compose.runtime.DisposableEffect(tfState) {
-        vm.transformCancelHook = cancelTransform
-        vm.transformSessionUndoHook = {
+    androidx.compose.runtime.DisposableEffect(vm, tfState) {
+        vm.transformSession.bindHooks(cancelTransform, onDocumentReset = { tfState.active = false }) {
             val undone = tfState.active && tfState.popGestureUndo()
             if (undone && tfState.mode == TransformMode.PUPPET) {
                 vm.solvePuppetWarp(tfState)
@@ -686,17 +710,14 @@ fun PaintingPage(
             undone
         }
         onDispose {
-            if (vm.transformCancelHook === cancelTransform) {
-                vm.transformCancelHook = null
-            }
-            vm.transformSessionUndoHook = null
+            vm.transformSession.unbindHooks(cancelTransform)
         }
     }
 
-    LaunchedEffect(tfState.active, tfState.mode, vm.transformPreviewBitmap) {
+    LaunchedEffect(tfState.active, tfState.mode, vm.transformSession.previewBitmap) {
         if (tfState.active &&
             tfState.mode == TransformMode.PUPPET &&
-            vm.transformPreviewBitmap != null &&
+            vm.transformSession.previewBitmap != null &&
             tfState.puppetMesh == null &&
             !tfState.puppetBuilding
         ) {
@@ -798,10 +819,10 @@ fun PaintingPage(
                 vm.showActionToast(context.getString(R.string.canvas_toast_group_empty), R.drawable.ic_folder)
                 return@LaunchedEffect
             }
-            if (!vm.isSelectionTransformPending) {
-                vm.transformCopyOnly = false
+            if (!vm.transformSession.selectionPending) {
+                vm.transformSession.copyOnly = false
             }
-            val b = vm.clipboardTransformBounds ?: vm.contentBounds()
+            val b = vm.transformSession.clipboardBounds ?: vm.contentBounds()
             if (b != null && b[2] > 0 && b[3] > 0) {
                 tfState.reset(
                     androidx.compose.ui.geometry.Rect(
@@ -824,7 +845,7 @@ fun PaintingPage(
             vm.startTransformPreview()
         } else {
             if (tfState.active) {
-                val isCopyOnly = vm.transformCopyOnly
+                val isCopyOnly = vm.transformSession.copyOnly
                 val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
                 // Real-time auto-commit on tool switch
                 when (effectiveMode) {
@@ -890,7 +911,7 @@ fun PaintingPage(
                 }
             }
             tfState.active = false
-            vm.isImportTransformPending = false
+            vm.transformSession.importPending = false
         }
         if (tool == Tool.CROP) {
             if (!vm.isCanvasAdjustActive) {
@@ -922,10 +943,10 @@ fun PaintingPage(
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             vm.flushPendingTimelapseCapture()
-            if (tfState.active || vm.transformPreviewBitmap != null) {
+            if (tfState.active || vm.transformSession.previewBitmap != null) {
                 vm.cancelTransformPreview()
                 tfState.active = false
-                vm.isImportTransformPending = false
+                vm.transformSession.importPending = false
             }
         }
     }
@@ -953,6 +974,9 @@ fun PaintingPage(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    // Keep the canvas touch target above tool/layer controls while the brush
+                    // transaction is open. The edit bar remains above it at zIndex 2000.
+                    .zIndex(if (vm.isQuickShapeEditing) 1900f else 0f)
                     .background(Color.Transparent)
                     .then(
                         if (vm.blurBackground) Modifier.haze(hazeState) else Modifier,
@@ -1016,7 +1040,7 @@ fun PaintingPage(
                     modalDialogOpen = showExitSaveDialog || showDiscardConfirmDialog ||
                         vm.showLowStorageDialog || vm.showLowMemoryDialog ||
                         vm.showToolbarSqueezedDialog ||
-                        canvasEditMenuCustomizeOpen || vm.shadingAssistDialogOpen ||
+                        canvasEditMenuCustomizeOpen ||
                         vm.pluginManagerOpen || vm.pluginConsoleOpen ||
                         vm.activeLayerDrag != null,
                 ),
@@ -1116,7 +1140,7 @@ fun PaintingPage(
                     fitScale = fitScale,
                     onViewTransform = { z, r, px, py ->
                         canvasTouchView?.applyViewTransform(z, r, px, py)
-                            ?: com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyViewTransform(z, r, px, py)
+                            ?: vm.activeTouchView?.applyViewTransform(z, r, px, py)
                         if (chromeEntered && vm.transformToastEnabled) {
                             indicatorState.onPinch()
                         }
@@ -1156,7 +1180,6 @@ fun PaintingPage(
         // BackHandler for Android system back button/gesture: close active panels first, then request exit
         androidx.activity.compose.BackHandler {
             when {
-                vm.shadingAssistDialogOpen -> vm.closeShadingAssist()
                 vm.isQuickShapeEditing -> vm.cancelQuickShape()
                 vm.isCanvasAdjustActive -> vm.exitCanvasAdjustMode()
                 filterController != null -> filterController.cancel()
@@ -1376,9 +1399,30 @@ fun PaintingPage(
                         androidx.compose.ui.platform.LocalDensity provides floatingDensity
                     ) {
                         androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            // 1. Floating TopBar
+                        // The other rails size independently of the custom actions. Measure their capsules
+                        // inside the docking padding so a long shortcut list cannot cover a neighboring rail.
+                        var toolLength by remember { mutableIntStateOf(0) }
+                        var sliderLength by remember { mutableIntStateOf(0) }
+                        val verticalBar = topPos.edge.isVertical
+                        val barLimit = if (config.topBarActionIds.isEmpty()) {
+                            Modifier
+                        } else {
+                            val limit = TopBarActions.maxLengthDp(
+                                config,
+                                if (verticalBar) maxHeight.value else maxWidth.value,
+                                with(floatingDensity) { toolLength.toDp().value },
+                                with(floatingDensity) { sliderLength.toDp().value },
+                            ).dp
+                            // Keep the five fixed controls and at least one custom button on crowded layouts.
+                            val cells = 6 + (if (vm.anim.enabled) 1 else 0) + (if (vm.collab.isActive) 1 else 0)
+                            val length = maxOf(limit, (cells * 34 + 6).dp)
+                            if (verticalBar) Modifier.heightIn(max = length) else Modifier.widthIn(max = length)
+                        }
+
+                        // 1. Floating TopBar
                         TopBar(
                             modifier = resolveFloatingModifier("TOPBAR", topPos)
+                                .then(barLimit)
                                 .zIndex(50f)
                                 .paintingChromeEntrance(topBarEntrance, topPos.edge),
                         vm = vm,
@@ -1515,6 +1559,7 @@ fun PaintingPage(
                     // 2. Floating ToolRail
                     FloatingToolRailCapsule(
                         modifier = resolveFloatingModifier("TOOLRAIL", toolPos)
+                            .onSizeChanged { toolLength = if (verticalBar) it.height else it.width }
                             .zIndex(50f)
                             .paintingChromeEntrance(toolRailEntrance, toolPos.edge),
                         vm = vm,
@@ -1524,6 +1569,10 @@ fun PaintingPage(
                         tool = tool,
                         onTool = {
                             when (it) {
+                                Tool.MIXING_PALETTE -> {
+                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                                    moreToolsOpen = false
+                                }
                                 Tool.REFERENCE -> {
                                     vm.referenceWindowOpen = !vm.referenceWindowOpen
                                     vm.persistReferenceState()
@@ -1565,10 +1614,6 @@ fun PaintingPage(
                                 }
                                 Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
                                     drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHADING_ASSIST -> {
-                                    vm.openShadingAssist()
                                     moreToolsOpen = false
                                 }
                                 else -> {
@@ -1613,6 +1658,7 @@ fun PaintingPage(
                     // 3. Floating SliderRail
                     FloatingSliderRailCapsule(
                         modifier = resolveFloatingModifier("SLIDERRAIL", sliderPos)
+                            .onSizeChanged { sliderLength = if (verticalBar) it.height else it.width }
                             .zIndex(50f)
                             .paintingChromeEntrance(sliderRailEntrance, sliderPos.edge),
                         vm = vm,
@@ -1746,6 +1792,10 @@ fun PaintingPage(
                         tool = tool,
                         onTool = {
                             when (it) {
+                                Tool.MIXING_PALETTE -> {
+                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                                    moreToolsOpen = false
+                                }
                                 Tool.REFERENCE -> {
                                     vm.referenceWindowOpen = !vm.referenceWindowOpen
                                     vm.persistReferenceState()
@@ -1787,10 +1837,6 @@ fun PaintingPage(
                                 }
                                 Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
                                     drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHADING_ASSIST -> {
-                                    vm.openShadingAssist()
                                     moreToolsOpen = false
                                 }
                                 else -> {
@@ -2045,8 +2091,6 @@ fun PaintingPage(
                 tfState = tfState,
                 hazeState = hazeState,
                 onReset = {
-                    val wasCopyOnly = vm.transformCopyOnly
-                    val wasPending = vm.isSelectionTransformPending
                     vm.cancelTransformPreview(resetCopyOnly = false)
                     val b = vm.contentBounds()
                     if (b != null && b[2] > 0 && b[3] > 0) {
@@ -2059,8 +2103,6 @@ fun PaintingPage(
                             ),
                         )
                     }
-                    vm.transformCopyOnly = wasCopyOnly
-                    vm.isSelectionTransformPending = wasPending
                     vm.startTransformPreview()
                 },
                 onCommit = commitTransform,
@@ -2329,7 +2371,7 @@ fun PaintingPage(
                 strokeWidth = vm.measureStrokeWidth,
                 onStrokeWidth = { vm.measureStrokeWidth = it },
                 onClear = {
-                    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.clearMeasure()
+                    vm.activeTouchView?.clearMeasure()
                 },
                 hazeState = hazeState,
             )
@@ -2557,6 +2599,13 @@ fun PaintingPage(
                 .zIndex(20f)
         }
 
+        if (vm.anim.enabled && vm.anim.panelOpen && vm.anim.motionEditor && !vm.anim.isPlaying && chromeEntered) {
+            com.reverie.paint.ui.painting.animation.LayerMotionEditor(
+                vm, zoomState, rotationState, panXState, panYState, fitScale,
+                top = (topDockPadding - 8.dp).coerceAtLeast(16.dp),
+                modifier = Modifier.fillMaxSize().zIndex(19f),
+            )
+        }
         AnimatedVisibility(
             visible = vm.anim.enabled && vm.anim.panelOpen && chromeEntered,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
@@ -2852,6 +2901,7 @@ fun PaintingPage(
                 onInitialDetailConsumed = { targetLayerDetailId = null },
                 onCanvasPassThroughChanged = { layerPanelPassThrough = it },
                 initialFilterCategoryId = filterCategoryHint,
+                listState = layerListState,
                 onStartFilterSession = { session ->
                     layerPanelOpen = false
                     targetFilterLayers = null
@@ -2925,10 +2975,18 @@ fun PaintingPage(
             AllToolsPanel(
                 vm = vm,
                 tool = tool,
+                onOpenFilters = { targetIndices ->
+                    moreToolsOpen = false
+                    targetFilterLayers = targetIndices
+                    layerPanelOpen = true
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
+                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                    }
+                },
                 onTool = {
                     when (it) {
-                        Tool.SHADING_ASSIST -> {
-                            vm.openShadingAssist()
+                        Tool.MIXING_PALETTE -> {
+                            vm.mixingPaletteOpen = !vm.mixingPaletteOpen
                             moreToolsOpen = false
                         }
                         Tool.REFERENCE -> {
@@ -3050,19 +3108,22 @@ fun PaintingPage(
             modifier = Modifier.zIndex(500f),
         ) {
             val colors = Theme.current
-            val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
             val homeBgFile = remember(vm.homeCustomBgVersion) { vm.getHomeCustomBgFile() }
             val homeBgBitmap = remember(vm.homeCustomBgVersion, vm.homeCustomBgEnabled, homeBgFile?.lastModified()) {
                 if (vm.homeCustomBgEnabled) {
                     homeBgFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
                 } else null
             }
+            val showShader = homeBgBitmap == null && vm.homeShaderEnabled
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .background(colors.bg),
             ) {
+                if (showShader) {
+                    com.reverie.paint.ui.home.HomeShaderBackdrop(vm, inSettings = true)
+                }
                 if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
                     val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
                     val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
@@ -3089,7 +3150,6 @@ fun PaintingPage(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .background(if (hasCustomBg) colors.panel.copy(alpha = 0.88f) else colors.panel)
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

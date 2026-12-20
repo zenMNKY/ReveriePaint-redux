@@ -568,7 +568,7 @@ internal fun PaintViewModel.doRenderBody() {
             rh?.postDelayed({ doRender() }, 4L)
         } else if (liquifyPresentation.isPending(liquifyPresentationGesture)) {
             displayBitmap?.let { liquifyPresentation.publish(liquifyPresentationGesture, it) }
-            com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.invalidateFromRender()
+            canvasHost?.invalidateFromRender()
         }
         if (referenceWindowOpen && referenceActiveTab == 1 && displayBitmap != null) {
             mainHandler.post {
@@ -671,7 +671,7 @@ internal fun PaintViewModel.releaseFullCanvasBuffers() {
 
 /** 让画布从渲染线程失效重绘 (视图未挂上时投递到主线程)。 */
 internal fun PaintViewModel.invalidateCanvasFromRender() {
-    val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+    val tv = canvasHost
     if (tv != null) {
         tv.invalidateFromRender()
     } else {
@@ -736,6 +736,7 @@ internal fun PaintViewModel.syncLayersFromNative() {
         } else {
             val mapped = page.layers.map(LayerSnapshotProbe::toUiState)
             layers = enrichLayersWithCollabMeta(mapped)
+            syncNewCompLayers()
         }
     } else {
         LayerSnapshotProbe.reportUnavailable()

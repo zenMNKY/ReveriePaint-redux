@@ -202,15 +202,24 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         LiquifyGlesPreview.fieldOverride = liquifyField
         uiOpacity = prefs.getFloat("uiOpacity", 1.0f)
         popupPanelOpacity = prefs.getFloat("popupPanelOpacity", 0.95f)
+        appUiScale = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(
+            prefs.getFloat("app_ui_scale", 1.0f),
+        )
+        appFontScale = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(
+            prefs.getFloat("app_font_scale", 1.0f),
+        )
         paintingUiScale = prefs.getFloat("paintingUiScale", 1.0f).coerceIn(0.70f, 1.40f)
         val rawCornerScale = prefs.getFloat("uiCornerScale", 1.0f)
         uiCornerScale = (if (rawCornerScale.isNaN()) 1.0f else rawCornerScale).coerceIn(
-            com.reverie.paint.ui.theme.MIN_CORNER_SCALE,
-            com.reverie.paint.ui.theme.MAX_CORNER_SCALE,
+            MIN_CORNER_SCALE,
+            MAX_CORNER_SCALE,
         )
-        com.reverie.paint.ui.theme.Theme.cornerScale = uiCornerScale
+        windowHost?.applyCornerScale(uiCornerScale)
         layerRowHeightDp = prefs.getInt("layerRowHeightDp", 52).coerceIn(40, 80)
         quickSliderHeightDp = prefs.getInt("quickSliderHeightDp", 175).coerceIn(100, 260)
+        quickSliderStyle = com.reverie.paint.model.QuickSliderStyle.fromId(
+            prefs.getString("quick_slider_style", null),
+        )
         toolbarSqueezedWarningDismissed = prefs.getBoolean("toolbarSqueezedWarningDismissed", false)
         panelPinningEnabled = prefs.getBoolean("panelPinningEnabled", false)
         loadPanelSnapPrefs()
@@ -233,12 +242,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val sliderRailAlignName = prefs.getString("floatingUi_sliderRailAlign", "END") ?: "END"
         val marginDp = prefs.getInt("floatingUi_marginDp", 12).coerceIn(8, 48)
         val floatingScale = prefs.getFloat("floatingUi_scale", 1.0f).coerceIn(0.70f, 1.40f)
-        val topBarActionsStr = prefs.getString("floatingUi_topBarActions", null)
-        val topBarActions = if (!topBarActionsStr.isNullOrEmpty()) {
-            topBarActionsStr.split(",").mapNotNull { com.reverie.paint.model.QuickAction.fromId(it) }
-        } else {
-            emptyList()
-        }
+        val topBarActionIds = TopBarActions.restore(prefs.getString("floatingUi_topBarActions", null))
         val panelOrderStr = prefs.getString("floatingUi_panelOrder", null)
         val panelOrder = if (!panelOrderStr.isNullOrEmpty()) {
             val list = panelOrderStr.split(",").filter { it.isNotBlank() }
@@ -262,7 +266,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             ),
             marginDp = marginDp,
             scale = floatingScale,
-            topBarActions = topBarActions,
+            topBarActionIds = topBarActionIds,
             panelOrder = panelOrder,
         )
         selectionMaskColorHex = prefs.getString("selection_mask_color", "#141416") ?: "#141416"
@@ -271,9 +275,11 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         canvasOpenWaveEnabled = prefs.getBoolean("canvasOpenWaveEnabled", true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        val savedAccent = prefs.getString("accentColor", "#879ED1") ?: "#879ED1"
-        accentColorHex = if (savedAccent.equals("#0A84FF", ignoreCase = true) || savedAccent.equals("#5E8BA8", ignoreCase = true) || savedAccent.equals("#5A6E8A", ignoreCase = true)) "#879ED1" else savedAccent
+        accentColorHex = prefs.getString("accentColor", null)
+            ?.takeIf { it.length == 7 && it.startsWith('#') && it.drop(1).all { c -> c.digitToIntOrNull(16) != null } }
+            ?: "#879ED1"
         canvasBgColorHex = prefs.getString("canvasBgColor", "DEFAULT") ?: "DEFAULT"
+        fitCanvasToEdges = prefs.getBoolean("fit_canvas_to_edges", false)
         canvasGridEnabled = prefs.getBoolean("canvas_grid_enabled", true)
         canvasGridOpacity = prefs.getFloat("canvas_grid_opacity", 0.08f).coerceIn(0.05f, 0.60f)
         canvasGridSizeDp = prefs.getInt("canvas_grid_size_dp", 16).coerceIn(12, 48)
@@ -283,11 +289,41 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         homeCustomBgScaleMode = prefs.getString("home_custom_bg_scale", "CROP") ?: "CROP"
         homeCustomBgMaskAlpha = prefs.getFloat("home_custom_bg_mask", 0.2f).coerceIn(0f, 0.8f)
         homeCustomBgVersion = System.currentTimeMillis()
-        monetEnabled = prefs.getBoolean("monetEnabled", true) &&
+        homeShaderPrecheckRecommended = DeviceUtils.isDeviceCapableForDefaultShader(appContext)
+        homeShaderEnabled = if (prefs.contains("home_shader_enabled")) {
+            prefs.getBoolean("home_shader_enabled", homeShaderPrecheckRecommended)
+        } else {
+            homeShaderPrecheckRecommended
+        }
+        homeShaderPreset = com.reverie.paint.model.HomeShaderPreset.fromKey(
+            prefs.getString("home_shader_preset", null),
+        )
+        homeShaderFollowArtwork = prefs.getBoolean("home_shader_follow_artwork", false)
+        homeShaderUserForced = prefs.getBoolean("home_shader_user_forced", false)
+        studioHomeVisible = prefs.getBoolean("studio_home_visible", true)
+        val savedDefaultTab = prefs.getInt("home_default_tab", 0).coerceIn(0, 1)
+        val entryMode = com.reverie.paint.model.HomeEntryMode.fromPrefs(studioHomeVisible, savedDefaultTab)
+        homeDefaultTab = entryMode.defaultTab
+        homeCardLayout = com.reverie.paint.model.HomeCardLayoutConfig.fromJson(
+            prefs.getString("home_card_layout", null),
+        )
+        homePaletteMode = prefs.getInt("home_palette_mode", 0).coerceIn(0, 1)
+        homeHeroProjectPath = prefs.getString("home_hero_project_path", null)
+            ?.takeIf { it.isNotBlank() }
+        if (!homeDefaultTabApplied) {
+            homeSelectedTab = entryMode.defaultTab
+            homeDefaultTabApplied = true
+        } else {
+            homeSelectedTab = entryMode.sanitizeSelectedTab(homeSelectedTab)
+        }
+        if (!prefs.getBoolean("workspace_setup_completed_v1", false)) {
+            showWorkspaceSetupDialog = true
+        }
+        monetEnabled = prefs.getBoolean(PREF_MONET_ENABLED, true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         themeMode = prefs.getString("themeMode", "DARK") ?: "DARK"
         themeContrast = prefs.getString("themeContrast", "STANDARD") ?: "STANDARD"
-        themeStyle = prefs.getString("themeStyle", com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED) ?: com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED
+        themeStyle = prefs.getString("themeStyle", ThemeStyle.MORANDI_TINTED) ?: ThemeStyle.MORANDI_TINTED
         gallerySortMode = when (prefs.getString("gallerySortMode", "MODIFIED")) {
             "NAME" -> "NAME"
             "STROKES" -> "STROKES"
@@ -304,7 +340,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         penOnlyMode = prefs.getBoolean("penOnlyMode", false)
         penModeSingleFingerPanEnabled = prefs.getBoolean("penModeSingleFingerPanEnabled", true)
         oppoPencilModelMode = prefs.getString("oppoPencilModelMode", "AUTO") ?: "AUTO"
-        oppoDoubleTapAction = prefs.getString("oppoDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        oppoDoubleTapAction = prefs.getString("oppoDoubleTapAction", "none") ?: "none"
         oppoSlideAction = prefs.getString("oppoSlideAction", "adjust_brush_size") ?: "adjust_brush_size"
         oppoSlideSensitivity = prefs.getString("oppoSlideSensitivity", "normal") ?: "normal"
         oppoInPenHapticsEnabled = prefs.getBoolean("oppoInPenHapticsEnabled", true)
@@ -333,7 +369,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             prefs.getBoolean("stylusFrontBufferPreviewEnabled", false),
         )
         samsungSingleClickAction = prefs.getString("samsungSingleClickAction", "toggle_eraser") ?: "toggle_eraser"
-        samsungDoubleClickAction = prefs.getString("samsungDoubleClickAction", "undo") ?: "undo"
+        samsungDoubleClickAction = prefs.getString("samsungDoubleClickAction", "none") ?: "none"
         samsungLongPressAction = prefs.getString("samsungLongPressAction", "tool_picker") ?: "tool_picker"
         prefs.getString("spenAirSwipeLeftAction", null)?.let { spenAirSwipeLeftAction = SpenAirActions.sanitize(it, SpenAirGesture.SWIPE_LEFT) }
         prefs.getString("spenAirSwipeRightAction", null)?.let { spenAirSwipeRightAction = SpenAirActions.sanitize(it, SpenAirGesture.SWIPE_RIGHT) }
@@ -342,14 +378,14 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         prefs.getString("spenAirCircleCwAction", null)?.let { spenAirCircleCwAction = SpenAirActions.sanitize(it, SpenAirGesture.CIRCLE_CW) }
         prefs.getString("spenAirCircleCcwAction", null)?.let { spenAirCircleCcwAction = SpenAirActions.sanitize(it, SpenAirGesture.CIRCLE_CCW) }
         huaweiPencilModelMode = prefs.getString("huaweiPencilModelMode", "AUTO") ?: "AUTO"
-        huaweiDoubleTapAction = prefs.getString("huaweiDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        huaweiDoubleTapAction = prefs.getString("huaweiDoubleTapAction", "none") ?: "none"
         huaweiSqueezeAction = prefs.getString("huaweiSqueezeAction", "tool_color") ?: "tool_color"
         huaweiSingleClickAction = prefs.getString("huaweiSingleClickAction", "none") ?: "none"
         huaweiLongPressAction = prefs.getString("huaweiLongPressAction", "tool_color") ?: "tool_color"
         huaweiSideButtonErase = prefs.getBoolean("huaweiSideButtonErase", true)
         huaweiHapticsEnabled = prefs.getBoolean("huaweiHapticsEnabled", true)
         honorPencilModelMode = prefs.getString("honorPencilModelMode", "AUTO") ?: "AUTO"
-        honorDoubleTapAction = prefs.getString("honorDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        honorDoubleTapAction = prefs.getString("honorDoubleTapAction", "none") ?: "none"
         honorSingleClickAction = prefs.getString("honorSingleClickAction", "none") ?: "none"
         honorSideButtonErase = prefs.getBoolean("honorSideButtonErase", true)
         honorHapticsEnabled = prefs.getBoolean("honorHapticsEnabled", true)
@@ -357,13 +393,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         xiaomiPrimaryButtonAction = prefs.getString("xiaomiPrimaryButtonAction", "toggle_eraser") ?: "toggle_eraser"
         xiaomiSecondaryButtonAction = prefs.getString("xiaomiSecondaryButtonAction", "tool_picker") ?: "tool_picker"
         xiaomiFocusButtonAction = prefs.getString("xiaomiFocusButtonAction", "toggle_last_tool") ?: "toggle_last_tool"
-        xiaomiDoubleTapAction = prefs.getString("xiaomiDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        xiaomiDoubleTapAction = prefs.getString("xiaomiDoubleTapAction", "none") ?: "none"
         xiaomiSideButtonErase = prefs.getBoolean("xiaomiSideButtonErase", true)
         xiaomiSqueezeAction = prefs.getString("xiaomiSqueezeAction", "tool_color") ?: "tool_color"
         xiaomiSlideAction = prefs.getString("xiaomiSlideAction", "adjust_brush_size") ?: "adjust_brush_size"
         xiaomiSlideSensitivity = prefs.getString("xiaomiSlideSensitivity", "normal") ?: "normal"
         vivoPencilModelMode = prefs.getString("vivoPencilModelMode", "AUTO") ?: "AUTO"
-        vivoDoubleTapAction = prefs.getString("vivoDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        vivoDoubleTapAction = prefs.getString("vivoDoubleTapAction", "none") ?: "none"
         vivoPrimaryClickAction = prefs.getString("vivoPrimaryClickAction", "toggle_eraser") ?: "toggle_eraser"
         vivoSecondaryClickAction = prefs.getString("vivoSecondaryClickAction", "tool_picker") ?: "tool_picker"
         vivoSideButtonErase = prefs.getBoolean("vivoSideButtonErase", true)
@@ -375,6 +411,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericDoubleTapAction = prefs.getString("genericDoubleTapAction", "none") ?: "none"
         genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
+        physicalButtons.load()
         genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
         tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", true)
         tabletDriverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION") ?: "SYSTEM_MOTION"
@@ -406,7 +443,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         backKeyAction = BackKeyAction.fromId(prefs.getString("backKeyAction", BackKeyAction.NONE.id))
         allowEdgeBackGesture = prefs.getBoolean("allowEdgeBackGesture", true)
         uiAnimationSpeed = com.reverie.paint.model.UiAnimationSpeed.fromId(prefs.getString("uiAnimationSpeed", com.reverie.paint.model.UiAnimationSpeed.NORMAL.id))
-        com.reverie.paint.ui.theme.Motion.currentSpeed = uiAnimationSpeed
+        windowHost?.applyAnimationSpeed(uiAnimationSpeed)
         longPressEyedropperEnabled = prefs.getBoolean("longPressEyedropperEnabled", true)
         eyedropperSensitivity = prefs.getInt("eyedropperSensitivity", 3).coerceIn(1, 5)
         eyedropperOffsetEnabled = prefs.getBoolean("eyedropperOffsetEnabled", true)
@@ -424,7 +461,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         eraserCursorMode = prefs.getInt("eraserCursorMode", 3)
         cursorStyleMode = prefs.getInt("cursorStyleMode", 5)
         cursorOutlineReflectsActualSize = prefs.getBoolean("cursorOutlineReflectsActualSize", true)
-        quickShapeEnabled = prefs.getBoolean("quickShapeEnabledV2", false)
+        quickShapeEnabled = prefs.getBoolean("quickShapeEnabledV2", true)
         quickShapeHoldDelayMs = prefs.getInt("quickShapeHoldDelayMs", 450).coerceIn(150, 1200)
         quickShapeQuadrilateralEnabled = prefs.getBoolean("quickShapeQuadrilateralEnabled", false)
         quickShapeConversionsEnabled = prefs.getBoolean("quickShapeConversionsEnabled", false)
@@ -611,6 +648,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         referenceAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("ref_window_anchor_land", null))
         referenceAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("ref_window_anchor_port", null))
         initAnchorSlotActive(referenceAnchors, isLand, referenceWindowX, referenceWindowY)
+        referenceWindowCollapsed = prefs.getBoolean("ref_window_collapsed", false)
 
         // 快捷操作浮窗持久化恢复
         quickActionWindowOpen = prefs.getBoolean("quick_action_open", false)
@@ -636,32 +674,6 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickActionAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_action_anchor_port", null))
         initAnchorSlotActive(quickActionAnchors, isLand, quickActionWindowX, quickActionWindowY)
         quickActionCollapsed = prefs.getBoolean("quick_action_collapsed", false)
-        countdownWindowOpen = prefs.getBoolean("countdown_window_open", false)
-        countdownWindowWasOpen = countdownWindowOpen
-        val countdownLegacyX = prefs.getFloat("countdown_window_x", -1f)
-        val countdownLegacyY = prefs.getFloat("countdown_window_y", -1f)
-        countdownWindowX_land = prefs.getFloat("countdown_window_x_land", countdownLegacyX)
-        countdownWindowY_land = prefs.getFloat("countdown_window_y_land", countdownLegacyY)
-        countdownWindowX_port = prefs.getFloat("countdown_window_x_port", -1f)
-        countdownWindowY_port = prefs.getFloat("countdown_window_y_port", -1f)
-        val countdownPositioned = if (isLand) {
-            isFloatingWindowPositioned(countdownWindowX_land, countdownWindowY_land)
-        } else {
-            isFloatingWindowPositioned(countdownWindowX_port, countdownWindowY_port)
-        }
-        countdownWindowX = if (countdownPositioned) {
-            if (isLand) countdownWindowX_land else countdownWindowX_port
-        } else {
-            countdownLegacyX
-        }
-        countdownWindowY = if (countdownPositioned) {
-            if (isLand) countdownWindowY_land else countdownWindowY_port
-        } else {
-            countdownLegacyY
-        }
-        countdownAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("countdown_window_anchor_land", null))
-        countdownAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("countdown_window_anchor_port", null))
-        initAnchorSlotActive(countdownAnchors, isLand, countdownWindowX, countdownWindowY)
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
         val uiScale = prefs.getFloat("quick_action_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)

@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
@@ -81,6 +83,8 @@ class PaintViewModel : ViewModel() {
 
     var docWidth by mutableIntStateOf(1080)
     var docHeight by mutableIntStateOf(1920)
+    var pigmentMixing by mutableStateOf(false)
+        internal set
     var docDpi by mutableIntStateOf(300)
     var docName by mutableStateOf("Untitled")
     var totalStrokes by mutableIntStateOf(0)
@@ -120,7 +124,9 @@ class PaintViewModel : ViewModel() {
     var autoSaveToastEnabled by mutableStateOf(true)
     var layerFlashEnabled by mutableStateOf(false)
     var strokesSinceLastAutoSave by mutableIntStateOf(0)
-    var hasPendingMajorOp by mutableStateOf(false)
+    var hasPendingMajorOp: Boolean
+        get() = documentTasks.autoSave.majorOperation.dirty
+        set(value) { documentTasks.autoSave.majorOperation.dirty = value }
 
     // Timelapse Recording state (default enabled for seamless replay)
     var timelapseRecordingEnabled by mutableStateOf(true)
@@ -140,8 +146,9 @@ class PaintViewModel : ViewModel() {
      * (见 [onAppBackgrounded]) —— 那本来就是既有的保存时机, 用户也预期此时会存。
      * 任何一次真实保存完成后清掉。
      */
-    @Volatile
-    internal var selectionDirty = false
+    internal var selectionDirty: Boolean
+        get() = documentTasks.autoSave.selection.dirty
+        set(value) { documentTasks.autoSave.selection.dirty = value }
 
     /**
      * 性能标尺 (画布左上角实时显示渲染路径/纹理重传/保存阶段耗时)。见 [PerfTrace]。
@@ -180,6 +187,10 @@ class PaintViewModel : ViewModel() {
      */
     @Volatile
     internal var liquifyMaterializePending: Boolean = false
+
+    // 抬笔重放缓冲仅在引擎线程使用，批量输入缓冲跨线程借还。
+    internal var lqReplayPack = FloatArray(0)
+    internal val liquifyDabBuffers = LiquifyDabBuffers()
 
     /**
      * Phase 5 · C2: 液化预览**由谁画** (0 = 自动 / 1 = 引擎侧 CPU 叠加 / 2 = AGSL 覆盖层 /
@@ -256,7 +267,7 @@ class PaintViewModel : ViewModel() {
 
     // 上一次使用的工具 (toggle_last_tool 快捷键用)
     var lastToolId by mutableStateOf("brush")
-    /** 是否是由手写笔侧键或快捷键临时激活的吸管工具 (取色完成后自动切回上一工具) */
+    /** 是否是由手写笔侧键或快捷键临时激活的吸管工具 (完成后按拾色器设置切换工具) */
     var isTemporaryPicker by mutableStateOf(false)
     /** 是否长按空格键临时激活画布抓手平移模式 */
     var isSpacePanning by mutableStateOf(false)
@@ -288,7 +299,7 @@ class PaintViewModel : ViewModel() {
     internal var brushStudioInitialKppBytes: ByteArray? = null
 
     /** v2：进入工作台时的覆盖（null = 该预设不归 v2 管，走 [brushStudioInitialKppBytes]） */
-    internal var brushStudioInitial: BrushStoreVm.StudioSnapshot? = null
+    internal var brushStudioInitial by mutableStateOf<BrushStoreVm.StudioSnapshot?>(null)
 
     // Masking Brush (双重画笔/蒙版画笔)
 
@@ -335,18 +346,6 @@ class PaintViewModel : ViewModel() {
     var targetExportAnimation by mutableStateOf(false)
     var layerRevision by mutableStateOf(0)
 
-    // 智能阴影辅助状态
-    var shadingAssistDialogOpen by mutableStateOf(false)
-    var shadingAssistConfig by mutableStateOf(com.reverie.paint.model.ShadingAssistConfig())
-    var shadingAssistPreviewBitmap by mutableStateOf<Bitmap?>(null)
-    var shadingAssistIsProcessing by mutableStateOf(false)
-    internal var shadingAssistNormalField: ShadingAssistEngine.NormalField? = null
-    internal var shadingAssistBaseBitmap: Bitmap? = null
-    internal var shadingAssistLineBitmap: Bitmap? = null
-    internal var shadingAssistRenderJob: kotlinx.coroutines.Job? = null
-    internal var shadingAssistComputeJob: kotlinx.coroutines.Job? = null
-    internal var shadingAssistRawDepth: ShadingAssistEngine.RawDepthData? = null
-
     // Stroke stabilizer working set: written every touch sample, read by no
     // composable — plain fields by design (zero allocation, zero recomposition).
     internal var smoothedStrokeX = 0f
@@ -367,6 +366,12 @@ class PaintViewModel : ViewModel() {
     internal val smoothingHistP = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
     internal val smoothingHistDist = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
     internal var smoothingHistCount = 0
+    internal val strokeFilters = StrokeFilters()
+    internal var activeSmoothingType = SMOOTHING_BASIC
+    internal var emittedStrokeSample = false
+    internal var emittedTiltX = 0.0
+    internal var emittedTiltY = 0.0
+    internal var emittedRotation = 0.0
 
     data class ToolBrushState(
         val presetIndex: Int = -1,
@@ -404,13 +409,16 @@ class PaintViewModel : ViewModel() {
      * 写入语义与 `by mutableStateOf` 完全一致: 同值写入直接早退 (结构相等策略下本来也不会触发重组)。
      */
     private var currentToolIdState by mutableStateOf("brush")
+    internal var pendingPluginToolChangedDetail: String? = null
 
     var currentToolId: String
         get() = currentToolIdState
         internal set(value) {
             if (currentToolIdState == value) return
             currentToolIdState = value
-            com.reverie.paint.core.plugin.notifyPluginToolChanged(value)
+            val detail = pendingPluginToolChangedDetail ?: value
+            pendingPluginToolChangedDetail = null
+            com.reverie.paint.core.plugin.notifyPluginToolChanged(detail)
         }
 
     /** 橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除 */
@@ -441,10 +449,15 @@ class PaintViewModel : ViewModel() {
 
     /** 工具预设默认尺寸缓存 (避免 120Hz 光标绘制重复读盘解析 .kpp) */
     internal val cachedToolPresetSizes = HashMap<String, Double>(4)
+    internal val warmingToolPresetSizeIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    @Volatile internal var cachedBuiltInNames: Set<String>? = null
 
     /** 是否正在执行图层复制, 防抖防止连续狂点触发多线程竞态崩溃 */
     var isCopyingLayer by mutableStateOf(false)
         internal set
+
+    var mixingPaletteOpen by mutableStateOf(false)
+    internal val mixingPalette by lazy { MixingPaletteState(this) }
 
     // Reference Tool Window State (常态固定显示参考窗口)
     var referenceWindowOpen by mutableStateOf(false)
@@ -460,6 +473,7 @@ class PaintViewModel : ViewModel() {
     var referenceIsFlipped by mutableStateOf(false)
     var referenceActiveTab by mutableIntStateOf(0) // 0: 图片, 1: 画布
     var referenceBarsCollapsed by mutableStateOf(false)
+    var referenceWindowCollapsed by mutableStateOf(false)
     /** 是否正在导入媒体资源 (图片/视频/参考图), 用于防止频繁连续点击导致并发 OOM 崩溃 */
     var isImportingMedia by mutableStateOf(false)
 
@@ -538,11 +552,6 @@ class PaintViewModel : ViewModel() {
     internal var referenceWindowX_port: Float = -1f
     internal var referenceWindowY_port: Float = -1f
 
-    internal var countdownWindowX_land: Float = -1f
-    internal var countdownWindowY_land: Float = -1f
-    internal var countdownWindowX_port: Float = -1f
-    internal var countdownWindowY_port: Float = -1f
-
     /** 横竖屏独立的边缘锚点槽位 + 当前方向正在使用的生效锚点（供未定制方向随另一方向镜像使用）。 */
     internal class QuickWindowAnchorSlots {
         var land: FloatingEdgeAnchor? = null
@@ -569,7 +578,6 @@ class PaintViewModel : ViewModel() {
     internal val quickOklchAnchors = QuickWindowAnchorSlots()
     internal val quickLayerAnchors = QuickWindowAnchorSlots()
     internal val referenceAnchors = QuickWindowAnchorSlots()
-    internal val countdownAnchors = QuickWindowAnchorSlots()
 
     // 插件悬浮小窗仍走横竖屏独立坐标槽位 (尚未迁移到边缘锚点)
     internal var pluginWindowX_land: Float = -1f
@@ -586,18 +594,6 @@ class PaintViewModel : ViewModel() {
     var quickActionWindowWidth by mutableFloatStateOf(0f)
     var quickActionWindowHeight by mutableFloatStateOf(0f)
     var quickActionCollapsed by mutableStateOf(false)
-
-    // Countdown floating tool window and session state.
-    var countdownWindowOpen by mutableStateOf(false)
-    var countdownWindowWasOpen = false
-    var countdownWindowX by mutableFloatStateOf(-1f)
-    var countdownWindowY by mutableFloatStateOf(-1f)
-    var countdownWindowWidth by mutableFloatStateOf(0f)
-    var countdownWindowHeight by mutableFloatStateOf(0f)
-    var countdownRemainingMs by mutableLongStateOf(0L)
-    var countdownDeadlineElapsedMs by mutableLongStateOf(0L)
-    var countdownRunning by mutableStateOf(false)
-    internal var countdownJob: Job? = null
 
     // Plugin floating tool window state (插件快捷悬浮小窗)
     var pluginWindowOpen by mutableStateOf(false)
@@ -751,25 +747,42 @@ class PaintViewModel : ViewModel() {
     var monetEnabled by mutableStateOf(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) // 莫奈动态取色，默认开启（Android 12 以下不支持）
     var themeMode by mutableStateOf("DARK") // "DARK", "LIGHT", "SYSTEM"
     var themeContrast by mutableStateOf("STANDARD") // "SOFT", "STANDARD", "HIGH"
-    var themeStyle by mutableStateOf(com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
+    var themeStyle by mutableStateOf(ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
     var uiCornerScale by mutableFloatStateOf(1.0f) // 全局 UI 圆角缩放 (0.0 - 1.6)
+    var appUiScale by mutableFloatStateOf(1.0f) // 全局 UI 缩放 (0.80 - 1.25)
+    var appFontScale by mutableFloatStateOf(1.0f) // 全局字体缩放 (0.85 - 1.30)
     var paintingUiScale by mutableFloatStateOf(1.0f) // 绘画页面整体 UI 大小缩放 (0.75 - 1.35)
     var layerRowHeightDp by mutableIntStateOf(52) // 44: 紧凑, 52: 标准, 64: 舒适
     var layerHeaderInheritAlpha by mutableStateOf(false) // 图层面板顶部按钮行为: false 为剪切蒙版, true 为继承透明度
     var quickSliderHeightDp by mutableIntStateOf(175) // 绘画界面快捷滑块长度 (100 - 260 dp, 默认 175)
+    var quickSliderStyle by mutableStateOf(com.reverie.paint.model.QuickSliderStyle.CLASSIC) // 绘画界面快捷滑块样式
     var leftHandMode by mutableStateOf(false) // 左手模式: 快捷工具栏与滑块镜像停靠在右侧
     /** 左手模式下仍把顶栏保持在屏幕右侧 (默认关: 左手模式下顶栏镜像到左侧); 非左手模式下无效 */
     var topBarRightInLeftHand by mutableStateOf(false)
     /** 自由悬浮布局配置 (平板专属) */
     var floatingUiConfig by mutableStateOf(com.reverie.paint.model.FloatingUiConfig())
 
-    // Custom Home Background Image settings (persisted)
+    // Custom Home Background Image & Shader Art Backdrop settings (persisted)
     var homeCustomBgEnabled by mutableStateOf(false)
     var homeCustomBgOpacity by mutableFloatStateOf(0.85f)
     var homeCustomBgBlurDp by mutableFloatStateOf(0f)
     var homeCustomBgScaleMode by mutableStateOf("CROP") // "CROP" or "FIT"
     var homeCustomBgMaskAlpha by mutableFloatStateOf(0.2f)
     var homeCustomBgVersion by mutableLongStateOf(0L)
+    var homeShaderEnabled by mutableStateOf(true)
+    var homeShaderPreset by mutableStateOf(com.reverie.paint.model.HomeShaderPreset.WATERCOLOR_AURORA)
+    var homeShaderFollowArtwork by mutableStateOf(false)
+    var homeShaderUserForced by mutableStateOf(false)
+    var homeShaderPrecheckRecommended by mutableStateOf(true)
+    var homeShaderAutoDisabledNoticePending by mutableStateOf(false)
+    var studioHomeVisible by mutableStateOf(true)
+    var homeDefaultTab by mutableIntStateOf(0) // 0: Studio Home, 1: Gallery
+    var homeCardLayout by mutableStateOf(com.reverie.paint.model.HomeCardLayoutConfig())
+    var homePaletteMode by mutableIntStateOf(0) // 0: Extract from artwork, 1: Harmony generator
+    var homeHeroProjectPath by mutableStateOf<String?>(null) // 上次主页焦点画作 (跨重启保留)
+    var showWorkspaceSetupDialog by mutableStateOf(false)
+    internal var homeDefaultTabApplied = false
+    var createInitialMode by mutableIntStateOf(0) // 0: Canvas Size Presets, 1: Templates
 
     // ---- 前缓冲 UI 裁剪槽位状态 (Phase 1) ----
     /** 所有面板槽位的实测边界与 owner token (UI 线程独占)。 */
@@ -855,7 +868,8 @@ class PaintViewModel : ViewModel() {
 
     // Stroke Stabilizer & Smoothing (抖动修正与平滑算法)
     var strokeStabilizer by mutableFloatStateOf(0.0f) // 基础平滑比例: 0.0 ~ 1.0
-    var strokeSmoothingType by mutableIntStateOf(SMOOTHING_BASIC) // 0: 关闭, 1: 基础平滑, 2: 加权平滑 (Krita)
+    var strokeSmoothingType by mutableIntStateOf(SMOOTHING_BASIC)
+    internal var filterOptions by mutableStateOf(StrokeFilterOptions())
     var strokeSmoothnessDistanceMin by mutableDoubleStateOf(30.0)
     var strokeSmoothnessDistanceMax by mutableDoubleStateOf(30.0)
     var strokeSmoothDistanceLocked by mutableStateOf(true)
@@ -865,16 +879,19 @@ class PaintViewModel : ViewModel() {
 
     // Keyboard Shortcuts (参考图 2)
     // actionId -> 按键列表; 键不存在 = 出厂默认, 空列表 = 用户显式解绑 (见 model/ShortcutCatalog.kt)
+    internal val shortcutInput = ShortcutInput()
     var shortcutBindings by mutableStateOf<Map<String, List<String>>>(emptyMap())
     // 长按按键是否连发 (连续调节类动作; 关掉可避免按住不放连续触发)
     var shortcutAutoRepeatEnabled by mutableStateOf(true)
+    internal var lastRepeatActionTime = 0L
     // 工具键按住时临时切到该工具 (松开回到原工具), 见 PaintViewModelShortcuts.handleKeyEvent
     var shortcutHoldTemporaryTools by mutableStateOf(true)
 
     // ---- 一次性运行时状态: 正在按住的临时工具 (不参与持久化) ----
     internal var holdTemporaryToolId: String? = null
     internal var holdTemporaryBaseToolId: String? = null
-    internal var holdTemporaryKey: String? = null
+    internal var holdTemporaryBasePluginToolKey: String? = null
+    internal var holdTemporaryKey: Int? = null
     internal var holdTemporaryStartMs: Long = 0L
 
     // Stylus Settings (画世界 Pro & Krita style, persisted)
@@ -886,7 +903,7 @@ class PaintViewModel : ViewModel() {
     // 轮廓反映实际大小 (Krita「使用有效轮廓大小」反选): 关掉后圆环/笔刷轮廓固定按满号笔刷直径画,
     // 运笔途中不再随压感忽大忽小
     var cursorOutlineReflectsActualSize by mutableStateOf(true)
-    var quickShapeEnabled by mutableStateOf(false) // 驻停线条成形，默认关闭
+    var quickShapeEnabled by mutableStateOf(true)
     var quickShapeHoldDelayMs by mutableIntStateOf(450)
     var quickShapeQuadrilateralEnabled by mutableStateOf(false)
     var quickShapeConversionsEnabled by mutableStateOf(false)
@@ -903,21 +920,13 @@ class PaintViewModel : ViewModel() {
     var quickShapeCommitting by mutableStateOf(false)
     var activeQuickShape by mutableStateOf<QuickShapeResult?>(null)
     var isQuickShapeEditing by mutableStateOf(false)
-    internal data class QuickShapePreviewSnapshot(
-        val generation: Int,
-        val shape: com.reverie.paint.model.QuickShapeResult,
-    )
-    internal val quickShapePreviewSnapshot = java.util.concurrent.atomic.AtomicReference<QuickShapePreviewSnapshot?>()
-    internal val quickShapePreviewRequest = java.util.concurrent.atomic.AtomicReference<com.reverie.paint.model.QuickShapeResult?>()
-    internal val quickShapePreviewGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    internal val quickShapePreviewQueued = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val quickShapeSession = com.reverie.paint.model.QuickShapeSession()
     internal var quickShapeReplaySeed: Int = -1
 
     // Vendor Stylus Adaptations (OPPO Pencil / OnePlus Stylo & Samsung S Pen)
     var oppoPencilModelMode by mutableStateOf("AUTO") // "AUTO", "STANDARD", "PRO"
     var detectedOppoPencilModel by mutableStateOf(com.reverie.paint.core.stylus.OppoPencilModel.PRO)
-    var oppoDoubleTapAction by mutableStateOf("toggle_eraser")
+    var oppoDoubleTapAction by mutableStateOf("none")
     var oppoSlideAction by mutableStateOf("adjust_brush_size")
     var oppoSlideSensitivity by mutableStateOf("normal") // "low", "normal", "high"
     var oppoInPenHapticsEnabled by mutableStateOf(true)
@@ -959,7 +968,7 @@ class PaintViewModel : ViewModel() {
     // Samsung Notes 标准语义: 按住侧键落笔 = 临时橡皮 (默认开, 可在三星 S Pen 专属设置中关闭)
     var samsungSideButtonErase by mutableStateOf(true)
     var samsungSingleClickAction by mutableStateOf("toggle_eraser")
-    var samsungDoubleClickAction by mutableStateOf("undo")
+    var samsungDoubleClickAction by mutableStateOf("none")
     var samsungLongPressAction by mutableStateOf("tool_picker")
 
     // 三星 S Pen 隔空手势动作映射 (6 个挥动/画圈手势; 笔键单击/双击与侧键通道共用 samsung*ClickAction)
@@ -972,7 +981,7 @@ class PaintViewModel : ViewModel() {
 
     // HUAWEI M-Pencil 适配参数
     var huaweiPencilModelMode by mutableStateOf("AUTO") // "AUTO", "PRO", "GEN3_NEARLINK", "GEN2", "GEN1"
-    var huaweiDoubleTapAction by mutableStateOf("toggle_eraser")
+    var huaweiDoubleTapAction by mutableStateOf("none")
     var huaweiSqueezeAction by mutableStateOf("tool_color")
     var huaweiSingleClickAction by mutableStateOf("none")
     var huaweiLongPressAction by mutableStateOf("tool_color")
@@ -981,7 +990,7 @@ class PaintViewModel : ViewModel() {
 
     // HONOR Magic-Pencil 适配参数
     var honorPencilModelMode by mutableStateOf("AUTO") // "AUTO", "MAGIC_PENCIL_3", "MAGIC_PENCIL_2", "MAGIC_PEN"
-    var honorDoubleTapAction by mutableStateOf("toggle_eraser")
+    var honorDoubleTapAction by mutableStateOf("none")
     var honorSingleClickAction by mutableStateOf("none")
     var honorSideButtonErase by mutableStateOf(true)
     var honorHapticsEnabled by mutableStateOf(true)
@@ -999,7 +1008,7 @@ class PaintViewModel : ViewModel() {
     var xiaomiPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var xiaomiSecondaryButtonAction by mutableStateOf("tool_picker")
     var xiaomiFocusButtonAction by mutableStateOf("toggle_last_tool")
-    var xiaomiDoubleTapAction by mutableStateOf("toggle_eraser")
+    var xiaomiDoubleTapAction by mutableStateOf("none")
     var xiaomiSideButtonErase by mutableStateOf(true)
     var xiaomiSqueezeAction by mutableStateOf("tool_color")
     var xiaomiSlideAction by mutableStateOf("adjust_brush_size")
@@ -1007,13 +1016,15 @@ class PaintViewModel : ViewModel() {
 
     // vivo / iQOO 手写笔适配参数 (笔迹预测开关复用全局 stylusStrokePredictionEnabled)
     var vivoPencilModelMode by mutableStateOf("AUTO") // "AUTO", "VIVO_PENCIL2", "VIVO_PENCIL2_NV", "VIVO_PENCIL2S", "VIVO_PENCIL3", "VIVO_PENCIL1"
-    var vivoDoubleTapAction by mutableStateOf("toggle_eraser")
+    var vivoDoubleTapAction by mutableStateOf("none")
     var vivoPrimaryClickAction by mutableStateOf("toggle_eraser")
     var vivoSecondaryClickAction by mutableStateOf("tool_picker")
     var vivoSideButtonErase by mutableStateOf(true)
     var vivoWritingVibrateEnabled by mutableStateOf(true)
 
     // 通用 (Generic) 手写笔适配参数
+    internal val physicalButtons = PhysicalButtonSettings(this)
+    internal val volumeKeys = VolumeKeyController(this)
     var genericStylusEnabled by mutableStateOf(false)
     var genericPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var genericSecondaryButtonAction by mutableStateOf("undo")
@@ -1164,9 +1175,6 @@ class PaintViewModel : ViewModel() {
         canvasCirclePreviewRevision++
     }
 
-    // 剪贴板粘贴到当前图层后自动进入变换的边界 [x, y, w, h]
-    var clipboardTransformBounds by mutableStateOf<IntArray?>(null)
-
     var gradientType by mutableIntStateOf(0) // 0: 线性, 1: 径向, 2: 角度
     var gradientRepeat by mutableIntStateOf(0) // 0: 无, 1: 重复, 2: 往返
     var gradientReverse by mutableStateOf(false)
@@ -1186,20 +1194,38 @@ class PaintViewModel : ViewModel() {
 
     var selectionMode by mutableIntStateOf(0) // 0: 替换, 1: 添加, 2: 减去, 3: 相交
     var lassoSubMode by mutableIntStateOf(LassoSubMode.FREEHAND) // 0: 自由描画, 1: 折线, 2: 自由+折线
-    var lassoMultiPoints by mutableStateOf<List<Pair<Int, Int>>>(emptyList())
-    var lassoSegmentCounts = mutableListOf<Int>()
+    internal val panelSessionState = PanelSessionState()
+    internal val pluginManagerState = PluginManagerState()
+    internal val pluginFilterState = PluginFilterState()
+    internal val pluginHomeWidgetsState = PluginHomeWidgetsState()
+    internal val pluginInput = PluginInputState(this)
+    internal val pluginListenersState = PluginListenersState()
+    internal val pluginMarketState = PluginMarketState()
+    internal val pluginPanelsState = PluginPanelsState()
+    internal val pluginScriptState = PluginScriptState()
+    internal val pluginSettingsState = PluginSettingsState()
+    internal val pluginShortcutsState = PluginShortcutsState()
+    internal val pluginSurfacesState = PluginSurfacesState()
+    internal val pluginToolsState = PluginToolsState()
+
+    internal val selectionSession = SelectionSessionState()
+    val lassoMultiPoints get() = selectionSession.points
+    val lassoSegmentCounts get() = selectionSession.segmentCounts
     var customUndoHook: (() -> Boolean)? = null
     var selectionTolerance by mutableIntStateOf(24)
     var selectionSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
     var selectionFeatherRadius by mutableIntStateOf(0)
     var selectionCloseGap by mutableIntStateOf(4) // 闭合空隙 (0..16 px)
     var selectionExpand by mutableIntStateOf(0) // 拓展 (-64..64 px)
-    var selectionSmoothRadius by mutableIntStateOf(0) // 平滑 (0..16 px)
+    var selectionSmoothRadius by mutableIntStateOf(0) // 平滑半径 (px)
 
     // 存储选区 / 选区历史
-    val savedSelections = androidx.compose.runtime.mutableStateListOf<SavedSelectionUiItem>()
+    val savedSelections get() = selectionSession.saved
     var savedSelectionsPopupOpen by mutableStateOf(false)
 
+    internal var pickerAfterPreference by mutableStateOf<PickerAfterAction?>(null)
+    val pickerAfterAction: PickerAfterAction
+        get() = pickerAfterPreference ?: PickerAfterAction.defaultFor(isTemporaryPicker)
     var pickerSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
 
     var settingsInitialSubPage by mutableStateOf("MAIN")
@@ -1284,6 +1310,9 @@ class PaintViewModel : ViewModel() {
         internal set
 
     var canvasBgColorHex by mutableStateOf("DEFAULT")
+
+    var fitCanvasToEdges by mutableStateOf(false)
+        internal set
 
     var canvasGridEnabled by mutableStateOf(true)
     var canvasGridOpacity by mutableFloatStateOf(0.08f)
@@ -1493,6 +1522,9 @@ class PaintViewModel : ViewModel() {
     /** 动画音频播放器 (导入的音频资源, 播放动画时循环同步播放; 见 PaintViewModelAnimation.kt) */
     internal val animAudioPlayers = mutableListOf<android.media.MediaPlayer>()
 
+    @Volatile internal var cachedMaxHeapBytes = 0L
+    internal var memoryCallbacks: android.content.ComponentCallbacks2? = null
+
     internal var renderThread: HandlerThread? = null
     internal var renderHandler: Handler? = null
     internal val mainHandler = Handler(Looper.getMainLooper())
@@ -1585,19 +1617,38 @@ class PaintViewModel : ViewModel() {
     // removal can ever match).
     @Volatile internal var pendingRenderRunnable: Runnable? = null
 
-    init {
-        currentInstance = this
-        startRenderThread()
-        // 前缓冲内容保留能力的后台探测 (十毫秒级), 进入画布前结论早已就绪。
-        com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck()
+    private val windowBinding = HostSlot<ComponentActivity, WindowHost>()
+    internal val windowHost: WindowHost? get() = windowBinding.current?.service
+    internal val windowActivity: ComponentActivity? get() = windowBinding.current?.owner
+
+    @MainThread
+    internal fun attachWindow(activity: ComponentActivity, host: WindowHost) {
+        windowBinding.attach(activity, host)
+    }
+
+    @MainThread
+    internal fun detachWindow(activity: ComponentActivity) {
+        windowBinding.detach(activity)
     }
 
     /**
      * 前缓冲真墨呈现 (续 #81) 的渲染线程接口, 由画布视图注册。core 只认 [RealInkSink],
      * 不引用 ui 包; 为 null 时一切照旧 (主画布逐帧失效)。
      */
-    @Volatile
-    internal var realInkSink: RealInkSink? = null
+    private val canvas = HostSlot<CanvasViewHost, RealInkSink>()
+    internal val canvasHost: CanvasViewHost? get() = canvas.current?.owner
+    internal val realInkSink: RealInkSink? get() = canvas.current?.service
+
+    @MainThread
+    internal fun attachCanvasHost(host: CanvasViewHost, sink: RealInkSink, onPanelChanged: () -> Unit) {
+        canvas.attach(host, sink)
+        panelOcclusion.onChanged = onPanelChanged
+    }
+
+    @MainThread
+    internal fun detachCanvasHost(host: CanvasViewHost) {
+        if (canvas.detach(host)) panelOcclusion.onChanged = null
+    }
 
     /**
      * 瓦片/整图渲染修订号 (单调递增, 永不归零)。
@@ -1614,6 +1665,10 @@ class PaintViewModel : ViewModel() {
     internal var isAppForeground = true
 
     override fun onCleared() {
+        volumeKeys.reset()
+        resetDocumentTasks()
+        windowActivity?.let { detachWindow(it) }
+        canvasHost?.let { detachCanvasHost(it) }
         if (currentInstance == this) {
             currentInstance = null
         }
@@ -1636,6 +1691,11 @@ class PaintViewModel : ViewModel() {
         if (collab.isActive) {
             leaveCollabRoom(synchronousNativeStop = true)
         }
+        pluginListenersState.pluginEventsListenerHandle?.invoke()
+        pluginListenersState.pluginEventsListenerHandle = null
+        pluginListenersState.registeredPluginListeners.clear()
+        cancelMarketDownload()
+        flushAllPluginParamPersist()
         resetPluginRuntimeState()
         renderThread?.quitSafely()
         unregisterMemoryPressureCallbacks()
@@ -1655,7 +1715,9 @@ class PaintViewModel : ViewModel() {
     internal val persistToolStatesRunnable = Runnable { persistToolBrushStates() }
 
     internal val pendingCoreOps = java.util.concurrent.atomic.AtomicInteger(0)
-    internal val pendingHistoryOps = java.util.concurrent.atomic.AtomicInteger(0)
+    internal val projectLibrary = ProjectLibraryState()
+    @Volatile internal var documentTasks = DocumentTasks()
+    internal var historySession by mutableStateOf(HistorySessionState())
 
     /**
      * 正在排队或执行中的后端图层结构/属性操作计数。
@@ -1710,9 +1772,13 @@ class PaintViewModel : ViewModel() {
         const val FIRST_FRAME_GUARD_TIMEOUT_MS = 8_000L
 
         @Volatile var currentInstance: PaintViewModel? = null
+            private set
         const val SMOOTHING_OFF = 0
         const val SMOOTHING_BASIC = 1
         const val SMOOTHING_WEIGHTED = 2
+        const val SMOOTHING_DYNAMIC = 3
+        const val SMOOTHING_STABILIZER = 4
+        const val SMOOTHING_PIXEL = 5
         const val SMOOTHING_DISTANCE_MIN = 1.0
         const val SMOOTHING_DISTANCE_MAX = 300.0
         internal const val SMOOTHING_HISTORY_CAPACITY = 128
@@ -2201,7 +2267,7 @@ class PaintViewModel : ViewModel() {
 
     /** 主线程上的画布失效 (预建 Runnable, 每帧投递零分配)。 */
     internal val postedCanvasInvalidate = Runnable {
-        com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.invalidateFromRender()
+        canvasHost?.invalidateFromRender()
     }
 
     var layers by mutableStateOf(listOf<LayerUiState>())
@@ -2283,59 +2349,32 @@ class PaintViewModel : ViewModel() {
     internal val prefs: android.content.SharedPreferences
         get() = appContext.getSharedPreferences("paint_prefs", android.content.Context.MODE_PRIVATE)
 
-    var selectionMask: ByteArray? by mutableStateOf(null)
-    var hasSelection by mutableStateOf(false)
 
-    // Semi-transparent blue overlay bitmap built from the mask, drawn on top
-    // of the canvas so the user can see the active selection (Krita-style)
-    var selectionOverlayBitmap: android.graphics.Bitmap? by mutableStateOf(null)
-
-    // Vector outline path of the active selection (document coords centered at origin)
-    var selectionOutlinePath: androidx.compose.ui.graphics.Path? by mutableStateOf(null)
-    @Volatile internal var pendingSelectionOutlinePath: androidx.compose.ui.graphics.Path? = null
+    val hasSelection get() = selectionSession.overlay != null
+    val selectionOverlayBitmap get() = selectionSession.overlay?.bitmap
+    val selectionOutlinePath get() = selectionSession.overlay?.outline
 
     /** 当前笔刷的归一化轮廓多边形集合 (每个多边形为 FloatArray: [x0, y0, x1, y1, ...], 坐标在 [-1, 1]) */
     var brushOutlinePolygons: List<FloatArray>? by mutableStateOf(null)
 
-    var transformPreviewBitmap: androidx.compose.ui.graphics.ImageBitmap? by mutableStateOf(null)
-    var transformPreviewPending: Boolean by mutableStateOf(false)
-    internal var transformPreviewGen: Int = 0
-    @Volatile internal var puppetSolvePending: Boolean = false
-    @Volatile internal var latestPuppetPins: List<com.reverie.paint.model.PuppetPin>? = null
-    @Volatile internal var latestPuppetState: com.reverie.paint.ui.painting.canvas.TransformState? = null
-    internal var puppetPinPackScratch: FloatArray? = null
-    var transformCancelHook: (() -> Unit)? = null
-    /** 变形会话内逐手势撤销钩子。返回 true 表示已消费本次撤销做会话弹栈。 */
-    var transformSessionUndoHook: (() -> Boolean)? = null
-    var transformCopyOnly: Boolean by mutableStateOf(false)
-    var isImportTransformPending: Boolean by mutableStateOf(false)
-    var isSelectionTransformPending: Boolean by mutableStateOf(false)
-    var transformSessionToken: Int = 0
-    var transientTransformSelectionPending: Boolean by mutableStateOf(false)
-    var canUndoTransformSelection: Boolean by mutableStateOf(false)
-    var canRedoTransformSelection: Boolean by mutableStateOf(false)
-    internal val layerThumbStates = mutableStateMapOf<Int, Bitmap>()
+    internal val transformSession = TransformSessionState()
 
-    // Name-keyed mirror: layer indices change on every move/group op, so the
-    // index cache goes empty right after a drag and the rows flash blank until
-    // the 400ms-throttled refresh lands. Names are stable across moves, so a
-    // by-name lookup keeps thumbnails visible (this is the drag flicker fix)
-    internal val layerThumbByName = mutableStateMapOf<String, Bitmap>()
-    internal val layerThumbIndexName = mutableStateMapOf<Int, String>()
+    internal val layerThumbnails = LayerThumbnailState<Bitmap>()
 
-    /** Layer thumbnails keyed by layer index (updated on the render thread). */
-    val layerThumbs: Map<Int, Bitmap> = layerThumbStates
-    internal var lastThumbRefreshNs = 0L
-    internal var pendingThumbLayerIds: MutableSet<Long>? = null
-    internal var pendingThumbRefreshAll: Boolean = false
     var pickerCurrentLayerOnly by mutableStateOf(false)
     var isFilterAdjustActive by mutableStateOf(false)
-
-    internal var filterPreviewJob: kotlinx.coroutines.Job? = null
 
     // ---- Replay (延时摄影回放) ----
     var replayProject by mutableStateOf<com.reverie.paint.model.Project?>(null)
         internal set
+
+    // 所有会话字段初始化完成后再启动渲染线程并向外发布实例。
+    init {
+        startRenderThread()
+        // 前缓冲内容保留能力的后台探测 (十毫秒级), 进入画布前结论早已就绪。
+        com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck()
+        currentInstance = this
+    }
 }
 
 enum class Page { HOME, CREATE, PAINTING, REPLAY }

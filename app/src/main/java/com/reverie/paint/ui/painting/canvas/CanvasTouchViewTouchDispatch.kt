@@ -50,7 +50,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     }
     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || isPointerCanceledEvent(event)) {
         removeCallbacks(quickShapeHold)
-        quickShapeCandidate = null
         v.quickShapeCapture = null
     }
     if (event.actionMasked == MotionEvent.ACTION_DOWN && editMenuGestureActive) {
@@ -523,7 +522,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         driver?.onStylusMotionEvent(event)
         val isStylusPress = event.actionMasked == MotionEvent.ACTION_DOWN ||
             (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusPointerIndex)
-        if (isStylusPress && !tempEraseActive && !physicalEraserActive) {
+        if (isStylusPress && heldContactTool == null && !tempEraseActive && !physicalEraserActive) {
             if (driver?.flushPendingSingleClickOnTouchDown() == true) {
                 tool = Tool.fromId(v.currentToolId)
                 invalidate()
@@ -836,7 +835,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 } catch (_: Throwable) {}
                 val modeName = if (newMode == 0) R.string.selection_current_layer else R.string.selection_all_layers
-                val modeIcon = if (newMode == 0) R.drawable.ic_layers else R.drawable.ic_layerstack
+                val modeIcon = if (newMode == 0) R.drawable.ic_rect else R.drawable.ic_layers
                 v.showActionToast(modeName, modeIcon)
                 return true
             }

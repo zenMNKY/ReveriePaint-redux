@@ -48,6 +48,7 @@ import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Motion
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.R
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -61,6 +62,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+import androidx.compose.ui.res.pluralStringResource
 
 data class GitHubContributor(
     val login: String,
@@ -308,7 +310,7 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
                     )
                     if (bubbles.isNotEmpty()) {
                         Text(
-                            stringResource(R.string.contributors_total, bubbles.size),
+                            pluralStringResource(R.plurals.contributors_total, bubbles.size, bubbles.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = Morandi.subText,
                         )
@@ -361,23 +363,27 @@ private fun FloatingBubbleGrid(
         }
     }
 
-    Column(
-        modifier = modifier
-            .verticalScroll(scrollState)
-            .alpha(fadeAnim.value),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        BubbleFlowLayout(bubbles = bubbles, time = time) { bubble, offsetX, offsetY ->
-            val avatarBitmap = avatarMap[bubble.contributor.login]
-            ContributorBubbleItem(
-                bubble = bubble,
-                avatarBitmap = avatarBitmap,
-                offsetX = offsetX,
-                offsetY = offsetY,
-                onClick = { onClick(bubble.contributor.htmlUrl) },
-            )
+    Box(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .alpha(fadeAnim.value),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            BubbleFlowLayout(bubbles = bubbles, time = time) { bubble, offsetX, offsetY ->
+                val avatarBitmap = avatarMap[bubble.contributor.login]
+                ContributorBubbleItem(
+                    bubble = bubble,
+                    avatarBitmap = avatarBitmap,
+                    offsetX = offsetX,
+                    offsetY = offsetY,
+                    onClick = { onClick(bubble.contributor.htmlUrl) },
+                )
+            }
         }
+        ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
     }
 }
 
@@ -474,7 +480,7 @@ private fun ContributorBubbleItem(
         )
 
         Text(
-            text = stringResource(R.string.contributors_count, bubble.contributor.contributions),
+            text = pluralStringResource(R.plurals.contributors_count, bubble.contributor.contributions, bubble.contributor.contributions),
             fontSize = 10.sp,
             color = Morandi.subText,
             maxLines = 1,

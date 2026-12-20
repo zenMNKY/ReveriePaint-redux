@@ -128,7 +128,7 @@ internal const val FIELD_DAB_STRIDE = 7
  * 3. 悬停抗干扰：悬停事件由硬件独立驱动，绝不独占事件分发，手指手势与空中悬停 100% 并发无阻碍；
  * 4. 连续几何变换：跨碎片会话保持 + 两指近邻欧氏距离配对，0 延迟、0 门槛满帧响应。
  */
-class CanvasTouchView(context: Context) : View(context) {
+class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     /** 前缓冲真墨呈现 (续 #81), 渲染线程通过 [PaintViewModel.realInkSink] 回调它。 */
     internal val realInk = RealInkController(this)
@@ -137,14 +137,18 @@ class CanvasTouchView(context: Context) : View(context) {
         set(value) {
             val old = field
             if (old === value) return
-            if (old != null && old.realInkSink === realInk) old.realInkSink = null
-            old?.panelOcclusion?.onChanged = null
+            if (old != null) unbindCanvasHost()
             field = value
-            value?.realInkSink = realInk
-            value?.panelOcclusion?.onChanged = { scheduleSnapshotRebuild() }
-            // VM 换人后强制重建, 不沿用旧 VM 的槽位版本。
-            lastUiClipVersion = -1
+            if (isAttachedToWindow) bindCanvasHost()
         }
+
+    private fun bindCanvasHost() {
+        lastUiClipVersion = -1
+        val owner = vm ?: return
+        owner.activeTouchView?.takeIf { it !== this }?.unbindCanvasHost()
+        owner.attachCanvasHost(this, realInk) { scheduleSnapshotRebuild() }
+    }
+
     var tool: Tool = Tool.BRUSH
         set(value) {
             if (field != value) {
@@ -175,22 +179,9 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var panelInteraction: PanelInteractionState? = null
     var docBitmap: Bitmap? = null
 
-    internal var quickShapeCandidate: QuickShapeResult? = null
-    internal val quickShapeHold = Runnable {
-        val v = vm
-        val capture = v?.quickShapeCapture
-        val holdDelayMs = v?.quickShapeHoldDelayMs?.toLong()?.coerceIn(150L, 1200L) ?: 450L
-        if (v != null && capture != null && strokeStarted && v.quickShapeEnabled &&
-            effTool() == Tool.BRUSH && capture.travelled >= 48f * density &&
-            SystemClock.uptimeMillis() - capture.lastMovementMs >= holdDelayMs) {
-            quickShapeCandidate = capture.recognize(v.quickShapeArcEnabled, v.quickShapeRelaxedEnabled,
-                v.quickShapeQuadrilateralEnabled, v.quickShapeCurveEnabled)
-            if (quickShapeCandidate != null) {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                v.showActionToast(R.string.quick_shape_ready, R.drawable.ic_line)
-            }
-        }
-    }
+    internal val quickShapePath = QuickShapePath()
+    internal val shapeHoldInput = QuickShapeInput()
+    internal val quickShapeHold = Runnable { recognizeHeldShape() }
 
     internal var cachedDriver: com.reverie.paint.core.stylus.StylusDriver? = null
 
@@ -203,6 +194,7 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var lastSoundTimeMs = 0L
 
     // 侧键按住=临时橡皮 (Samsung Notes 语义): 仅在笔接触的事件流中更新, 抬笔后由下一次落笔重判
+    internal var heldContactTool: Tool? = null
     internal var tempEraseActive = false
     internal var tempNavTool: Tool? = null
 
@@ -210,16 +202,23 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var physicalEraserActive = false
 
     /** 绘画路径的生效工具: 侧键按住或物理橡皮擦末端时强制橡皮, 文本图层锁定期间保持 TEXT, 其余时刻跟随 UI 工具。 */
-    internal fun effTool(): Tool =
-        if ((tempEraseActive || physicalEraserActive) && vm?.isCurrentLayerText != true) Tool.ERASER else tool
+    internal fun effTool(): Tool {
+        val override = when {
+            physicalEraserActive -> Tool.ERASER
+            heldContactTool != null -> heldContactTool
+            tempEraseActive -> Tool.ERASER
+            else -> null
+        }
+        return if (override == null || (override == Tool.ERASER && vm?.isCurrentLayerText == true)) tool else override
+    }
 
     var viewW: Int = 1
     var viewH: Int = 1
-    var canvasZoom: Float = 1f
-    var canvasRotation: Float = 0f
-    var canvasPanX: Float = 0f
-    var canvasPanY: Float = 0f
-    var canvasFitScale: Float = 1f
+    override var canvasZoom: Float = 1f
+    @Volatile override var canvasRotation: Float = 0f
+    override var canvasPanX: Float = 0f
+    override var canvasPanY: Float = 0f
+    override var canvasFitScale: Float = 1f
     /**
      * 视图翻转 (仅镜像显示, 不触碰像素)。与 canvasZoom/Rotation/Pan 同属视图状态:
      * 开启时位图绕画布中心镜像绘制, 坐标反算走 [CanvasViewTransform] 的 signX/signY,
@@ -309,10 +308,10 @@ class CanvasTouchView(context: Context) : View(context) {
     internal val canvas3DDrawer = com.reverie.paint.core.gl3d.Canvas3DDrawer()
 
     // 触控交互锁 (手指接触期间，阻止外部 Compose 状态回冲覆盖)
-    var isInteracting = false
+    @Volatile override var isInteracting = false
 
     /** 渲染线程会读它, 判断这一笔还能不能留在前缓冲。 */
-    @Volatile var isTransformActive = false
+    @Volatile override var isTransformActive = false
     var isPinchMotion = false
 
     /**
@@ -690,7 +689,7 @@ class CanvasTouchView(context: Context) : View(context) {
 
     // 防抖撤销任务与 Procreate 风格连续撤销/重做
     internal var pendingUndoRunnable: Runnable? = null
-    internal var isContinuousUndoing = false
+    override var isContinuousUndoing = false
     internal val editMenuSwipe = com.reverie.paint.model.ThreeFingerSwipe()
     internal val editMenuPointerIds = IntArray(3)
     internal var editMenuGestureActive = false
@@ -835,7 +834,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * **只清手势自己的来源位**: 键盘 R 按住 / 插件 view.holdRotate 置的保持态不能被一次抬笔抢走
      * (旧实现无条件写 `isRotateHolding = false`, 键盘按住会被手指抬笔杀掉)。
      */
-    internal fun endGestureRotateHold() {
+    override fun endGestureRotateHold() {
         if (!gestureRotateHoldActive) {
             // 视图侧标记已不在, 来源位仍要清 (防漏: 否则标志会永久停在 true)
             vm?.setRotateHoldSource(ViewHoldSource.GESTURE, false)
@@ -850,6 +849,7 @@ class CanvasTouchView(context: Context) : View(context) {
 
     /** 视图卸载 / 切后台 / 离开绘画页: 手势保持态与 VM 侧所有来源的保持位一并复位 (B2) */
     private fun resetViewHoldStates() {
+        vm?.documentTasks?.shortcutZoom?.reset()
         endGestureRotateHold()
         vm?.resetViewHolds()
     }
@@ -872,7 +872,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 编辑器是 zIndex 最高的全屏 overlay, 双指事件到不了 CanvasTouchView;
      * 由编辑器算好新变换后回写, 编辑期间画布不再被锁死。
      */
-    fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float) {
+    override fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float) {
         if (!zoom.isFinite() || !rotation.isFinite() || !panX.isFinite() || !panY.isFinite()) return
         cancelCanvasTransformAnimators()
         canvasZoom = zoom.coerceIn(0.02f, 128f)
@@ -891,7 +891,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 走 [ensureViewTransform] + [viewTransform] 这同一套公式, 与绘制/命中判定零偏差。
      * 供插件 `canvas.setPan` 一次性调用 (非热路径, 允许分配)。
      */
-    internal fun panCenteringDocPoint(docX: Float, docY: Float): Pair<Float, Float>? {
+    override fun panCenteringDocPoint(docX: Float, docY: Float): Pair<Float, Float>? {
         if (!docX.isFinite() || !docY.isFinite()) return null
         if (!canvasPanX.isFinite() || !canvasPanY.isFinite()) return null
         ensureViewTransform()
@@ -904,34 +904,24 @@ class CanvasTouchView(context: Context) : View(context) {
         return nextPanX to nextPanY
     }
 
-    /**
-     * 插件 `view.get` 用的视图几何快照 (纯基本类型数组, 避免 core 反向依赖 ui 的数据类)。
-     *
-     * 下标: 0 zoom / 1 fitScale / 2 docToScreenScale (= zoom × fitScale) / 3 rotationDeg /
-     * 4 panX / 5 panY (屏幕空间平移量, 屏幕像素) / 6 viewportWidth / 7 viewportHeight /
-     * 8 docWidth / 9 docHeight / 10 viewportCenterDocX / 11 viewportCenterDocY /
-     * 12 flipX (1|0) / 13 flipY (1|0)。
-     *
-     * 只读快照、非热路径 (允许分配); 与绘制/命中判定共用 [ensureViewTransform] 同一套公式。
-     */
-    internal fun viewGeometrySnapshot(): DoubleArray {
+    /** 插件 `view.get` 的只读快照，沿用绘制和命中判定的坐标变换。 */
+    override fun viewGeometrySnapshot(): CanvasViewportSnapshot {
         ensureViewTransform()
         val center = screenToDoc(Offset(viewW / 2f, viewH / 2f))
-        return doubleArrayOf(
-            canvasZoom.toDouble(),
-            canvasFitScale.toDouble(),
-            (canvasZoom * canvasFitScale).toDouble(),
-            canvasRotation.toDouble(),
-            canvasPanX.toDouble(),
-            canvasPanY.toDouble(),
-            viewW.toDouble(),
-            viewH.toDouble(),
-            (vm?.docWidth ?: 0).toDouble(),
-            (vm?.docHeight ?: 0).toDouble(),
-            center.x.toDouble(),
-            center.y.toDouble(),
-            if (canvasFlipX) 1.0 else 0.0,
-            if (canvasFlipY) 1.0 else 0.0,
+        return CanvasViewportSnapshot(
+            zoom = canvasZoom,
+            fitScale = canvasFitScale,
+            rotationDeg = canvasRotation,
+            panX = canvasPanX,
+            panY = canvasPanY,
+            viewportWidth = viewW,
+            viewportHeight = viewH,
+            docWidth = vm?.docWidth ?: 0,
+            docHeight = vm?.docHeight ?: 0,
+            viewportCenterDocX = center.x,
+            viewportCenterDocY = center.y,
+            flipX = canvasFlipX,
+            flipY = canvasFlipY,
         )
     }
 
@@ -1322,13 +1312,7 @@ class CanvasTouchView(context: Context) : View(context) {
         PointerIcon.getSystemIcon(context, PointerIcon.TYPE_ZOOM_IN)
     } else null
 
-    companion object {
-        @Volatile
-        var activeTouchView: CanvasTouchView? = null
-    }
-
     init {
-        activeTouchView = this
         setWillNotDraw(false)
         isFocusable = true
         isFocusableInTouchMode = true
@@ -1345,7 +1329,7 @@ class CanvasTouchView(context: Context) : View(context) {
     private var lastExclusionW: Int = 0
     private var lastExclusionH: Int = 0
 
-    fun updateSystemGestureExclusion() {
+    override fun updateSystemGestureExclusion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val w = width
         val h = height
@@ -1380,6 +1364,7 @@ class CanvasTouchView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        vm?.documentTasks?.shortcutZoom?.reset()
         if (w > 0 && h > 0) {
             universalPredictor.setScreenDiagonal(kotlin.math.hypot(w.toFloat(), h.toFloat()))
         }
@@ -1389,11 +1374,7 @@ class CanvasTouchView(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        activeTouchView = this
-        vm?.realInkSink = realInk
-        // 重新挂载时 VM 通常未变 (setter 会提前返回), 这里补挂回 detach 时摘掉的回调。
-        vm?.panelOcclusion?.onChanged = { scheduleSnapshotRebuild() }
-        lastUiClipVersion = -1
+        bindCanvasHost()
         getOrCreateStylusDriver()?.syncSettings()
         applyHighRefreshRateAndUnbuffered()
         val maxFps = if (Build.VERSION.SDK_INT >= 30) {
@@ -1451,25 +1432,18 @@ class CanvasTouchView(context: Context) : View(context) {
             markInteractionFrameRate()
         } else {
             // 切后台: 按键松开事件收不到, 手势保持态也会被系统打断 —— 一并复位 (B2)
-            resetViewHoldStates()
+            if (vm?.canvasHost === this) resetViewHoldStates()
         }
     }
 
-    override fun onDetachedFromWindow() {
-        if (activeTouchView === this) vm?.clearBarrelRoll()
-        vm?.panelOcclusion?.onChanged = null
-        holeMasks.shutdown()
+    /** 新画布可能先于旧画布的 detach 到达，先收尾旧笔画，再交接 VM 回调。 */
+    private fun unbindCanvasHost() {
         removeCallbacks(snapshotRebuildRunnable)
         removeCallbacks(clearEvasionAfterUpRunnable)
         snapshotRebuildPending = false
-        // 12 条强制复位路径之一：视图卸载。
-        vm?.clearAllSlotEvasion()
-        releaseLargeBitmapTiles()
         removeCallbacks(quickShapeHold)
-        vm?.quickShapeCapture = null
-        vm?.cancelQuickShape()
+        shapeHoldInput.reset()
         removeCallbacks(liquifyHoldRunnable)
-        super.onDetachedFromWindow()
         removeCallbacks(continuousUndoRunnable)
         removeCallbacks(continuousRedoRunnable)
         editMenuGestureActive = false
@@ -1479,37 +1453,44 @@ class CanvasTouchView(context: Context) : View(context) {
         removeCallbacks(flushEdgeFingerRunnable)
         isPendingEdgeFinger = false
         removeCallbacks(stylusPostUpHoverGuardRunnable)
-        dismissPickerOverlay()
         longPressToken++
-        if (activeTouchView == this) activeTouchView = null
+
+        val owner = vm ?: return
+        if (owner.canvasHost !== this) return
+        cancelCanvasTransformAnimators()
+        owner.detachCanvasHost(this)
+        owner.clearBarrelRoll()
+        owner.clearAllSlotEvasion()
+        owner.quickShapeCapture = null
+        owner.cancelQuickShape()
+        dismissPickerOverlay()
         abortAndClearRealInk()
-        vm?.let { if (it.realInkSink === realInk) it.realInkSink = null }
         if (strokeStarted) {
-            // 插件落笔工具: 回调会话补空轨迹 END + 还原笔刷参数快照 (否则会话停在 start 态, 插件值留在笔刷上)
-            if (strokeTool == Tool.PLUGIN) vm?.let { pluginStrokeAbort(it) }
-            abortAndClearRealInk()
-            vm?.touchCancel()
+            if (strokeTool == Tool.PLUGIN) pluginStrokeAbort(owner)
+            owner.touchCancel()
             strokeStarted = false
         }
-        // 视图卸载 / 离开绘画页: 保持态的**所有来源**一并复位, 不给下一个 CanvasTouchView 留下
-        // isRotateHolding=true (那会让新视图的每一笔都在旋转)
+        safeEndSymmetryUndoMacro()
         resetViewHoldStates()
-        // 离开绘画页: 喷枪是挂在渲染线程上的自续定时链, 不停掉会让页面之外
-        // 仍周期渲染并保持笔画事务开启; 未投递的笔画样本与起笔 kick 一并丢弃
-        vm?.stopAirbrush()
-        vm?.disarmStrokeStartKick()
-        // Keeping a QuickShape draft queues the normal smoothing/taper finish; do not drop it.
-        if (vm?.isQuickShapeEditing != true) vm?.clearPendingStrokeSamples()
+        owner.stopAirbrush()
+        owner.disarmStrokeStartKick()
+        // 保留 QuickShape 草稿时仍需走平滑收尾，不能丢弃待提交样本。
+        if (!owner.isQuickShapeEditing) owner.clearPendingStrokeSamples()
         cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
         cachedDriver?.feedbackManager?.stopStrokeSound()
         cachedDriver = null
-        cancelCanvasTransformAnimators()
+    }
+
+    override fun onDetachedFromWindow() {
+        unbindCanvasHost()
+        holeMasks.shutdown()
+        releaseLargeBitmapTiles()
+        super.onDetachedFromWindow()
         huaweiPredictor?.destroy()
         huaweiPredictor = null
         xiaomiPredictor?.destroy()
         xiaomiPredictor = null
         clearPredictionState(triggerInvalidate = false)
-        safeEndSymmetryUndoMacro()
         resetMirrorBranches()
         currentStrokeDocPos = Offset.Zero
     }
@@ -1546,6 +1527,14 @@ class CanvasTouchView(context: Context) : View(context) {
     override fun postInvalidateOnAnimation() {
         if (LandDiag.enabled && LandDiag.armed) LandDiag.noteInvalidate("postOnAnim:" + LandDiag.shortCaller())
         super.postInvalidateOnAnimation()
+    }
+
+    override fun requestCanvasInvalidate() {
+        postInvalidate()
+    }
+
+    override fun requestCanvasInvalidateOnAnimation() {
+        postInvalidateOnAnimation()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -1644,7 +1633,7 @@ class CanvasTouchView(context: Context) : View(context) {
      *
      * 这条路径只服务 AGSL 覆盖层(默认关闭), 其余渲染路径完全不受影响。
      */
-    fun onLiquifyPreviewUpdated() {
+    override fun onLiquifyPreviewUpdated() {
         if (android.os.Looper.myLooper() === android.os.Looper.getMainLooper()) {
             scheduleLiquifyInvalidate()
         } else {
@@ -1822,10 +1811,40 @@ class CanvasTouchView(context: Context) : View(context) {
         }
         val tipApplied = applyTipOffset(event)
         try {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN ->
+                    recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_DOWN, event)
+                MotionEvent.ACTION_MOVE ->
+                    recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_MOVE, event)
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL,
+                -> recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_UP, event)
+                else -> Unit
+            }
             return super.dispatchTouchEvent(event)
         } finally {
             undoTipOffset(event, tipApplied)
         }
+    }
+
+    private fun recordPluginPointerMotion(phase: Int, event: MotionEvent) {
+        ensureViewTransform()
+        val x = event.x
+        val y = event.y
+        viewTransform.screenToDoc(x, y, pointScratch)
+        val toolType = if (event.pointerCount > 0) event.getToolType(0) else MotionEvent.TOOL_TYPE_UNKNOWN
+        com.reverie.paint.core.plugin.PluginPointerTracker.record(
+            phase = phase,
+            screenX = x,
+            screenY = y,
+            canvasX = pointScratch[0],
+            canvasY = pointScratch[1],
+            pressure = event.pressure,
+            tilt = event.getAxisValue(MotionEvent.AXIS_TILT),
+            orientation = event.getAxisValue(MotionEvent.AXIS_ORIENTATION),
+            toolType = toolType,
+            buttonState = event.buttonState,
+        )
     }
 
     fun onDirectHover(localX: Float, localY: Float, actionMasked: Int, correctTipOffset: Boolean = true) {
@@ -1842,6 +1861,22 @@ class CanvasTouchView(context: Context) : View(context) {
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
                 val predPos = calculatePredictedHoverPos(hoverX, hoverY, android.os.SystemClock.uptimeMillis())
                 setLocalCursorPos(predPos.x, predPos.y)
+                v.lastPointerScreenPosition = Offset(hoverX, hoverY)
+                v.documentTasks.shortcutZoom.point(hoverX, hoverY, viewW, viewH)
+                ensureViewTransform()
+                viewTransform.screenToDoc(hoverX, hoverY, pointScratch)
+                com.reverie.paint.core.plugin.PluginPointerTracker.record(
+                    phase = com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER,
+                    screenX = hoverX,
+                    screenY = hoverY,
+                    canvasX = pointScratch[0],
+                    canvasY = pointScratch[1],
+                    pressure = 0f,
+                    tilt = 0f,
+                    orientation = 0f,
+                    toolType = MotionEvent.TOOL_TYPE_STYLUS,
+                    buttonState = 0,
+                )
                 val overUi = isHoverOverUi(hoverX, hoverY)
                 localIsHovering = !overUi
                 localIsTouching = false
@@ -1860,11 +1895,24 @@ class CanvasTouchView(context: Context) : View(context) {
                 }
             }
             MotionEvent.ACTION_HOVER_EXIT -> {
+                v.documentTasks.shortcutZoom.leave()
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
                 lastHoverEventTimeMs = 0L
                 localIsHovering = false
                 localIsTouching = false
                 clearLocalCursorPos()
+                com.reverie.paint.core.plugin.PluginPointerTracker.record(
+                    phase = com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_EXIT,
+                    screenX = hoverX,
+                    screenY = hoverY,
+                    canvasX = 0f,
+                    canvasY = 0f,
+                    pressure = 0f,
+                    tilt = 0f,
+                    orientation = 0f,
+                    toolType = MotionEvent.TOOL_TYPE_STYLUS,
+                    buttonState = 0,
+                )
                 invalidateCursor(null)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -1886,6 +1934,11 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     private fun dispatchHoverEventInner(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE ->
+                vm?.documentTasks?.shortcutZoom?.point(event.x, event.y, viewW, viewH)
+            MotionEvent.ACTION_HOVER_EXIT -> vm?.documentTasks?.shortcutZoom?.leave()
+        }
         if (isInteracting || isTransformActive) {
             if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
                 return super.dispatchHoverEvent(event)
@@ -1946,6 +1999,7 @@ class CanvasTouchView(context: Context) : View(context) {
                 val predPos = calculatePredictedHoverPos(event.x, event.y, event.eventTime)
                 setLocalCursorPos(predPos.x, predPos.y)
                 vm?.lastPointerScreenPosition = Offset(event.x, event.y)
+                recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER, event)
                 val docPt = screenToDoc(predPos)
                 val isEnter = event.actionMasked == MotionEvent.ACTION_HOVER_ENTER
                 updateCursorAngleFromDocMove(docPt.x, docPt.y, isEnter)
@@ -1990,6 +2044,7 @@ class CanvasTouchView(context: Context) : View(context) {
             MotionEvent.ACTION_HOVER_EXIT -> {
                 // 侧键仍被追踪为按下时笔已离开悬停场: 通知驱动层冲销挂起的按压
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
+                recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_EXIT, event)
                 lastHoverEventTimeMs = 0L
                 if (lastHoverButtonState != 0) {
                     getOrCreateStylusDriver()?.onStylusHoverExited()
@@ -2035,6 +2090,7 @@ class CanvasTouchView(context: Context) : View(context) {
                 val predPos = calculatePredictedHoverPos(event.x, event.y, event.eventTime)
                 setLocalCursorPos(predPos.x, predPos.y)
                 vm?.lastPointerScreenPosition = Offset(event.x, event.y)
+                recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER, event)
                 val overUi = isHoverOverUi(event.x, event.y)
                 localIsHovering = !overUi
                 localIsTouching = false
@@ -2091,13 +2147,42 @@ class CanvasTouchView(context: Context) : View(context) {
         // 现场只有"载入工程 -> 切工具 -> 载入预设"三条面包屑, 看不出是谁抛的。
         // 兜住: 记日志 + 写一条 handled 报告给遥测, 画笔不至于把整进程带走。
         return try {
-            handleTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    vm?.let { owner ->
+                        val input = owner.shortcutInput
+                        input.down = true
+                        if (owner.holdTemporaryKey != null) input.usedTool = true
+                        heldContactTool = if (filterSessionActive) null else input.contactTool()
+                        owner.documentTasks.shortcutZoom.reset()
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS ||
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+                ) {
+                    vm?.documentTasks?.shortcutZoom?.point(event.x, event.y, viewW, viewH, event.eventTime)
+                }
+                MotionEvent.ACTION_CANCEL -> vm?.documentTasks?.shortcutZoom?.reset()
+            }
+            if (vm?.isQuickShapeEditing == true || shapeHoldInput.waiting) {
+                shapeHoldInput.dispatch(this, event)
+            } else {
+                handleShortcutTouch(event) || handleTouchEvent(event)
+            }
         } catch (t: Throwable) {
             android.util.Log.e("ReverieTouch", "onTouchEvent threw: ${t}", t)
             runCatching {
                 com.reverie.paint.core.CrashHandler.recordHandledException(context, t, "CanvasTouchView.onTouchEvent")
             }
             true
+        } finally {
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_UP ||
+                (event.actionMasked == MotionEvent.ACTION_POINTER_UP &&
+                    event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_STYLUS)
+            ) {
+                heldContactTool = null
+                vm?.finishShortcutContact(event.actionMasked == MotionEvent.ACTION_CANCEL)
+            }
         }
     }
 
@@ -2116,7 +2201,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 返回是否真的中止了一笔。液化等非画笔工具不处理 (保持原行为)。
      * 插件落笔工具 (Tool.PLUGIN) 与画笔同口径: 回滚引擎笔画 + 给落笔回调会话补空轨迹 END。
      */
-    internal fun abortActiveStrokeForHistory(): Boolean {
+    override fun abortActiveStrokeForHistory(): Boolean {
         if (!strokeStarted) return false
         when (strokeTool) {
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE, Tool.PLUGIN -> Unit
@@ -2129,7 +2214,6 @@ class CanvasTouchView(context: Context) : View(context) {
         cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
         cachedDriver?.feedbackManager?.stopStrokeSound()
         v.quickShapeCapture = null
-        quickShapeCandidate = null
         // 插件落笔工具: 回调会话侧补一个空轨迹 END + 还原笔刷参数快照 (与画笔同口径回滚引擎笔画)
         if (strokeTool == Tool.PLUGIN) pluginStrokeAbort(v)
         v.touchCancel()
@@ -2155,7 +2239,6 @@ class CanvasTouchView(context: Context) : View(context) {
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
                 v.quickShapeCapture = null
-                quickShapeCandidate = null
                 abortAndClearRealInk()
                 v.touchCancel()
                 resetMirrorBranches()
@@ -2584,7 +2667,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 镜像笔迹 / 像素网格 / 画布旋转 / 变换会话) 一律回退全量重绘 ——
      * 宁可多画一次, 也不允许出现边缘残影。
      */
-    internal fun invalidateFromRender() {
+    override fun invalidateFromRender() {
         lastInvalidateFromRenderUptimeNs = SystemClock.elapsedRealtimeNanos()
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             postInvalidate()
@@ -2680,3 +2763,7 @@ class CanvasTouchView(context: Context) : View(context) {
         return super.onKeyUp(keyCode, event)
     }
 }
+
+/** UI 侧需要 View 专有操作时，使用所属绘画会话的已挂载画布。 */
+internal val PaintViewModel.activeTouchView: CanvasTouchView?
+    get() = canvasHost as? CanvasTouchView

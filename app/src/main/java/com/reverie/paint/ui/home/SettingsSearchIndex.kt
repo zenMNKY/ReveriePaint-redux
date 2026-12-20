@@ -18,6 +18,7 @@ internal data class SettingsSearchEntry(
 internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     // 通用
     e(R.string.settings_language, R.string.settings_language_sub, R.string.settings_category_basic, SettingsSubPage.GENERAL),
+    e(R.string.layout_home_default_tab_title, R.string.layout_home_default_tab_desc, R.string.settings_category_basic, SettingsSubPage.GENERAL),
     e(R.string.settings_prompt_save_exit, R.string.settings_prompt_save_exit_sub, R.string.settings_category_basic, SettingsSubPage.GENERAL),
     e(R.string.settings_auto_save_enable, R.string.settings_auto_save_enable_sub, R.string.settings_auto_save, SettingsSubPage.GENERAL),
     e(R.string.settings_auto_save_interval, R.string.settings_auto_save_interval_sub, R.string.settings_auto_save, SettingsSubPage.GENERAL),
@@ -42,6 +43,12 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_monet_title, null, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
     e(R.string.theme_canvas_bg_title, R.string.theme_canvas_bg_desc, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
     e(R.string.theme_accent_palette, R.string.theme_accent_desc, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
+    e(
+        R.string.settings_fit_canvas_to_edges,
+        R.string.settings_fit_canvas_to_edges_desc,
+        R.string.layout_category_canvas,
+        SettingsSubPage.LAYOUT,
+    ),
     e(R.string.theme_canvas_grid_title, R.string.theme_canvas_grid_desc, R.string.layout_category_canvas, SettingsSubPage.LAYOUT),
     e(R.string.theme_canvas_grid_opacity, R.string.theme_canvas_grid_opacity_desc, R.string.layout_category_canvas, SettingsSubPage.LAYOUT),
     e(R.string.theme_canvas_grid_size, R.string.theme_canvas_grid_size_desc, R.string.layout_category_canvas, SettingsSubPage.LAYOUT),
@@ -53,10 +60,15 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_blur_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_canvas_wave_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.settings_anim_speed_title, R.string.settings_anim_speed_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(R.string.theme_home_shader_title, R.string.theme_home_shader_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(R.string.theme_home_shader_follow_artwork_title, R.string.theme_home_shader_follow_artwork_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(R.string.layout_app_ui_scale_title, R.string.layout_app_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
+    e(R.string.layout_app_font_scale_title, R.string.layout_app_font_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_opacity_main_panel, R.string.theme_opacity_main_panel_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_opacity_floating_panel, R.string.theme_opacity_floating_panel_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_ui_scale_title, R.string.theme_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_quick_slider_height_title, R.string.theme_quick_slider_height_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
+    e(R.string.layout_quick_slider_style_title, R.string.layout_quick_slider_style_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_corner_scale_title, R.string.theme_corner_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_docked, R.string.theme_layout_docked_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_floating, R.string.theme_layout_floating_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
@@ -69,6 +81,8 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_selection_mask_opacity_title, R.string.theme_selection_mask_opacity_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
 
     // 手写笔
+    e(R.string.stylus_generic_title, R.string.stylus_generic_features, R.string.physical_keys, SettingsSubPage.STYLUS),
+    e(R.string.volume_keys, R.string.volume_keys_desc, R.string.physical_keys, SettingsSubPage.STYLUS),
     e(R.string.settings_pen_mode, R.string.stylus_pen_mode_desc, R.string.stylus_category_touch_prediction, SettingsSubPage.STYLUS),
     e(R.string.settings_pen_mode_single_finger_pan_title, R.string.settings_pen_mode_single_finger_pan_desc, R.string.stylus_category_touch_prediction, SettingsSubPage.STYLUS),
     e(R.string.stylus_prediction_title, R.string.stylus_prediction_desc, R.string.stylus_category_touch_prediction, SettingsSubPage.STYLUS),

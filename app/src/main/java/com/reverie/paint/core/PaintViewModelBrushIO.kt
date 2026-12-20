@@ -4,172 +4,29 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.ResourceDirs
-import com.reverie.paint.core.brushstore.ResourceStore
-import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
-import java.io.File
-import java.io.FileOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
-import java.util.zip.ZipFile
-import org.json.JSONObject
-import org.json.JSONArray
-import androidx.core.content.FileProvider
-import android.content.Intent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-    internal fun PaintViewModel.shareBrushPreset(context: android.content.Context, presetId: String): Boolean {
-        val presetName = BrushStoreVm.resolveEntry(presetId)?.name ?: run {
-            android.widget.Toast.makeText(context, context.getString(R.string.brush_share_failed, presetId), android.widget.Toast.LENGTH_SHORT).show()
-            return false
-        }
-        return try {
-            val dir = ResourceDirs.presets(appContext.filesDir)
-            val brushDir = ResourceDirs.tips(appContext.filesDir)
-            // W-11: 只读取有效字节写入 cache，保护源文件
-            val assets = BrushExportSource.assetReader(appContext)
-            val exp = BrushExportSource.effective(presetId, dir, assets)
-            if (exp == null) {
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.brush_share_failed, presetName),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-                return false
-            }
-            val stagingDir = File(appContext.cacheDir, "export_staging")
-            val srcFile = BrushExportSource.stage(presetName, exp, stagingDir)
-
-            // If the preset has a custom or separate tip asset, export as .bundle so the tip pattern is preserved
-            val tip = exp.tipName?.takeIf { it.isNotBlank() }?.let { BrushExportSource.tipFile(it, stagingDir, brushDir, assets) }
-            val patterns = BrushExportSource.patternFiles(exp, stagingDir, ResourceDirs.patterns(appContext.filesDir), assets)
-            if (tip != null || patterns.isNotEmpty()) {
-                val group = userBrushGroups[presetId]
-                    ?: brushPresets.firstOrNull { it.id == presetId }?.group?.takeIf { it.isNotBlank() }
-                    ?: BrushGroupIds.IMPORTED
-                val bundleFile = KritaBundleManager.exportBundle(
-                    context = context,
-                    bundleName = presetName,
-                    groupName = group,
-                    presets = listOf(presetName to srcFile),
-                    tipAssets = listOfNotNull(tip),
-                    patternAssets = patterns,
-                )
-                return KritaBundleManager.shareFile(
-                    context = context,
-                    file = bundleFile,
-                    mimeType = "application/x-krita-resourcebundle",
-                    title = context.getString(R.string.brush_share_title, presetName),
-                )
-            }
-
-            // Standard procedural/algorithm brush without external tip: share the single file (.kpp, or raw .myb)
-            val exportDir = File(appContext.cacheDir, "export_brushes").apply { if (!exists()) mkdirs() }
-            val exportFile = File(exportDir, srcFile.name)
-            srcFile.copyTo(exportFile, overwrite = true)
-
-            KritaBundleManager.shareFile(
-                context = context,
-                file = exportFile,
-                mimeType = if (exp.ext == "myb") "application/octet-stream" else "application/x-krita-paintoppreset",
-                title = context.getString(R.string.brush_share_title, presetName),
-            )
-        } catch (e: Exception) {
-            android.util.Log.e("ReveriePaint", "shareBrushPreset failed", e)
-            android.widget.Toast.makeText(
-                context,
-                context.getString(R.string.brush_share_failed, presetName),
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
-            false
-        }
+/** Keep the same order as the imported presets, including the first one selected after reload. */
+internal fun importedBrushGroups(
+    brushes: List<BrushImportPipeline.Imported>,
+    target: String?,
+    fallback: String,
+): List<String> {
+    val chosen = target?.trim()?.takeIf { it.isNotBlank() }?.let(::canonicalBrushGroupId)
+        ?.takeUnless { it in BrushGroupIds.PINNED }
+    val default = canonicalBrushGroupId(fallback.trim())
+        .takeUnless { it.isEmpty() || it in BrushGroupIds.PINNED } ?: BrushGroupIds.IMPORTED
+    return brushes.map { brush ->
+        chosen ?: brush.tag?.trim()?.takeUnless(::isGenericBrushGroupName)?.let(::canonicalBrushGroupId) ?: default
     }
-
-    /** Export an entire brush group as a standard Krita .bundle file */
-    internal fun PaintViewModel.exportBrushGroup(context: android.content.Context, groupName: String) {
-        val targetPresets = if (groupName == BrushGroupIds.ALL) {
-            brushPresets
-        } else {
-            brushPresets.filter { it.group == groupName }
-        }
-        if (targetPresets.isEmpty()) {
-            android.widget.Toast.makeText(context, context.getString(R.string.brush_group_empty_export), android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val dir = ResourceDirs.presets(appContext.filesDir)
-        val brushDir = ResourceDirs.tips(appContext.filesDir)
-        val patternsDir = ResourceDirs.patterns(appContext.filesDir)
-        val presetSnapshot = targetPresets.map { it.id to it.name }
-
-        // 打包要读盘 + 压缩写盘, 整个搬到 IO 线程: 放在主线程会让笔刷面板点一下就 ANR (遥测 9d332a47b58c)
-        viewModelScope.launch {
-            val bundleFile = withContext(Dispatchers.IO) {
-                runCatching {
-                    val presetsToPack = mutableListOf<Pair<String, File>>()
-                    val tipAssetsToPack = mutableListOf<File>()
-                    val patternAssetsToPack = mutableListOf<File>()
-                    val assets = BrushExportSource.assetReader(appContext)
-                    val staging = File(appContext.cacheDir, "export_staging/group").apply { deleteRecursively(); mkdirs() }
-                    for ((id, name) in presetSnapshot) {
-                        // W-11: 有效字节写入 cache 再次保护源文件只读
-                        val exp = BrushExportSource.effective(id, dir, assets) ?: continue
-                        presetsToPack.add(name to BrushExportSource.stage(name, exp, staging))
-                        val tip = exp.tipName?.takeIf { it.isNotBlank() }?.let { BrushExportSource.tipFile(it, staging, brushDir, assets) }
-                        if (tip != null && tipAssetsToPack.none { it.name == tip.name }) tipAssetsToPack.add(tip)
-                        BrushExportSource.patternFiles(exp, staging, patternsDir, assets).forEach { pf ->
-                            if (patternAssetsToPack.none { it.name == pf.name }) patternAssetsToPack.add(pf)
-                        }
-                    }
-                    if (presetsToPack.isEmpty()) return@runCatching null
-                    KritaBundleManager.exportBundle(
-                        context = context,
-                        bundleName = groupName,
-                        groupName = groupName,
-                        presets = presetsToPack,
-                        tipAssets = tipAssetsToPack,
-                        patternAssets = patternAssetsToPack,
-                    )
-                }.getOrElse { e ->
-                    android.util.Log.e("ReveriePaint", "exportBrushGroup failed", e)
-                    null
-                }
-            }
-            if (bundleFile == null) {
-                android.widget.Toast.makeText(context, context.getString(R.string.brush_export_group_failed), android.widget.Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            KritaBundleManager.shareFile(
-                context = context,
-                file = bundleFile,
-                mimeType = "application/x-krita-resourcebundle",
-                title = context.getString(R.string.brush_share_group_title, groupName),
-            )
-        }
-    }
-
-    /**
-     * Picks the brush size to show when a preset is selected.
-     *
-     * The engine can report a literal `1.0` that does **not** mean "1 pixel". Two paths produce
-     * it: `KisBrushBasedPaintOpSettings::paintOpSize()` returns
-     * `KIS_SAFE_ASSERT_RECOVER_RETURN_VALUE(this->brush(), 1.0)` when the brush failed to parse,
-     * and the `auto_brush` that `KisBrush::fromXML` falls back to has no `<MaskGenerator>`, whose
-     * diameter default happens to be `1.0` as well (`KisAutoBrushFactory` reads
-     * `attr("diameter", "1.0")`). Either way "the brush did not resolve" is reported as 1px, and
-     * because 1.0 satisfies the generic `size > 0` guard the UI happily parks at the minimum —
-     * which is exactly why every imported brush had to be re-adjusted by hand.
-     *
-     * Only when the engine value is <= 1.0 **and** we actually remember a size > 1.0 for this
-     * preset do we substitute the remembered one. A user who deliberately set 1px is not
-     * overridden, and built-in presets (no remembered entry) behave exactly as before.
-     */
+}
 
     internal fun PaintViewModel.importBrushFromUri(
         uri: android.net.Uri,
@@ -189,7 +46,9 @@ import kotlinx.coroutines.withContext
                     onComplete(result.success)
                 } else {
                     val toastMsg = if (result.success) {
-                        if (result.count > 1 && result.groupName != null) {
+                        if (result.groupCount > 1) {
+                            appContext.getString(R.string.brush_import_multiple_groups, result.count, result.groupCount)
+                        } else if (result.count > 1 && result.groupName != null) {
                             appContext.getString(R.string.brush_import_abr_success, result.count, result.groupName)
                         } else {
                             appContext.getString(R.string.brush_studio_toast_imported)

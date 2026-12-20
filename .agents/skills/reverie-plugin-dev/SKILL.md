@@ -14,8 +14,9 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 - **总览与架构约束**: [docs/plugin/README.md](../../../docs/plugin/README.md)
 - **包规范、Manifest 与 `params.json` 字段**: [docs/plugin/MANIFEST-AND-PACKAGING.md](../../../docs/plugin/MANIFEST-AND-PACKAGING.md)
 - **全量 Host API 方法与权限表**: [docs/plugin/HOST-API-REFERENCE.md](../../../docs/plugin/HOST-API-REFERENCE.md)
-- **QuickJS 脚本、21 种控件树、WebView HTML、落笔回调、总线与定时任务**: [docs/plugin/SCRIPT-AND-UI-GUIDE.md](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md)
+- **QuickJS 脚本、33 种控件树、WebView HTML、落笔回调、总线与定时任务**: [docs/plugin/SCRIPT-AND-UI-GUIDE.md](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md)
 - **Shader、WASM、资源包规范与测试**: [docs/plugin/SHADER-WASM-AND-ASSETS.md](../../../docs/plugin/SHADER-WASM-AND-ASSETS.md)
+- **许可例外、商业与资源包边界及安全合规政策**: [docs/plugin/PLUGIN-POLICY.md](../../../docs/plugin/PLUGIN-POLICY.md)
 - **可直接参考的官方示例**: [plugin-samples/](../../../plugin-samples/)（含 `selftest` 全能力自测插件）
 
 ---
@@ -24,7 +25,7 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 
 | 需求场景 | 推荐 `type` | UI / 入口形态 |
 |---|---|---|
-| 图层/选区/笔刷/导出/动画自动化、文件交互、网络或 AI 推理 | `script_js` | 主入口 / `actions[]` 多动作 / `tools[]` 工具 / `panels[]` 面板 / `dialogs[]` 对话框 |
+| 图层/选区/笔刷/导出/动画自动化、文件交互、网络或 AI 推理 | `script_js` | 主入口 / `actions[]` 多动作 / `tools[]` 工具 / `panels[]` 面板 / `dialogs[]` 对话框 / `homeWidgets[]` 主页小组件 |
 | 实时 GPU 图像滤镜（调色、卷积、光学特效） | `filter_shader` | `shaders/main.frag` + `params.json` |
 | CPU 密集像素算法（C/C++/Rust/Zig 编译产物） | `pixel_wasm` | `wasm/main.wasm` + `params.json` |
 | 色板、渐变、图案、`.kpp`/`.abr` 笔刷合集分发 | `resource_pack` | `palette` / `gradient` / `pattern` / `brushes` + `palette_write` 权限 |
@@ -78,7 +79,9 @@ fi
 git -C vendor/reverie-paint sparse-checkout set --no-cone \
   .agents/skills docs/plugin plugin-samples \
   app/src/main/java/com/reverie/paint/model/plugin \
-  app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt
+  app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt \
+  app/src/main/java/com/reverie/paint/model/PluginShortcutPolicy.kt \
+  app/src/main/java/com/reverie/paint/model/ShortcutCatalog.kt
 
 # 3. 使用 Skill 脚本初始化统一项目布局（plugin/ + pack.sh + .gitignore + README.md）
 python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
@@ -137,10 +140,28 @@ python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plug
    - `domStorageEnabled = false`（`localStorage` / `sessionStorage` 不可用），且关闭面板会销毁 WebView，持久化请使用 `store.*` KV
    - `alert` / `confirm` / `prompt` 会被宿主拦截吞掉，请用页内 DOM Toast 反馈
    - 同步 `window.reverie.invoke` 与宏/控制台共享全局互斥锁（超时返回 `host busy`），轮询或高频操作请一律使用 `invokeAsync` 并对瞬时失败静默容错
-   - 运行期面板最大高度会被夹取至 `(hostHeightDp - 96)`，页面布局须允许 `overflow-y: auto`
+   - 运行期面板最大高度会被夹取至 `(hostHeightDp - 80)`，页面布局须允许 `overflow-y: auto`；支持通过 `panel.open` 锚点定位、`panel.setBounds` 实时调整宽高与坐标，以及 `window.reverie.on(type, fn)` 订阅画布事件与 `"pointer"` 实时指针位置
    - CSP 策略锁定 `default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self';`（禁止外链字体、CDN 与跨域 `fetch`），宿主注入的 `--rv-*` 颜色变量为 `rgba(...)`、圆角带 `px` 单位，直接通过 `var(--rv-*)` 使用，勿按十六进制解析
+10. **工具切换/属性调节、按住快捷键、笔身按键与后台监听 (`listeners[]`)**:
+   - `actions[].mode = "hold"` 支持按下执行 `entry`、松开执行 `onRelease`（透传 `heldMs` 与 `pointer`），`panels[].holdMode = true` 支持按住弹窗、松开恢复，`tools[].holdTemporary = true` 支持临时切回原工具
+   - `tool.list` / `tool.select` 支持枚举内建工具与本插件工具并切换工具或画笔橡皮模式，`tool.changed` 同步覆盖插件工具间切换与橡皮模式切换；`tool.options.get` / `tool.options.set` 可读写防抖、填充、圈涂、选区、渐变、形状、液化、取色器与标尺选项，`guide.get` / `guide.set` 可读写辅助参考线与对称/透视配置，`ui.toast` 可弹出莫兰迪轻提示
+   - 插件声明的动作/工具/面板/对话框默认同步至各品牌手写笔侧键与 S Pen 隔空手势选择列表，可用 `"stylus": false` 单独隐藏
+   - `manifest.json` 的 `settings` 挂载于插件详情「设置」标签页（搭配 `settings.*` API）；`listeners[]` 需 `document_meta` 权限并按 `throttleMs` 异步节流回调（含 `tool.changed`、`tool.options.changed`、`guide.changed` 等）
+11. **主页小组件 (`homeWidgets[]`)**:
+    - 仅 `script_js` 可声明，单插件最多 `8` 个；`entry`（控件树，`ctx.surface == "home_widget"`，`ctx.id == widgetId`，返回 `{tree, state}`）与 `html`（沙盒 WebView，可配 `height: 96..480`）至少给出其一，`html` 优先
+    - 用户从主页「编辑布局」的隐藏卡片托盘添加；小组件与内建主页卡片共用拖拽/显隐布局，最多同时展示 `4` 个插件小组件
+    - 主页没有打开的文档，小组件入口应只使用 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级接口并检查 `ok`；可见时才驻留沙盒，隐藏/离开主页立即回收
 
 ---
+
+### 4.1 手柄和快捷键插件
+
+- 先查[内置动作授权表与手柄轴字段](../../../docs/plugin/HOST-API-REFERENCE.md#内置动作与授权)和[QuickJS 与 WebView 示例](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md#6-手柄与内置快捷键)
+- 区分输入和输出。用 `actions[].shortcut` 接收数字按键，用 `gamepad.axes.get` 读最近快照、`gamepad.axes.poll({since,max})` 读变化。上述轴接口、`shortcut.list` 和 `shortcut.run` 均需 `document_meta`
+- 无常驻面板时，可在 `listeners[]` 声明 `{"event":"gamepad.axes.changed","entry":"onAxes","throttleMs":50}`。这会接管绘画窗口的模拟摇杆输入。通知可能被跳过，勿用事件总线序号作为轴游标。逐页使用返回的 `seq`，若 `dropped` 为真，从 `current.seq` 重新同步
+- 死区、方向切换和重复节奏由插件决定。短拨要处理同一批中的拨出和回中。每次连发前重读最新轴值，失焦、断开、回中或调用失败立即停止，切换文档后忘记旧游标。不要在落笔回调里调用 Host API
+- 输出选择器由 `shortcut.list` 动态填充。持久化 `id`，显示本地化 `categoryName` 和 `name`，禁用 `granted:false` 的选项。按 `permissions` 最小化声明权限，例子中 `zoom_100` 只需 `document_meta`，`brush_size_inc` 还需要 `layer_write`。不要硬编码数量、改绑键盘或使用 `plugin_sc:*` 作为输出
+- QuickJS 调用写成 `JSON.parse(host.invoke("shortcut.run", {id: "zoom_100"}))`。首次触发省略 `repeating`，后续按 `intervalMs` 传 `repeating:true`，`repeat:"none"` 只执行一次。检查 `ok`，`dispatched:true` 仅表示已分发。旧宿主返回 `unknown method` 时禁用相应选项，不要在未知结果时重试写操作
 
 ## 5. 宿主与真机验证清单
 

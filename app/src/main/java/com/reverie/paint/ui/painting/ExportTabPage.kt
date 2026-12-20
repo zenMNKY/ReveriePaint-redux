@@ -91,6 +91,7 @@ import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.AnimationExportModel
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
@@ -100,6 +101,7 @@ import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 携带指定 MIME 类型的文档创建合约。
@@ -148,14 +150,15 @@ internal fun ExportTabPage(
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
 
     val scrollState = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalFeatherEdge(scrollState)
-            .verticalScroll(scrollState)
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalFeatherEdge(scrollState)
+                .verticalScroll(scrollState)
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         if (saveRestricted) {
             Row(
                 modifier = Modifier
@@ -246,6 +249,8 @@ internal fun ExportTabPage(
                 StaticExportSection(vm = vm, onClose = onClose)
             }
         }
+        }
+        ReTopRightScrollIndicator(scrollState = scrollState)
     }
 }
 
@@ -829,7 +834,7 @@ private fun StaticExportSection(
                 )
                 Text(
                     text = if (frameCount > 0) {
-                        stringResource(R.string.timelapse_export_frame_counter, frameCount, frameCount)
+                        pluralStringResource(R.plurals.timelapse_export_frame_counter, frameCount, frameCount, frameCount)
                     } else {
                         stringResource(R.string.timelapse_export_desc)
                     },
@@ -1025,7 +1030,7 @@ private fun SaveAsTemplateDialog(
                     // 规格说明展示
                     Text(
                         text = "${vm.docWidth} × ${vm.docHeight} • ${vm.docDpi} DPI • " +
-                            stringResource(R.string.export_layer_count, vm.layers.size),
+                            pluralStringResource(R.plurals.export_layer_count, vm.layers.size, vm.layers.size),
                         color = Morandi.subText,
                         fontSize = 11.sp,
                     )
@@ -1287,7 +1292,7 @@ private fun AnimationExportSection(
                 )
             }
             Text(
-                stringResource(R.string.export_anim_fps_frames_format, vm.anim.framerate, totalDrawn),
+                pluralStringResource(R.plurals.export_anim_fps_frames_format, totalDrawn, vm.anim.framerate, totalDrawn),
                 color = Morandi.subText,
                 fontSize = 11.sp,
             )
@@ -1350,7 +1355,7 @@ private fun AnimationExportSection(
                         fontWeight = FontWeight.Medium,
                     )
                     val countText = when (rangeMode) {
-                        "all" -> stringResource(R.string.export_anim_all_frames_range_format, totalDrawn)
+                        "all" -> pluralStringResource(R.plurals.export_anim_all_frames_range_format, totalDrawn, totalDrawn)
                         "playback" -> stringResource(
                             R.string.export_anim_playback_range_format,
                             playbackStart + 1,
@@ -1359,7 +1364,7 @@ private fun AnimationExportSection(
                         )
                         else -> {
                             val count = max(1, customEndFrame - customStartFrame + 1)
-                            stringResource(R.string.export_anim_custom_frames_range_format, customStartFrame, customEndFrame, count)
+                            pluralStringResource(R.plurals.export_anim_custom_frames_range_format, count, customStartFrame, customEndFrame, count)
                         }
                     }
                     Text(countText, color = Morandi.subText, fontSize = 10.sp)
@@ -1921,7 +1926,7 @@ private fun AnimationExportSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = stringResource(R.string.export_anim_frame_progress_format, exportCurrentFrame, exportTotalFrames),
+                        text = pluralStringResource(R.plurals.export_anim_frame_progress_format, exportTotalFrames, exportCurrentFrame, exportTotalFrames),
                         color = Morandi.subText,
                         fontSize = 11.sp,
                     )

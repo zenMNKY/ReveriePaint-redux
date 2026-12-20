@@ -52,6 +52,7 @@ import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -87,15 +88,19 @@ fun BrushStudioPage(
     val tipImportedToast = stringResource(R.string.brush_studio_toast_tip_imported)
     val tipImportFailedToast = stringResource(R.string.brush_studio_toast_tip_import_failed)
     val brushCreatedToast = stringResource(R.string.brush_studio_toast_created)
-    val brushDeletedToast = stringResource(R.string.brush_studio_toast_deleted)
     val revertToast = stringResource(R.string.brush_studio_revert_toast)
     val preset = vm.brushPresets.firstOrNull { it.index == presetIndex }
     var selectedTab by remember { mutableStateOf(StudioTab.GENERAL) }
     var showMenu by remember { mutableStateOf(false) }
     var showNewBrushDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var showRevertConfirmDialog by remember { mutableStateOf(false) }
+    var pendingAction by remember(preset?.id) { mutableStateOf<BrushPresetAction?>(null) }
+    val requestReset: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Reset(it) } }
+    val requestDelete: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Delete(it) } }
+    var exportSelection by remember { mutableStateOf<BrushExportSelection?>(null) }
+    var showRevertConfirmDialog by remember(preset?.id) { mutableStateOf(false) }
+    var reverting by remember(preset?.id) { mutableStateOf(false) }
+    val revertFailed = stringResource(R.string.brush_studio_revert_failed)
     var showTipPickerModal by remember { mutableStateOf(false) }
     var showMaskingTipPickerModal by remember { mutableStateOf(false) }
     var showPatternPickerModal by remember { mutableStateOf(false) }
@@ -105,7 +110,7 @@ fun BrushStudioPage(
     val ioScope = rememberCoroutineScope()
 
     // 进入工作台时捕获初始参数快照
-    LaunchedEffect(presetIndex) {
+    LaunchedEffect(preset?.id) {
         vm.captureBrushStudioSnapshot()
     }
 
@@ -313,7 +318,7 @@ fun BrushStudioPage(
                             icon = R.drawable.ic_export,
                             onClick = {
                                 showMenu = false
-                                preset?.group?.let { vm.exportBrushGroup(context, it) }
+                                preset?.let { exportSelection = vm.brushExportSelection(it.group) }
                             },
                         )
                         ReDropdownMenuItem(
@@ -321,17 +326,17 @@ fun BrushStudioPage(
                             icon = R.drawable.ic_refresh,
                             onClick = {
                                 showMenu = false
-                                vm.resetBrushParams()
+                                requestReset()
                             },
                         )
-                        if (preset?.isBuiltIn != true) {
+                        if (preset?.isBuiltIn == false) {
                             ReDropdownMenuItem(
                                 text = stringResource(R.string.brush_studio_delete_brush),
                                 icon = R.drawable.ic_trash,
                                 isDestructive = true,
                                 onClick = {
                                     showMenu = false
-                                    showDeleteConfirmDialog = true
+                                    requestDelete()
                                 },
                             )
                         }
@@ -344,11 +349,14 @@ fun BrushStudioPage(
             // ---- 参数面板卡片内容 ----
             @Composable
             fun ParameterCards(modifier: Modifier = Modifier) {
-                Column(
-                    modifier = modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
+                val paramScroll = rememberScrollState()
+                Box(modifier = modifier) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(paramScroll)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
                     // W-16：迁移时标 migrated_possibly_modified 的导入笔刷，提示原件可能被旧版改写过
                     val possiblyModified = preset?.id?.let { com.reverie.paint.core.brushstore.BrushApplicability.possiblyModified(it) } == true
                     if (possiblyModified) {
@@ -443,12 +451,24 @@ fun BrushStudioPage(
                                         }
                                     },
                                     onRename = { showRenameDialog = true },
-                                    onDelete = { showDeleteConfirmDialog = true },
+                                    onExportGroup = {
+                                        preset?.let { exportSelection = vm.brushExportSelection(it.group) }
+                                    },
+                                    onReset = requestReset,
+                                    onDelete = requestDelete,
                                     onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
                                 )
                             }
                         }
                     }
+                    }
+                    ReTopRightScrollIndicator(
+                        scrollState = paramScroll,
+                        topPadding = 8.dp,
+                        endPadding = 4.dp,
+                        minOverflowRatio = 0.75f,
+                        minOverflowDp = 180.dp,
+                    )
                 }
             }
 
@@ -719,27 +739,23 @@ fun BrushStudioPage(
                 message = stringResource(R.string.brush_studio_revert_confirm),
                 confirmText = stringResource(R.string.common_confirm),
                 onConfirm = {
-                    vm.revertBrushStudioSnapshot()
-                    showRevertConfirmDialog = false
-                    Toast.makeText(context, revertToast, Toast.LENGTH_SHORT).show()
+                    if (reverting) return@ReConfirmDialog
+                    reverting = true
+                    vm.revertBrushStudioSnapshot { ok ->
+                        reverting = false
+                        showRevertConfirmDialog = false
+                        Toast.makeText(context, if (ok) revertToast else revertFailed, Toast.LENGTH_SHORT).show()
+                    }
                 },
-                onDismiss = { showRevertConfirmDialog = false },
+                onDismiss = { if (!reverting) showRevertConfirmDialog = false },
             )
         }
 
-        if (showDeleteConfirmDialog && preset != null) {
-            ReConfirmDialog(
-                title = stringResource(R.string.brush_studio_delete_dialog_title),
-                message = stringResource(R.string.brush_studio_delete_dialog_msg, preset.name),
-                confirmText = stringResource(R.string.common_delete),
-                isDestructive = true,
-                onConfirm = {
-                    vm.deleteBrushPreset(presetIndex)
-                    showDeleteConfirmDialog = false
-                    Toast.makeText(context, brushDeletedToast, Toast.LENGTH_SHORT).show()
-                },
-                onDismiss = { showDeleteConfirmDialog = false },
-            )
+        exportSelection?.let { selection ->
+            BrushBundleExportDialog(vm, selection, onDismiss = { exportSelection = null })
+        }
+        pendingAction?.let { action ->
+            BrushPresetActionDialog(vm, action, onDismiss = { pendingAction = null })
         }
     }
 }

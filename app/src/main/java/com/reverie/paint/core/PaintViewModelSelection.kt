@@ -24,11 +24,9 @@ internal fun PaintViewModel.updateSelectionMode(mode: Int) {
 }
 
 internal fun PaintViewModel.featherSelection(radius: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.featherSelection(radius)
@@ -37,11 +35,9 @@ internal fun PaintViewModel.featherSelection(radius: Int) {
 }
 
 internal fun PaintViewModel.expandSelection(px: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.expandSelection(px)
@@ -50,11 +46,9 @@ internal fun PaintViewModel.expandSelection(px: Int) {
 }
 
 internal fun PaintViewModel.contractSelection(px: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.contractSelection(px)
@@ -71,11 +65,9 @@ internal fun PaintViewModel.applySelectionModifiers(
     smooth: Int = selectionSmoothRadius,
     feather: Int = selectionFeatherRadius,
 ) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         refreshUndoCounts()
         PluginEvents.post("selection.changed")
     }) {
@@ -85,14 +77,27 @@ internal fun PaintViewModel.applySelectionModifiers(
 }
 
 internal fun PaintViewModel.smoothSelection(radius: Int) {
-    var ov: android.graphics.Bitmap? = null
+    if (radius <= 0) return
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
+        refreshUndoCounts()
         PluginEvents.post("selection.changed")
     }) {
-        ReverieCoreBridge.smoothSelection(radius)
+        if (!ReverieCoreBridge.hasSelection()) return@runCore
+        // The standalone command also closes small notches. Keep the slider on
+        // applySelectionModifiers so every adjustment starts from the raw mask.
+        ReverieCoreBridge.beginUndoMacro(getString(R.string.shortcut_def_selection_smooth))
+        try {
+            smoothSelectionEdges(
+                radius,
+                open = ReverieCoreBridge::smoothSelection,
+                grow = ReverieCoreBridge::expandSelection,
+                shrink = ReverieCoreBridge::contractSelection,
+            )
+        } finally {
+            ReverieCoreBridge.endUndoMacro()
+        }
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -110,15 +115,14 @@ internal fun PaintViewModel.selectionOverlaySize(): Pair<Int, Int> =
 /** Build the selection overlay bitmap on the render thread (must be
  *  called inside a runCore op). 叠加层按 [selectionOverlaySize] 的预算降采样,
  *  绘制侧再拉伸到画布矩形。 */
-internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitmap? {
+internal fun PaintViewModel.buildSelectionOverlayLocked(
+    fallbackPath: androidx.compose.ui.graphics.Path? = null,
+): SelectionOverlay? {
     // The C++ side samples the selection mask at the requested stride and
     // returns the ARGB overlay pixels directly - one JNI round trip
     // instead of a full-document mask readBytes plus a 2M-pixel scan here
     val (vw, vh) = selectionOverlaySize()
-    val px = ReverieCoreBridge.selectionOverlayScaled(vw, vh) ?: run {
-        pendingSelectionOutlinePath = null
-        return null
-    }
+    val px = ReverieCoreBridge.selectionOverlayScaled(vw, vh) ?: return null
     val bmp = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
     bmp.setPixels(px, 0, vw, 0, 0, vw, vh)
 
@@ -127,7 +131,7 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitm
     } catch (_: Throwable) {
         null
     }
-    if (outlineData != null && outlineData.isNotEmpty()) {
+    val outline = if (outlineData != null && outlineData.isNotEmpty()) {
         val numPolys = outlineData[0]
         val path = androidx.compose.ui.graphics.Path()
         var idx = 1
@@ -178,20 +182,18 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitm
                 idx += count * 2
             }
         }
-        pendingSelectionOutlinePath = path
+        path
     } else {
-        pendingSelectionOutlinePath = null
+        fallbackPath
     }
 
-    return bmp
+    return SelectionOverlay(bmp, outline)
 }
 
 internal fun PaintViewModel.refreshSelection() {
-    var result: android.graphics.Bitmap? = null
+    var result: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = result
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = result != null
+        selectionSession.overlay = result
     }) {
         result = buildSelectionOverlayLocked()
     }
@@ -200,28 +202,78 @@ internal fun PaintViewModel.refreshSelection() {
 // Clear only the displayed overlay (replace mode: finger-down clears the
 // old selection immediately; the C++ selection is committed on release)
 internal fun PaintViewModel.clearSelectionOverlayLocal() {
-    pendingSelectionOutlinePath = null
-    selectionOverlayBitmap = null
-    selectionOutlinePath = null
-    selectionMask = null
-    hasSelection = false
+    selectionSession.overlay = null
+}
+
+internal fun PaintViewModel.canEraseSelectedPixels(): Boolean {
+    val layer = layers.getOrNull(currentLayerIndex) ?: return false
+    if (!hasSelection || isBlockingLoading || isHistoryBlockedByTransform ||
+        layer.nodeType != LayerNodeType.PAINT || layer.alphaLocked || layer.isStrokeLayer ||
+        layer.id in activeTextLayers || layer.id in active3DLayers || !canEditLayerInCollab(layer)
+    ) return false
+    var depth = layer.depth
+    for (i in currentLayerIndex - 1 downTo 0) {
+        if (depth == 0) break
+        val parent = layers[i]
+        if (parent.depth < depth) {
+            if (parent.locked) return false
+            depth = parent.depth
+        }
+    }
+    return true
+}
+
+internal fun PaintViewModel.eraseSelectedPixels() {
+    if (!canEraseSelectedPixels()) return
+    val session = documentTasks
+    val target = layers[currentLayerIndex].id
+    var erased = false
+    runLayerCore(render = false, after = {
+        if (session !== documentTasks) return@runLayerCore
+        if (erased) notifyLayerChanged(pixelChanged = true)
+        else showActionToast(R.string.toast_selection_empty_pixels, R.drawable.ic_erase)
+    }) {
+        val index = ReverieCoreBridge.currentLayerIndex()
+        if (session !== documentTasks || index !in 1 until ReverieCoreBridge.layerCount() ||
+            ReverieCoreBridge.layerId(index) != target
+        ) return@runLayerCore
+        erased = eraseSelectionInBounds(
+            hasSelection = ReverieCoreBridge.hasSelection(),
+            capabilities = ReverieCoreBridge::canvasClipboardCapabilities,
+            bounds = { ReverieCoreBridge.contentBoundsLayers(intArrayOf(index)) },
+            erase = ReverieCoreBridge::lassoClear,
+        )
+    }
+}
+
+/** Execute on the engine thread. An absent selection would let lassoClear erase the entire rectangle. */
+internal inline fun eraseSelectionInBounds(
+    hasSelection: Boolean,
+    capabilities: () -> Int,
+    bounds: () -> IntArray?,
+    erase: (IntArray, IntArray, Int) -> Unit,
+): Boolean {
+    // CUT checks pixel bounds, alpha lock and locked ancestors without modifying the clipboard.
+    if (!hasSelection || capabilities() and 2 == 0) return false
+    val rect = bounds() ?: return false
+    if (rect.size < 4 || rect[2] <= 0 || rect[3] <= 0) return false
+    // lassoClear applies m_selection once, including feathering. Cover the exact
+    // bounds with a one-pixel margin so polygon antialiasing cannot soften the edge.
+    val x = rect[0] - 1
+    val y = rect[1] - 1
+    val right = rect[0] + rect[2] + 1
+    val bottom = rect[1] + rect[3] + 1
+    erase(intArrayOf(x, right, right, x), intArrayOf(y, y, bottom, bottom), 4)
+    return true
 }
 
 internal fun PaintViewModel.clearSelectionAction() {
-    if (transientTransformSelectionPending) {
+    if (transformSession.transientSelectionPending) {
         discardTransientTransformSelection()
     }
-    pendingSelectionOutlinePath = null
-    selectionMask = null
-    hasSelection = false
-    selectionOverlayBitmap = null
-    selectionOutlinePath = null
+    selectionSession.overlay = null
     runCore(after = {
-        pendingSelectionOutlinePath = null
-        selectionMask = null
-        hasSelection = false
-        selectionOverlayBitmap = null
-        selectionOutlinePath = null
+        selectionSession.overlay = null
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.clearSelection()
@@ -232,11 +284,9 @@ internal fun PaintViewModel.clearSelectionAction() {
 internal fun PaintViewModel.selectAllAction() {
     discardTransientTransformSelection()
     val layerIdx = currentLayerIndex
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectionFromLayer(layerIdx)
@@ -247,11 +297,9 @@ internal fun PaintViewModel.selectAllAction() {
 /** 全选整个画布矩形 (区别于 [selectAllAction] 的按图层 alpha 选区)。 */
 internal fun PaintViewModel.selectAllCanvasAction() {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectAll()
@@ -261,11 +309,9 @@ internal fun PaintViewModel.selectAllCanvasAction() {
 
 internal fun PaintViewModel.invertSelectionAction() {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.invertSelection()
@@ -274,56 +320,6 @@ internal fun PaintViewModel.invertSelectionAction() {
 }
 
 
-
-/** Live lasso preview: fill the current polygon into the overlay while
- *  the finger moves (throttled from CanvasView), without committing.
- *  The real selection replaces it on release. */
-internal fun PaintViewModel.previewLasso(points: List<Pair<Int, Int>>) {
-    if (points.size < 3) return
-    val xs = IntArray(points.size) { points[it].first }
-    val ys = IntArray(points.size) { points[it].second }
-    val (vw, vh) = selectionOverlaySize()
-    var ov: android.graphics.Bitmap? = null
-    runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        hasSelection = ov != null
-    }) {
-        val px = ReverieCoreBridge.previewLassoOverlay(xs, ys, points.size, vw, vh)
-        if (px != null) {
-            ov = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
-            ov!!.setPixels(px, 0, vw, 0, 0, vw, vh)
-        }
-    }
-}
-
-
-
-/** Synchronous final lasso preview: on release, refresh the overlay to
- *  the exact final path BEFORE the committed selection lands, so the
- *  preview -> committed transition has no visible jump. Bounded wait. */
-internal fun PaintViewModel.previewLassoSync(points: List<Pair<Int, Int>>) {
-    if (points.size < 3) return
-    val xs = IntArray(points.size) { points[it].first }
-    val ys = IntArray(points.size) { points[it].second }
-    val (vw, vh) = selectionOverlaySize()
-    var ov: android.graphics.Bitmap? = null
-    val latch = java.util.concurrent.CountDownLatch(1)
-    runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        hasSelection = ov != null
-        latch.countDown()
-    }) {
-        val px = ReverieCoreBridge.previewLassoOverlay(xs, ys, points.size, vw, vh)
-        if (px != null) {
-            ov = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
-            ov!!.setPixels(px, 0, vw, 0, 0, vw, vh)
-        }
-    }
-    try {
-        latch.await(60, java.util.concurrent.TimeUnit.MILLISECONDS)
-    } catch (_: InterruptedException) {
-    }
-}
 
 internal fun PaintViewModel.lassoSelect(points: List<Pair<Int, Int>>) {
     if (points.size < 3) return
@@ -345,22 +341,19 @@ internal fun PaintViewModel.lassoSelect(points: List<Pair<Int, Int>>) {
         }
         close()
     }
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath ?: (if (ov != null) fallbackPath else null)
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.lassoSelect(xs, ys, points.size)
-        ov = buildSelectionOverlayLocked()
+        ov = buildSelectionOverlayLocked(fallbackPath)
     }
 }
 
 internal fun PaintViewModel.updateLassoSubMode(mode: Int) {
     lassoSubMode = mode.coerceIn(0, 2)
-    lassoMultiPoints = emptyList()
-    lassoSegmentCounts.clear()
+    selectionSession.clearLasso()
     saveToolOptions()
 }
 
@@ -371,26 +364,14 @@ internal fun PaintViewModel.finishLassoMulti() {
     } else if (pts.isNotEmpty()) {
         showActionToast(R.string.toast_selection_points_min, R.drawable.ic_lasso)
     }
-    lassoMultiPoints = emptyList()
-    lassoSegmentCounts.clear()
+    selectionSession.clearLasso()
 }
 
 internal fun PaintViewModel.cancelLassoMulti() {
-    lassoMultiPoints = emptyList()
-    lassoSegmentCounts.clear()
+    selectionSession.clearLasso()
 }
 
-internal fun PaintViewModel.undoLassoPoint(): Boolean {
-    if (lassoMultiPoints.isEmpty()) return false
-    val count = if (lassoSegmentCounts.isNotEmpty()) {
-        lassoSegmentCounts.removeAt(lassoSegmentCounts.lastIndex)
-    } else {
-        1
-    }
-    val newSize = (lassoMultiPoints.size - count).coerceAtLeast(0)
-    lassoMultiPoints = lassoMultiPoints.take(newSize)
-    return true
-}
+internal fun PaintViewModel.undoLassoPoint(): Boolean = selectionSession.undoSegment()
 
 // Magic-wand / similar-color tolerance (0-255, default 24 like Krita)
 
@@ -420,7 +401,7 @@ internal fun PaintViewModel.updateSelectionFeather(value: Int, persist: Boolean 
 }
 
 internal fun PaintViewModel.updateSelectionSmooth(value: Int, persist: Boolean = true) {
-    selectionSmoothRadius = value.coerceIn(0, 16)
+    selectionSmoothRadius = value.coerceIn(SELECTION_SMOOTH_RANGE)
     if (persist) saveToolOptions()
 }
 
@@ -493,16 +474,18 @@ internal fun PaintViewModel.updateShapeKeepAspect(value: Boolean) {
             shapeState.type == ShapeType.ROUNDED_RECT ||
             shapeState.type == ShapeType.ELLIPSE
         if (isBoxShape) {
-            val center = (shapeState.p1 + shapeState.p2) / 2f
-            val maxDim = maxOf(
-                kotlin.math.abs(shapeState.p2.x - shapeState.p1.x),
-                kotlin.math.abs(shapeState.p2.y - shapeState.p1.y)
-            ).coerceAtLeast(2f)
-            val half = maxDim / 2f
-            shapeState.p1 = androidx.compose.ui.geometry.Offset(center.x - half, center.y - half)
-            shapeState.p2 = androidx.compose.ui.geometry.Offset(center.x + half, center.y + half)
+            val end = shapeState.p2
+            val start = shapeState.p1
+            val box = ShapeBox.fromCorners(Point2D(start.x, start.y), Point2D(end.x, end.y), shapeState.rotationDegrees)
+            val side = maxOf(box.width, box.height, 2f)
+            shapeState.setBox(box.resized(shapeState.effectivePivot, side, side))
         }
     }
+    saveToolOptions()
+}
+
+internal fun PaintViewModel.updatePickerAfterAction(action: PickerAfterAction) {
+    pickerAfterPreference = action
     saveToolOptions()
 }
 
@@ -528,6 +511,8 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("shape_w", shapeStrokeWidth)
         o.put("shape_fill", shapeFillMode)
         o.put("shape_aspect", shapeKeepAspect)
+        o.put("shape_from_center", shapeState.fromCenter)
+        o.put("shape_pivot", shapeState.pivot.name)
         o.put("sel_mode", selectionMode)
         o.put("sel_tol", selectionTolerance)
         o.put("sel_sample", selectionSampleLayers)
@@ -537,6 +522,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("sel_smooth", selectionSmoothRadius)
         o.put("lasso_sub_mode", lassoSubMode)
         o.put("picker_sample", pickerSampleLayers)
+        pickerAfterPreference?.let { o.put("picker_after_action", it.id) }
         o.put("measure_stroke_w", measureStrokeWidth.toDouble())
         o.put("enc_close_gap", encloseFillCloseGap)
         o.put("enc_tol", encloseFillTolerance)
@@ -552,6 +538,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("liquify_mode", liquifyMode)
         o.put("liquify_brush_size", liquifyBrushSize.toDouble())
         prefs().edit().putString("tool_options", o.toString()).apply()
+        com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("tools")
     } catch (_: Exception) {
     }
 }
@@ -573,6 +560,10 @@ internal fun PaintViewModel.loadToolOptions() {
         shapeStrokeWidth = o.optDouble("shape_w", 4.0)
         shapeFillMode = o.optInt("shape_fill", 0)
         shapeKeepAspect = o.optBoolean("shape_aspect", false)
+        shapeState.keepAspect = shapeKeepAspect
+        shapeState.fromCenter = o.optBoolean("shape_from_center", false)
+        val pivot = o.optString("shape_pivot")
+        shapeState.pivot = ShapePivot.entries.firstOrNull { it.name == pivot } ?: ShapePivot.AUTO
         selectionMode = o.optInt("sel_mode", 0)
         val sm = selectionMode
         runCore(render = false) { ReverieCoreBridge.setSelectionMode(sm) }
@@ -582,8 +573,10 @@ internal fun PaintViewModel.loadToolOptions() {
         selectionFeatherRadius = o.optInt("sel_feather", 0).coerceIn(0, 32)
         selectionCloseGap = o.optInt("sel_close_gap", 4).coerceIn(0, 32)
         selectionExpand = o.optInt("sel_expand", 0).coerceIn(-64, 64)
-        selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(0, 16)
+        selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
         pickerSampleLayers = o.optInt("picker_sample", 1)
+        pickerAfterPreference = PickerAfterAction.fromId(o.optString("picker_after_action"))
+            ?: if (o.optBoolean("picker_shortcut_to_brush", false)) PickerAfterAction.BRUSH else null
         pickerCurrentLayerOnly = pickerSampleLayers == 0
         measureStrokeWidth = o.optDouble("measure_stroke_w", 2.5).toFloat().coerceIn(1f, 10f)
         encloseFillCloseGap = o.optInt("enc_close_gap", 4)
@@ -616,16 +609,14 @@ internal fun PaintViewModel.selectContiguous(
     smooth: Int = selectionSmoothRadius,
 ) {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     val t0 = System.nanoTime()
     runCore(render = false, after = {
         android.util.Log.d(
             "ReverieSel",
             "wand total=${(System.nanoTime() - t0) / 1_000_000}ms (queued=${hQueued()})",
         )
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
@@ -643,16 +634,14 @@ internal fun PaintViewModel.selectSimilar(
     val expand = selectionExpand
     val feather = selectionFeatherRadius
     val smooth = selectionSmoothRadius
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     val t0 = System.nanoTime()
     runCore(render = false, after = {
         android.util.Log.d(
             "ReverieSel",
             "similar total=${(System.nanoTime() - t0) / 1_000_000}ms",
         )
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleMerged, expand, feather, smooth)
@@ -837,16 +826,14 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
     val sCloseGap = selectionCloseGap
     val sSmooth = selectionSmoothRadius
 
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     var started = false
     runCore(render = isFill, after = {
         if (!started) {
             liveToleranceHudVisible = false
             liveTolSessionActive = false
         } else if (!isFill) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
         }
         liveTolUpdating.set(false)
         if (started && liveTolSessionActive && liveTolPending.get() != liveTolApplied) {
@@ -892,13 +879,11 @@ private fun PaintViewModel.drainLiveToleranceUpdates() {
         return
     }
     val isFill = liveToleranceTool == Tool.FILL
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     var updated = false
     runCore(render = isFill, after = {
         if (updated && !isFill && liveTolSessionActive) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
         }
         liveTolUpdating.set(false)
         if (liveTolSessionActive && liveTolPending.get() != liveTolApplied) {
@@ -930,16 +915,14 @@ internal fun PaintViewModel.commitLiveTolerancePreview(tool: Tool, finalToleranc
         updateSelectionTolerance(tol)
     }
 
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = isFill, after = {
         if (isFill) {
             refreshLayerThumbs(force = false)
             triggerTimelapseCapture(isChanged = true)
             refreshUndoCounts()
         } else {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
             refreshUndoCounts()
             PluginEvents.post("selection.changed")
         }
@@ -965,12 +948,10 @@ internal fun PaintViewModel.cancelLiveTolerancePreview() {
     val isFill = liveToleranceTool == Tool.FILL
     liveToleranceHudVisible = false
     liveTolSessionActive = false
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = isFill, after = {
         if (!isFill) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
         }
     }) {
         if (isFill) {
@@ -987,7 +968,7 @@ internal fun PaintViewModel.updateDrawingGuide(config: DrawingGuideConfig) {
 }
 
 
-internal fun PaintViewModel.commitActiveShape() {
+internal fun PaintViewModel.commitActiveShape(duplicate: Boolean = false) {
     val state = shapeState
     if (!state.active) return
     if (!ensureCollabLayerEditable()) return
@@ -1024,168 +1005,82 @@ internal fun PaintViewModel.commitActiveShape() {
         android.graphics.Color.blue(parsedCol),
     )
 
-    val path = android.graphics.Path()
-    when (type) {
-        ShapeType.LINE -> {
-            path.moveTo(state.p1.x, state.p1.y)
-            path.lineTo(state.p2.x, state.p2.y)
-        }
-        ShapeType.RECT -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                androidx.compose.ui.geometry.Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val rectF = android.graphics.RectF(tl.x, tl.y, br.x, br.y)
-            path.addRect(rectF, android.graphics.Path.Direction.CW)
-        }
-        ShapeType.ROUNDED_RECT -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                androidx.compose.ui.geometry.Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val rectF = android.graphics.RectF(tl.x, tl.y, br.x, br.y)
-            val maxR = minOf(rectF.width(), rectF.height()) / 2f
-            val r = state.cornerRadius.coerceIn(0f, maxR)
-            path.addRoundRect(rectF, r, r, android.graphics.Path.Direction.CW)
-        }
-        ShapeType.ELLIPSE -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                androidx.compose.ui.geometry.Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val rectF = android.graphics.RectF(tl.x, tl.y, br.x, br.y)
-            path.addOval(rectF, android.graphics.Path.Direction.CW)
-        }
-        ShapeType.REGULAR_POLYGON -> {
-            val center = Point2D((state.p1.x + state.p2.x) / 2f, (state.p1.y + state.p2.y) / 2f)
-            val radius = kotlin.math.hypot(state.p2.x - state.p1.x, state.p2.y - state.p1.y) / 2f
-            if (radius > 1f) {
-                val pts = ShapeGeometry.generateRegularPolygon(center, radius, state.polygonSides, state.rotationDegrees)
-                path.moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) {
-                    path.lineTo(pts[i].x, pts[i].y)
-                }
-                path.close()
-            }
-        }
-        ShapeType.STAR -> {
-            val center = Point2D((state.p1.x + state.p2.x) / 2f, (state.p1.y + state.p2.y) / 2f)
-            val outerR = kotlin.math.hypot(state.p2.x - state.p1.x, state.p2.y - state.p1.y) / 2f
-            val innerR = outerR * state.starInnerRatio.coerceIn(0.1f, 0.9f)
-            if (outerR > 1f) {
-                val pts = ShapeGeometry.generateStar(center, outerR, innerR, state.starPoints, state.rotationDegrees)
-                path.moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) {
-                    path.lineTo(pts[i].x, pts[i].y)
-                }
-                path.close()
-            }
-        }
-        ShapeType.POLYLINE, ShapeType.POLYGON -> {
-            if (state.nodes.size >= 2) {
-                path.moveTo(state.nodes[0].pos.x, state.nodes[0].pos.y)
-                for (i in 1 until state.nodes.size) {
-                    path.lineTo(state.nodes[i].pos.x, state.nodes[i].pos.y)
-                }
-                if (type == ShapeType.POLYGON || state.closed) {
-                    path.close()
-                }
-            }
-        }
-        ShapeType.BEZIER -> {
-            if (state.nodes.size >= 2) {
-                path.moveTo(state.nodes[0].pos.x, state.nodes[0].pos.y)
-                for (i in 1 until state.nodes.size) {
-                    val prev = state.nodes[i - 1]
-                    val curr = state.nodes[i]
-                    path.cubicTo(prev.cpOut.x, prev.cpOut.y, curr.cpIn.x, curr.cpIn.y, curr.pos.x, curr.pos.y)
-                }
-                if (state.closed) {
-                    val last = state.nodes.last()
-                    val first = state.nodes.first()
-                    path.cubicTo(last.cpOut.x, last.cpOut.y, first.cpIn.x, first.cpIn.y, first.pos.x, first.pos.y)
-                    path.close()
-                }
-            }
-        }
-    }
-
-    if (kotlin.math.abs(state.rotationDegrees) > 0.01f && (type == ShapeType.RECT || type == ShapeType.ROUNDED_RECT || type == ShapeType.ELLIPSE)) {
-        val p2Eff = ShapeGeometry.effectiveBoxEnd(
-            Point2D(state.p1.x, state.p1.y),
-            Point2D(state.p2.x, state.p2.y),
-            state.keepAspect,
-        )
-        val cx = (state.p1.x + p2Eff.x) / 2f
-        val cy = (state.p1.y + p2Eff.y) / 2f
-        val matrix = android.graphics.Matrix()
-        matrix.postRotate(state.rotationDegrees, cx, cy)
-        path.transform(matrix)
-    }
-
+    val ink = shapeInk()
     val bounds = android.graphics.RectF()
-    path.computeBounds(bounds, true)
-    if (bounds.isEmpty) {
-        state.clear()
-        return
-    }
-
+    val part = android.graphics.RectF()
     val pad = maxOf(4f, strokeW) + 4f
-    val left = (bounds.left - pad).toInt().coerceAtLeast(0)
-    val top = (bounds.top - pad).toInt().coerceAtLeast(0)
-    val right = (bounds.right + pad).toInt().coerceAtMost(docWidth)
-    val bottom = (bounds.bottom + pad).toInt().coerceAtMost(docHeight)
-    val bw = right - left
-    val bh = bottom - top
-    if (bw <= 0 || bh <= 0) {
-        state.clear()
+    for (path in ink.paths) {
+        if (path.isEmpty) continue
+        path.computeBounds(part, true)
+        // Pad before union: horizontal and vertical lines have zero-area geometric bounds.
+        part.inset(-pad, -pad)
+        if (part.intersect(0f, 0f, docWidth.toFloat(), docHeight.toFloat())) bounds.union(part)
+    }
+    if (bounds.isEmpty) {
+        if (!duplicate) state.clear() else showActionToast(R.string.canvas_edit_failed, R.drawable.ic_help_circle)
         return
     }
+    val left = bounds.left.toInt()
+    val top = bounds.top.toInt()
+    val bw = kotlin.math.ceil(bounds.right).toInt() - left
+    val bh = kotlin.math.ceil(bounds.bottom).toInt() - top
+    if (bw <= 0 || bh <= 0) return
 
-    val shapeBmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(shapeBmp)
-    canvas.translate(-left.toFloat(), -top.toFloat())
-
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = finalColor
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeJoin = android.graphics.Paint.Join.ROUND
-    }
-
-    val shouldFill = (fillMode == ShapeFillMode.FILL || fillMode == ShapeFillMode.STROKE_AND_FILL) &&
-        type != ShapeType.LINE && type != ShapeType.POLYLINE
-    val shouldStroke = fillMode == ShapeFillMode.STROKE || fillMode == ShapeFillMode.STROKE_AND_FILL ||
-        type == ShapeType.LINE || type == ShapeType.POLYLINE
-
-    if (shouldFill) {
-        paint.style = android.graphics.Paint.Style.FILL
-        canvas.drawPath(path, paint)
-    }
-    if (shouldStroke) {
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = strokeW
-        canvas.drawPath(path, paint)
-    }
-
+    var stamped = false
     runCore(after = {
-        refreshLayerThumbs(force = false)
-        triggerTimelapseCapture(isChanged = true)
-        refreshUndoCounts()
+        if (stamped) {
+            isModified = true
+            refreshLayerThumbs(force = false)
+            triggerTimelapseCapture(isChanged = true)
+            refreshUndoCounts()
+            showActionToast(
+                if (duplicate) R.string.shape_duplicated else R.string.toast_shape_created,
+                if (duplicate) R.drawable.ic_copy else R.drawable.ic_check,
+            )
+        } else {
+            showActionToast(R.string.canvas_edit_failed, R.drawable.ic_help_circle)
+        }
     }) {
-        val stampBmp = ImageImportHelper.swapRedAndBlueForStamp(shapeBmp)
+        // One stamp for every guide branch, so undo always removes the complete shape.
+        val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         try {
-            ReverieCoreBridge.stampBitmap(left, top, stampBmp)
+            val canvas = Canvas(bitmap)
+            canvas.translate(-left.toFloat(), -top.toFloat())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = finalColor
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = strokeW
+            }
+            for (path in ink.paths) {
+                if (ink.fill) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawPath(path, paint)
+                }
+                if (ink.stroke) {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawPath(path, paint)
+                }
+            }
+            val stamp = ImageImportHelper.swapRedAndBlueForStamp(bitmap)
+            try {
+                ReverieCoreBridge.stampBitmap(left, top, stamp)
+                stamped = true
+            } finally {
+                if (stamp !== bitmap) stamp.recycle()
+            }
         } finally {
-            stampBmp.recycle()
-            shapeBmp.recycle()
+            bitmap.recycle()
         }
     }
-
-    state.clear()
-    showActionToast(R.string.toast_shape_created, R.drawable.ic_check)
+    if (duplicate) {
+        state.centeredCopy = true
+        state.activeHandle = ShapeHandleId.NONE
+        state.dragNodes = emptyList()
+        state.isCreatingNewNode = false
+    } else {
+        state.clear()
+    }
 }
 
 internal fun PaintViewModel.cancelActiveShape() {
@@ -1229,8 +1124,7 @@ internal fun PaintViewModel.refreshSavedSelections() {
             list.add(SavedSelectionUiItem(id = id, name = name, thumbnail = bmp))
         }
         mainHandler.post {
-            savedSelections.clear()
-            savedSelections.addAll(list)
+            selectionSession.saved = list
         }
     }
 }
@@ -1251,13 +1145,11 @@ internal fun PaintViewModel.saveCurrentSelectionAction(customName: String? = nul
 }
 
 internal fun PaintViewModel.loadStoredSelectionAction(index: Int, mode: Int = 0) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     var ok = false
     runCore(render = true, after = {
         if (ok) {
-            hasSelection = true
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
+            selectionSession.overlay = ov
             PluginEvents.post("selection.changed")
             val msgRes = when (mode) {
                 1 -> R.string.selection_toast_added
@@ -1345,7 +1237,7 @@ internal fun PaintViewModel.stashPostTransformAndClearSelectionCore() {
 
 internal fun PaintViewModel.stashAndClearSelection() {
     if (!hasSelection) return
-    transientTransformSelectionPending = true
+    transformSession.transientSelectionPending = true
     clearSelectionOverlayLocal()
     runCore(render = false, after = {
         refreshDisplay()
@@ -1355,15 +1247,12 @@ internal fun PaintViewModel.stashAndClearSelection() {
 }
 
 internal fun PaintViewModel.restoreTransientTransformSelection() {
-    if (!transientTransformSelectionPending) return
-    transientTransformSelectionPending = false
-    var ov: android.graphics.Bitmap? = null
-    var outline: androidx.compose.ui.graphics.Path? = null
+    if (!transformSession.transientSelectionPending) return
+    transformSession.transientSelectionPending = false
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
         if (ov != null) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = outline
-            hasSelection = true
+            selectionSession.overlay = ov
         } else {
             refreshSelection()
         }
@@ -1383,7 +1272,6 @@ internal fun PaintViewModel.restoreTransientTransformSelection() {
                 ReverieCoreBridge.loadStoredSelection(foundIndex, 0)
                 ReverieCoreBridge.deleteStoredSelection(foundIndex)
                 ov = buildSelectionOverlayLocked()
-                outline = pendingSelectionOutlinePath
             } finally {
                 ReverieCoreBridge.setUndoCaptureEnabled(true)
             }
@@ -1392,10 +1280,7 @@ internal fun PaintViewModel.restoreTransientTransformSelection() {
 }
 
 internal fun PaintViewModel.discardTransientTransformSelection() {
-    if (!transientTransformSelectionPending && !canUndoTransformSelection && !canRedoTransformSelection) return
-    transientTransformSelectionPending = false
-    canUndoTransformSelection = false
-    canRedoTransformSelection = false
+    if (!transformSession.discardSelectionHistory()) return
     runCore(render = false) {
         cleanupTransientSelectionStashCore()
     }

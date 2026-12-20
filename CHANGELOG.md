@@ -2,6 +2,103 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.15.0] - 2026-12-20
+
+### Features
+- **Pigment mixing** — Enable realistic mixing for layered strokes, watercolors and smudging on the same layer when you create a project (by @LanRhyme in #340)
+- **Floating mixing palette** — Test, mix and pick colors with 12 independent steps of undo and redo, leaving your artwork untouched (by @LanRhyme in #340)
+- **Layer comps** — Save layer visibility and optional opacity and blend settings in More Layers, preview comps with a 3D page turn and export as PNG or ZIP
+- **Brush credits and export** — Edit the author, version and description, then export or share a group or a selection of brushes with individual credits, tips, textures and groups intact
+- **Floating top bar** — Search the full Quick Actions catalog to add Cut, Copy, Paste, plugin actions and more, then scroll horizontally or vertically to reach additional buttons
+- **Fit canvas to screen edges** — Enable this option in Interface & Layout to remove extra margins while keeping the entire artwork in proportion
+- **Plugin controls** — Plugins can read gamepad sticks and triggers and run built-in actions with your permission
+
+### Bug Fixes
+- **Clear layer** — Clearing a layer can be undone again and is disabled during unfinished edits such as transforms
+- **Brush restoration** — Fixed a case where restoring settings in Brush Studio after deleting or importing brushes could change a different brush
+- **Plugin layer updates** — Fixed stale layer information after switching layers and delayed canvas updates after batch edits
+
+### Improvements
+- **Drawing with many layers** — Reduced pauses between strokes when drawing in quick succession
+- **Accidental edits** — Clear Layer now has its own icon, and deleting or resetting a brush shows its name and asks for confirmation
+- **Built-in 3D models** — Improved joint movement in the human and cat models, especially the hind legs of the sitting and resting cat
+- **Translations** — Added Japanese, Traditional Chinese and Cat language text for layer comps, brushes, animation, shortcuts and more
+
+## [v1.14.2] - 2026-12-18
+
+### Features
+- **Transform keyframes** — Animate the position, scale and rotation of layers and groups, drag the pivot and fine-tune transitions with custom Bézier curves
+- **Textured lasso fills** — Enable Texture Overlay on the Shape Fill brush to fill a shape with paper grain or a custom texture that stays aligned across strokes
+- **Stroke smoothing** — Try Dynamic Brush, Stabilizer and Pixel Perfect modes, or adjust the speed threshold for weighted smoothing
+- **Shape tools** — Snap to symmetry guides, draw from the center, duplicate shapes in place and choose from nine transform reference points
+- **Layer and selection actions** — Duplicate an entire layer group or erase the selected area in one tap
+- **Stylus and keyboard shortcuts** — Assign stylus side buttons and volume keys independently, bind more filter actions and zoom around the pen tip
+
+### Bug Fixes
+- **Canvas display** — Reduced jagged edges when zooming out and fixed visible seams when zooming in
+- **Selection smoothing** — The shortcut now uses the radius set in the panel and smooths narrow inward notches
+- **Layer operations in plugins** — Fixed inconsistent layer information and added checks to prevent batch edits from affecting the wrong layers
+- **First-launch setup** — Kept the confirmation button in view and made scrollable content easier to spot
+
+### Improvements
+- **QuickShape** — Enabled by default while preserving your existing choice, with smoother shape transitions, more responsive dragging and continued editing after lifting the pen
+- **Stylus settings** — Prioritized connected, enabled and matching devices, grouped other devices in a dropdown and simplified setup dialogs
+- **Themes and icons** — Preset and custom colors now adapt to light and dark themes using the same method as wallpaper colors, with clearer toolbar and layer icons
+- **Shading and animation** — Removed the built-in Shading Assist tool and the AI label on tweening, while keeping existing shadow layers and plugin model support
+- **Translations** — Improved plural forms and filled gaps in Japanese, Traditional Chinese and Cat language translations (by @ChinsaaWei in #331)
+- **Translation contributions** — Added a Weblate link and contribution instructions to the README (by @ChinsaaWei in #332)
+
+## [v1.14.1] - 2026-12-16
+
+### Features
+- **Color picker actions** — Choose whether the color picker stays active, returns to the previous tool or switches to the brush after sampling
+- **First-launch setup** — Choose Studio Home or a gallery-only layout at first launch, preview interface and text sizes, and adjust them separately later in Settings
+- **Filter library and image import** — Open the filter library from the toolbox and import images from the More Layer Types menu in the Layers panel
+- **Canvas slider styles** — Choose from four styles for the brush size, opacity and flow sliders beside the canvas
+
+### Bug Fixes
+- **Liquify contours and edges** — Fixed small bumps after repeated Liquify pushes in the same direction and brief gaps along edges while dragging
+- **Project saving on ARM64** — Fixed projects failing to save on some devices running in ARM64 compatibility mode
+- **Switching artwork** — Prevented unfinished imports, paste operations, transforms and filter previews from affecting another project after switching artwork
+- **Layer thumbnails** — Fixed incorrect thumbnails after reordering layers with the same name or undoing changes
+- **App language** — Fixed daily quotes and release notes ignoring the app language on some devices
+
+### Improvements
+- **Silk Veil and dark mode** — Home and Settings now share a single-color animated background with deeper dark tones, an optional tint from the featured artwork and Silk Veil in place of Stardust
+- **Background performance** — Animated backgrounds require less processing on large screens and refresh less often on low battery, and the default animation switches off if it keeps stuttering
+- **Liquify sharpness** — Sharpened linework after Liquify edits
+- **Tablet settings** — Adjusted column widths and spacing in Settings on landscape tablets
+- **Memory details** — Memory details now show canvas and animation caches separately, and clearing caches frees more temporary data while preserving artwork and undo history
+- **Project stability** — Made autosave, time-lapse recording, undo and redo more reliable when switching projects
+
+## [v1.14.0] - 2026-12-15
+
+### Features
+- **Studio Home & Shader Art Backdrop**: Added a new Studio Home page with an optional AGSL flowing shader backdrop (`Watercolor`, `Stardust`, `Paper Ripple`), customizable drag-and-drop cards (Continue Painting easel & draft switcher, Creation Rhythm heatmap, Daily Quote, Quick Canvas, Studio Shortcuts, Favorite Brushes, Color Inspiration with artwork/harmony palettes, and Studio Overview), and a Startup Landing Page preference (Studio Home / Gallery)
+- **Built-in Plugin Market**: Integrated Plugin Market browsing directly in-app (`ReverieNook/ReveriePaint-Plugins`) with search, category & update filters, bilingual README preview, custom index source support, two-step install permission confirmation, and monochrome plugin icon theme tinting; extracted the built-in countdown window into the standalone sample plugin `top.lanrhyme.countdown`
+- **Controllable Studio News**: Upgraded the Studio News card and viewer to pull live remote announcements (Cloudflare Workers Static Assets + D1) with multi-item carousel, cover thumbnails, Markdown details, deep links to Plugin Market / Changelog / App Update, and automatic offline changelog fallback
+- **Plugin Home Widgets & Partial Image Stamping**: Allowed `script_js` plugins to declare and render interactive widgets on Studio Home, and added `layers.stampImage` Host API for partial image stamping on large canvases (Refs #316)
+- **MyPaint Brush Zip Import**: Added support for importing zipped MyPaint brush packages with group association and icon preservation (Refs #317)
+
+### Bug Fixes & Improvements
+- **Android API 23 Compatibility & Home Efficiency**: Replaced `BrushImportPipeline#putIfAbsent` to fix `minSdk 23` compatibility, and optimized Studio Home card loading, plugin widget lifecycles, and shader backdrop power consumption
+
+## [v1.13.1] - 2026-12-14
+
+### Features
+- **Plugin System Enhancements**: Added persistent plugin settings pages, dynamic panel icons & collapsed status, 12 new native UI widgets, live panel resize/anchoring, stylus pointer/button & background event hooks, hold shortcuts, and tool/options/guide APIs — see [Plugin Docs](docs/plugin/README.md) and [Official Guide](https://reveriepaint.lanrhyme.top/docs/) for details
+- **Unified External Floating Panel Bar**: Moved floating panel drag handles outside and centered 3dp above Quick Color, Quick OKLCH, Reference, and Plugin panels with width-proportional translucent styling, tap-to-collapse anchored at top-center, animated collapse/expand for the Reference panel, and externalized drag bar & pin/close controls for pinned/free-floating Layer, Brush, and Color panels
+- **Top-Right Scroll Indicator**: Ported and refined `ReScrollIndicator` / `ReTopRightScrollIndicator` across Gallery, New Canvas, Templates, Settings, Export, Dialogs, and long-scroll Layer/Brush panels (shown only on long scroll ranges)
+- **Anonymous Daily Active User Check-in**: Added a silent daily startup version check against MirrorChyan (`MainActivity.onStart`, release builds only) and documented it in `docs/community/PRIVACY.md`
+- **Plugin License Exception**: Added `LICENSE-PLUGIN-EXCEPTION` (ReveriePaint Plugin Exception v1.0) and `docs/plugin/PLUGIN-POLICY.md` clarifying licensing for non-commercial, internal, commercial plugins, and creative resource packs
+
+### Bug Fixes
+- **Solo Mode Real-Time Strokes**: Fixed indirect/wash brushes not showing real-time strokes in solo mode by compositing `temporaryTarget()` and switching solo projection to incremental dirty-rect updates (Closes #313)
+- **Layer List Scroll Retention**: Hoisted layer list scroll state to `PaintingPage` so switching to layer sub-pages or toggling the Layer panel preserves scroll position (Closes #314)
+- **Plugin WebView Native Widgets & Focus Guard**: Automatically replaced `<select>` and `<input type="color">` inside plugin WebViews with native Morandi `ReDropdownMenu` and `FullColorPickerDialog`, injected base Morandi styling, and cleared sticky DOM focus on pointer release (Closes #315)
+- **Main-Thread Brush ANR & Front-Buffer ROM Guard**: Offloaded native brush preset meta queries off the main thread to eliminate ANR hangs, expanded `FrontBufferProbe` vendor ROM exclusion rules for problematic OPPO/Samsung Android 12–13 devices, and renamed the global prediction toggle to "Front-buffer prediction" with compatibility notes across all locales
+- **Quick OKLCH Container**: Removed hardcoded dark background, corner clipping, and hairline border from the 2D L-C slice container in `QuickOklchWindow`
+
 ## [v1.13.0] - 2026-12-13
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t

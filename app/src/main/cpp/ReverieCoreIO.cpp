@@ -73,7 +73,11 @@ QImage ReverieCore::renderMergedQImage()
 
 bool ReverieCore::savePng(const QString &path)
 {
-    QImage img = renderMergedQImage();
+    return writePng(renderMergedQImage(), path);
+}
+
+bool ReverieCore::writePng(QImage img, const QString &path) const
+{
     if (img.isNull()) {
         return false;
     }
@@ -1290,6 +1294,9 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
         }
     }
 
+    meta["pigment_mixing"] = m_pigmentMixing;
+    meta["pigment_version"] = 1;
+
     // Author metadata
     if (!meta.contains("author") && m_authorProfile.enabled && !m_authorProfile.isEmpty()) {
         QJsonObject authorObj;
@@ -1599,6 +1606,9 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
             }
         }
     }
+
+    meta["pigment_mixing"] = m_pigmentMixing;
+    meta["pigment_version"] = 1;
 
     // Author metadata
     if (!meta.contains("author") && m_authorProfile.enabled && !m_authorProfile.isEmpty()) {
@@ -2800,6 +2810,8 @@ bool ReverieCore::loadRevp(const QString &path)
 
     m_document = image.data();
     setupDocumentConnections(image);
+    m_pigmentMixing = meta.value("pigment_version").toInt(1) == 1 &&
+                       meta.value("pigment_mixing").toBool(false);
     m_docWidth = w;
     m_docHeight = h;
     syncLayersFromImage();

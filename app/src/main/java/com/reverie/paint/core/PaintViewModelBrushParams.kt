@@ -10,13 +10,12 @@ import android.graphics.Bitmap
 import com.reverie.paint.R
 import com.reverie.paint.core.brushstore.BrushApply
 import com.reverie.paint.core.brushstore.BrushCompositeIds
-import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.BrushThumbStore
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.EffectivePresetBuilder
 import com.reverie.paint.core.brushstore.KppSensors
-import java.io.File
+import com.reverie.paint.core.brushstore.PaintOpIds
 import kotlinx.coroutines.Job
 
     internal fun PaintViewModel.updateBrushFlow(v: Double, commit: Boolean = true) {
@@ -25,6 +24,11 @@ import kotlinx.coroutines.Job
             rememberToolParamSnapshot()
         }
         BrushApply.applyLive(ControlId.FLOW, v)
+        com.reverie.paint.core.plugin.PluginEvents.postThrottled(
+            "brush.flowChanged",
+            String.format(java.util.Locale.US, "%.3f", v),
+            80L,
+        )
     }
 
     internal fun PaintViewModel.updateBrushSpacing(v: Double) {
@@ -111,6 +115,10 @@ import kotlinx.coroutines.Job
     }
 
     internal fun PaintViewModel.updateBrushTextureEnabled(v: Boolean) {
+        // Shape_fill has no pattern in its KPP. Bind the paper shown by the studio on first use.
+        if (v && brushTexturePattern.isBlank() && PaintOpIds.canonical(brushPaintOpId) == PaintOpIds.EXPERIMENT) {
+            updateBrushTexturePattern("03_default-paper.png")
+        }
         brushParams = brushParams.copy(textureEnabled = v)
         BrushStoreVm.stage(this, ControlId.TEXTURE_ENABLED, v)
     }
@@ -317,20 +325,17 @@ import kotlinx.coroutines.Job
         BrushStoreVm.stage(this, ControlId.MAX_SIZE_LIMIT, v)
     }
 
-    internal fun PaintViewModel.updateBrushAuthor(v: String) {
-        if (brushIsAuthorLocked) return
-        brushParams = brushParams.copy(author = v)
-        BrushStoreVm.stage(this, ControlId.AUTHOR, v)
-    }
-
-    internal fun PaintViewModel.updateBrushDescription(v: String) {
-        brushParams = brushParams.copy(description = v)
-        BrushStoreVm.stage(this, ControlId.DESCRIPTION, v)
-    }
-
-    internal fun PaintViewModel.updateBrushVersion(v: String) {
-        brushParams = brushParams.copy(version = v)
-        BrushStoreVm.stage(this, ControlId.VERSION, v)
+    internal fun PaintViewModel.saveBrushMetadata(
+        presetId: String,
+        author: String,
+        version: String,
+        description: String,
+    ): Boolean {
+        val preset = brushPresets.firstOrNull { it.index == brushPresetIndex && it.id == presetId } ?: return false
+        val saved = BrushStoreVm.saveMetadata(preset, author, version, description) ?: return false
+        brushParams = brushParams.copy(author = saved.author, version = saved.version, description = saved.description)
+        notifyBrushModified()
+        return true
     }
 
     internal fun PaintViewModel.updateBrushMaskingEnabled(v: Boolean) {

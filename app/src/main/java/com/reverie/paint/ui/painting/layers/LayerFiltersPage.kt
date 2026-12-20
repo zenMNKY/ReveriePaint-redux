@@ -120,11 +120,13 @@ import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 data class FilterItemDef(
     val id: Int,
@@ -277,7 +279,7 @@ internal fun FiltersPage(
                 )
             }
             val titleText = selectedCategory?.let { stringResource(it.nameRes) }
-                ?: if (indices.size > 1) stringResource(R.string.filter_library_multi_layers, indices.size)
+                ?: if (indices.size > 1) pluralStringResource(R.plurals.filter_library_multi_layers, indices.size, indices.size)
                 else stringResource(R.string.filter_library_title)
             Text(
                 text = titleText,
@@ -295,11 +297,13 @@ internal fun FiltersPage(
         ) { category ->
             if (category == null) {
                 // Category List (Level 1)
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                val catScroll = rememberScrollState()
+                Box(modifier = Modifier.heightIn(max = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(catScroll)
+                    ) {
                     categories.forEach { cat ->
                         Row(
                             modifier = Modifier
@@ -329,7 +333,7 @@ internal fun FiltersPage(
                                 }
                                 Column {
                                     Text(stringResource(cat.nameRes), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text(stringResource(R.string.filter_count_format, cat.filters.size), color = Morandi.subText, fontSize = 11.sp)
+                                    Text(pluralStringResource(R.plurals.filter_count_format, cat.filters.size, cat.filters.size), color = Morandi.subText, fontSize = 11.sp)
                                 }
                             }
                             Icon(
@@ -389,14 +393,24 @@ internal fun FiltersPage(
                             modifier = Modifier.size(14.dp)
                         )
                     }
+                    }
+                    ReTopRightScrollIndicator(
+                        scrollState = catScroll,
+                        topPadding = 6.dp,
+                        endPadding = 4.dp,
+                        minOverflowRatio = 0.75f,
+                        minOverflowDp = 180.dp,
+                    )
                 }
             } else {
                 // Category Filters (Level 2)
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                val filterScroll = rememberScrollState()
+                Box(modifier = Modifier.heightIn(max = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(filterScroll)
+                    ) {
                     category.filters.forEach { item ->
                         val itemName = stringResource(item.nameRes)
                         Row(
@@ -422,6 +436,14 @@ internal fun FiltersPage(
                             )
                         }
                     }
+                    }
+                    ReTopRightScrollIndicator(
+                        scrollState = filterScroll,
+                        topPadding = 6.dp,
+                        endPadding = 4.dp,
+                        minOverflowRatio = 0.75f,
+                        minOverflowDp = 180.dp,
+                    )
                 }
             }
         }

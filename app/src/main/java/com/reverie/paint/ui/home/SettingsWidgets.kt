@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -116,6 +115,7 @@ internal fun SettingGroup(
 internal fun SettingCardBox(
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
     modifier: Modifier = Modifier,
+    containerColor: Color = Theme.current.panel,
     onClick: (() -> Unit)? = null,
     highlight: Boolean = false,
     content: @Composable () -> Unit,
@@ -135,7 +135,7 @@ internal fun SettingCardBox(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.panel)
+            .background(containerColor)
             .background(flashColor)
             .border(1.5.dp, strokeColor, shape)
             .then(
@@ -185,11 +185,32 @@ internal fun SettingNavGroupItem(
     summary: String = "",
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
     badge: String? = null,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
+    val cardBg by animateColorAsState(
+        targetValue = if (selected) {
+            androidx.compose.ui.graphics.lerp(colors.panel, colors.accent, 0.15f)
+        } else {
+            colors.panel
+        },
+        animationSpec = Motion.colorSpec(),
+        label = "settingNavCardBg",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.text,
+        animationSpec = Motion.colorSpec(),
+        label = "settingNavTitleColor",
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.icon,
+        animationSpec = Motion.colorSpec(),
+        label = "settingNavIconColor",
+    )
     SettingCardBox(
         shape = shape,
+        containerColor = cardBg,
         modifier = Modifier.settingsAnchor(title),
         highlight = SettingsFocus.highlightTitle == title,
         onClick = onClick,
@@ -204,15 +225,15 @@ internal fun SettingNavGroupItem(
                 modifier = Modifier.weight(1f),
             ) {
                 if (icon != null) {
-                    SettingIcon(icon = icon, tint = colors.icon)
+                    SettingIcon(icon = icon, tint = iconColor)
                     Spacer(Modifier.width(14.dp))
                 }
                 Column {
                     Text(
                         text = title,
-                        color = colors.text,
+                        color = titleColor,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     )
                     if (summary.isNotBlank()) {
                         Spacer(Modifier.height(2.dp))
@@ -245,7 +266,7 @@ internal fun SettingNavGroupItem(
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron),
                     contentDescription = null,
-                    tint = colors.subText.copy(alpha = 0.45f),
+                    tint = if (selected) colors.accent.copy(alpha = 0.8f) else colors.subText.copy(alpha = 0.45f),
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -599,6 +620,7 @@ internal fun SettingSliderGroupItem(
     valueText: String,
     sliderFraction: Float,
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
+    onValueChangeFinished: (() -> Unit)? = null,
     onValueChange: (Float) -> Unit,
 ) {
     val colors = Theme.current
@@ -650,6 +672,7 @@ internal fun SettingSliderGroupItem(
             ReSlider(
                 value = sliderFraction.coerceIn(0f, 1f),
                 onValue = onValueChange,
+                onRelease = onValueChangeFinished,
             )
         }
     }
@@ -826,7 +849,7 @@ internal fun SettingSubPageHeader(
             }
         }
         Spacer(Modifier.height(16.dp))
-    } else if (subtitle.isNotBlank()) {
+    } else {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -835,15 +858,17 @@ internal fun SettingSubPageHeader(
             Text(
                 text = title,
                 color = colors.text,
-                fontSize = 20.sp,
+                fontSize = if (compact) 18.sp else 21.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = colors.subText,
-                fontSize = 12.sp,
-            )
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = colors.subText,
+                    fontSize = 12.sp,
+                )
+            }
         }
     }
 }
@@ -854,16 +879,19 @@ internal fun SettingSubPageHeader(
 @Composable
 internal fun SettingStylusDeviceRow(
     title: String,
+    iconRes: Int,
     summary: String,
     isCurrentDevice: Boolean,
     isConnected: Boolean = false,
+    isEnabled: Boolean = false,
+    modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Theme.current
     SettingCardBox(
         shape = shape,
-        modifier = Modifier.settingsAnchor(title),
+        modifier = modifier.settingsAnchor(title),
         highlight = SettingsFocus.highlightTitle == title,
         onClick = onClick,
     ) {
@@ -879,15 +907,15 @@ internal fun SettingStylusDeviceRow(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(Theme.cornerShape(10.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(if (isConnected) colors.accent.copy(alpha = 0.12f) else colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_pencil),
+                        painter = painterResource(iconRes),
                         contentDescription = null,
                         tint = if (isConnected) colors.accent else colors.subText,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(25.dp),
                     )
                 }
                 Spacer(Modifier.width(14.dp))
@@ -895,6 +923,7 @@ internal fun SettingStylusDeviceRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = title,
+                            modifier = Modifier.weight(1f, fill = false),
                             color = colors.text,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -903,7 +932,7 @@ internal fun SettingStylusDeviceRow(
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.accent.copy(alpha = 0.12f))
                                     .padding(horizontal = 7.dp, vertical = 1.5.dp),
                             ) {
@@ -914,16 +943,19 @@ internal fun SettingStylusDeviceRow(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                        } else if (isCurrentDevice) {
+                        } else if (isCurrentDevice || isEnabled) {
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.panelHi)
                                     .padding(horizontal = 7.dp, vertical = 1.5.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.stylus_model_supported),
+                                    text = stringResource(
+                                        if (isEnabled) R.string.stylus_device_enabled
+                                        else R.string.stylus_model_supported,
+                                    ),
                                     color = colors.subText,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
@@ -960,33 +992,70 @@ internal fun SettingStylusDeviceRow(
 internal fun SettingMasterNavRow(
     iconRes: Int,
     title: String,
+    summary: String = "",
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
+    val rowBg by animateColorAsState(
+        targetValue = if (isSelected) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = Motion.colorSpec(),
+        label = "masterNavBg",
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (isSelected) colors.accent.copy(alpha = 0.20f) else colors.panelHi.copy(alpha = 0.68f),
+        animationSpec = Motion.colorSpec(),
+        label = "masterNavBadgeBg",
+    )
+    val rowShape = RoundedCornerShape(Theme.corners.card)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
-            .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
+            .clip(rowShape)
+            .background(rowBg)
+            .then(
+                if (isSelected) Modifier.border(0.75.dp, colors.accent.copy(alpha = 0.28f), rowShape)
+                else Modifier
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = if (isSelected) colors.accent else colors.subText,
-            modifier = Modifier.size(19.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (isSelected) colors.accent else colors.icon,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = title,
-            color = if (isSelected) colors.accent else colors.text,
-            fontSize = 14.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = if (isSelected) colors.accent else colors.text,
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            if (summary.isNotBlank()) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = summary,
+                    color = colors.subText,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
