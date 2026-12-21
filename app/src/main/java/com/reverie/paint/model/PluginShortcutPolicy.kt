@@ -15,7 +15,8 @@ internal object PluginShortcutPolicy {
         allow(LAYER_WRITE, ids = listOf(
             "brush_size_inc", "brush_size_dec", "brush_opacity_inc", "brush_opacity_dec", "brush_flow_inc",
             "brush_flow_dec", "brush_prev_preset", "brush_next_preset", "undo", "redo", "paste", "layer_new",
-            "layer_new_group", "layer_duplicate", "layer_delete", "layer_merge_down", "layer_clear", "layer_pick",
+            "layer_new_group", "layer_duplicate", "layer_delete", "layer_merge_down", "layer_transfer_down",
+            "layer_clear", "layer_pick",
             "layer_toggle_vis", "layer_alpha_lock", "layer_lock", "layer_solo", "layer_prev", "layer_next",
             "layer_move_up", "layer_move_down", "layer_move_out", "layer_flatten_group", "layer_rasterize",
             "layer_stamp", "layer_add_mask", "layer_add_selection_mask", "layer_invert_mask", "layer_remove_mask",
@@ -42,7 +43,8 @@ internal object PluginShortcutPolicy {
         allow(ids = listOf(
             "tool_color", "toggle_eraser", "eraser_mode", "toggle_last_tool", "tool_brush", "tool_eraser",
             "tool_smudge", "tool_fill", "tool_enclose_fill", "tool_gradient", "tool_shapes", "tool_select_rect",
-            "tool_select_ellipse", "tool_select_polygon", "tool_lasso", "tool_magicwand", "tool_select_similar",
+            "tool_select_ellipse", "tool_select_polygon", "tool_lasso", "tool_path", "tool_magicwand",
+            "tool_select_similar",
             "tool_transform", "tool_picker", "tool_text", "tool_liquify", "tool_measure", "tool_pan",
             "tool_panel", "tool_zoom", "tool_drawing_guide", "zoom_in", "zoom_out", "zoom_100", "fit_canvas",
             "rotate_canvas", "rotate_canvas_ccw", "rotate_fine_cw", "rotate_fine_ccw", "rotate_reset",
