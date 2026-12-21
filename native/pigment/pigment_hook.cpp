@@ -397,8 +397,9 @@ void pigmentBlend(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, in
 
 std::atomic<int> gEdgeStatus{0}; // 0 not tried, 1 active, 2 Krita not ready, 3 layout check failed, 4 self-test failed
 std::atomic<long long> gFinalBlends{0}, gNewSteps{0};
+std::atomic<long long> gFinal16{0};   // 16-bit final writes (the new smudge engine) faded in linear light
 std::atomic<long long> gFinalViaA{0}; // final writes that arrived through hook A and were faded in linear light
-// Fix for the new smudge engine: its final write may reach hook A, where it would be pigment-mixed.
+// Fade the final write of a dab in linear light (8 bit through hook A, 16 bit through hook B).
 std::atomic<bool> gFixFinalViaA{true};
 
 // ---- Diagnostic ------------------------------------------------------------------------------
@@ -549,8 +550,8 @@ std::string diagText(bool clear) {
             }
         }
     }
-    std::snprintf(line, sizeof line, "edge status %d, mode %d, final writes via B %lld, via A %lld, new-engine steps %lld\n",
-                  gEdgeStatus.load(), gMode.load(), gFinalBlends.load(), gFinalViaA.load(), gNewSteps.load());
+    std::snprintf(line, sizeof line, "edge status %d, mode %d, final writes via B %lld (16 bit %lld), via A %lld, new-engine steps %lld\n",
+                  gEdgeStatus.load(), gMode.load(), gFinalBlends.load(), gFinal16.load(), gFinalViaA.load(), gNewSteps.load());
     out += line;
     std::lock_guard<std::mutex> lock(gDiagMutex);
     out += "calls of the last stroke:\n";
@@ -700,6 +701,60 @@ void linearBlend8(bool over, uint8_t *dst, int dstStride, const uint8_t *src, in
     }
 }
 
+// 16-bit version of the above, for canvases and dab buffers with 16 bits per channel.
+struct Tables16 {
+    float toLinear[65536];
+    uint16_t toWord[65536];
+    Tables16() {
+        for (int i = 0; i < 65536; ++i) {
+            toLinear[i] = toLin(i / 65535.0f);
+            toWord[i] = (uint16_t)(toSrgbF(i / 65535.0f) * 65535.0f + 0.5f);
+        }
+    }
+};
+const Tables16 &tables16() {
+    static const Tables16 t;
+    return t;
+}
+
+void linearBlend16(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
+                   const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
+    const Tables16 &T = tables16();
+    const int srcStep = srcStride == 0 ? 0 : 4;
+    for (int y = 0; y < rows; ++y) {
+        uint16_t *d = (uint16_t *)(dst + (ptrdiff_t)y * dstStride);
+        const uint16_t *s = (const uint16_t *)(src + (ptrdiff_t)y * srcStride);
+        const uint8_t *m = mask ? mask + (ptrdiff_t)y * maskStride : nullptr;
+        for (int x = 0; x < cols; ++x, d += 4, s += srcStep) {
+            const float f = opacity * (m ? m[x] * (1.0f / 255.0f) : 1.0f);
+            if (f <= 0.0f) continue;
+            const float sa = s[3] * (1.0f / 65535.0f), da = d[3] * (1.0f / 65535.0f);
+            float outA, t;
+            if (over) {
+                const float a = sa * f;
+                if (a <= 0.0f) continue;
+                outA = a + da * (1.0f - a);
+                t = a / outA;
+            } else {
+                outA = da + (sa - da) * f;
+                if (outA <= 0.0f) { d[3] = 0; continue; }
+                t = sa * f / outA;
+            }
+            t = clamp01f(t);
+            if (t >= 0.9999f) {
+                d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+            } else if (t > 0.0001f) {
+                for (int c = 0; c < 3; ++c) {
+                    if (d[c] == s[c]) continue;
+                    const float lin = T.toLinear[d[c]] + (T.toLinear[s[c]] - T.toLinear[d[c]]) * t;
+                    d[c] = T.toWord[(int)(clamp01f(lin) * 65535.0f + 0.5f)];
+                }
+            }
+            d[3] = (uint16_t)(outA * 65535.0f + 0.5f);
+        }
+    }
+}
+
 void hookedVirtual(const void *self, const void *params) {
     const VirtualFn original = originalFor(self);
     if (!original) return; // cannot happen: only patched vtables lead here
@@ -738,7 +793,16 @@ void hookedVirtual(const void *self, const void *params) {
         gFinalBlends.fetch_add(1, std::memory_order_relaxed);
         diagEnd(dc, BR_B_LINEAR, dst, dstStride);
     } else {
-        // 16-bit blend step: the legacy engine reaches those through the other hook, so this is the new engine.
+        // 16-bit. Right after a mixing step, a write whose source is that step's result is the final
+        // write of a dab of the new engine (the diagnostic shows these arriving here as soft-edged
+        // copies). Krita's own blend fades the edge in gamma space and darkens it: fade in linear light.
+        if (fresh && dc.fromPrev && gFixFinalViaA.load(std::memory_order_relaxed)) {
+            linearBlend16(kind == OVER16, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+            gFinal16.fetch_add(1, std::memory_order_relaxed);
+            diagEnd(dc, BR_B_LINEAR, dst, dstStride);
+            return;
+        }
+        // Any other 16-bit blend step of the new engine.
         if (fresh || !(drawing && onStack())) {
             original(self, params);
             diagEnd(dc, BR_B_PASS, dst, dstStride);
@@ -1009,6 +1073,7 @@ Java_com_reverie_paint_core_PigmentNative_nativeStat(JNIEnv *, jclass, jint whic
     if (which == 8) return (jlong)gNewSteps.load();
     if (which == 9) return (jlong)gEdgeStatus.load();
     if (which == 10) return (jlong)gFinalViaA.load();
+    if (which == 11) return (jlong)gFinal16.load();
     return which >= 0 && which < STATS ? (jlong)gStats[which].load() : 0;
 }
 
