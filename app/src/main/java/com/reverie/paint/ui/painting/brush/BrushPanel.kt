@@ -101,6 +101,9 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.DragPillHandle
+import com.reverie.paint.ui.components.PanelCloseButton
+import com.reverie.paint.ui.components.PinButton
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
@@ -575,48 +578,8 @@ fun BrushPanel(
                         if (vm.isBrushPanelPinned) {
                             PanelCloseButton(onClose = onClose)
                         }
-                        Toast.makeText(
-                            context,
-                            if (vm.isBrushPanelPinned) context.getString(R.string.brush_pin_hint) else context.getString(R.string.brush_unpin_hint),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    onClose = onClose,
-                    onDragStart = { isDraggingPanel = true },
-                    onDrag = { dragAmount ->
-                        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-                        val nextOffset = clampFloatingDragOffset(
-                            restX = restX,
-                            restY = restY,
-                            currentOffset = vm.brushPanelOffset,
-                            dragAmount = dragAmount,
-                            hostW = hostW,
-                            hostH = hostH,
-                            panelW = panelW,
-                            panelH = panelH,
-                            gripLeft = pillGripRect[0],
-                            gripTop = pillGripRect[1],
-                            gripW = pillGripRect[2],
-                            gripH = pillGripRect[3],
-                            keepInsidePx = keepInside,
-                            out = panelClampOut,
-                        )
-                        vm.setBrushPanelOffsetResolved(nextOffset)
-                    },
-                    onDragEnd = {
-                        isDraggingPanel = false
-                        if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
-                            captureEdgeAnchor(
-                                restX + vm.brushPanelOffset.x,
-                                restY + vm.brushPanelOffset.y,
-                                panelW,
-                                panelH,
-                                hostW,
-                                hostH,
-                            )?.let { vm.brushPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
-                        }
-                    },
-                )
+                    }
+                }
             }
 
             Column(

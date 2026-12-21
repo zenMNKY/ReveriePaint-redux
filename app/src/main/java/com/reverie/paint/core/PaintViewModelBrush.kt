@@ -1090,27 +1090,28 @@ import kotlinx.coroutines.withContext
     }
 
     /** 删除笔刷组 (内置组不可删除)，支持联动物理删除组内所有自定义笔刷 */
-    internal fun PaintViewModel.deleteBrushGroup(name: String, deletePresets: Boolean = true): Boolean {
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
-        val presetsInGroup = brushPresets.filter { it.group == name }
-
-        val job = if (deletePresets) purgeBrushPresets(presetsInGroup.filter { !it.isBuiltIn }) else null
+    internal fun PaintViewModel.deleteBrushGroup(
+        name: String,
+        deletePresets: Boolean = true,
+        onComplete: (Boolean) -> Unit = {},
+    ) {
+        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return onComplete(false)
 
         if (isBuiltInGroup(name)) {
             // 内置分组: 内置笔刷只读不能删, 所以「删除」= 隐藏该分组 (笔刷仍在「全部」里), 同名重新创建即可恢复
             BrushGroupAliases.hidden = (BrushGroupAliases.hidden + name).distinct()
             BrushGroupAliases.aliases = BrushGroupAliases.aliases - name
+            userBrushGroups = userBrushGroups.filterValues { it != name }
+            customBrushGroups = customBrushGroups.filter { it != name }
             categoryOrder = categoryOrder.filter { it != name }
             saveBrushGroups()
             saveCategoryOrder()
             reloadBrushPresets()
-            return true
+            onComplete(true)
+            return
         }
 
-        // 解除该分组下残留预设（如内置笔刷，或未勾选删除笔刷时的自定义笔刷）与当前组的映射
-        userBrushGroups = userBrushGroups.filterValues { it != name }
-        customBrushGroups = customBrushGroups.filter { it != name }
-        categoryOrder = categoryOrder.filter { it != name }
+        val targets = if (deletePresets) brushPresets.filter { it.group == name && !it.isBuiltIn } else emptyList()
         viewModelScope.launch {
             val deleted = purgeBrushPresets(targets)
             // Keep the group accessible when some files could not be removed.

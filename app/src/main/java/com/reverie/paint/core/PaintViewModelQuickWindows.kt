@@ -866,10 +866,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
                 }
             }
         }
-        if (isFloatingWindowPositioned(countdownWindowX_port, countdownWindowY_port)) {
-            countdownWindowX = countdownWindowX_port
-            countdownWindowY = countdownWindowY_port
-        }
     }
 
     resolveWindow(

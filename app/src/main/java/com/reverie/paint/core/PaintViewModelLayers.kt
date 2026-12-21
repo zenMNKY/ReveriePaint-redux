@@ -1410,9 +1410,7 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
  *   合并沿用「向下合并」的合成规则 (按本层的不透明度与混合模式合成)。
  */
 internal fun PaintViewModel.transferDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     val upper = layers.getOrNull(i)
     if (upper == null) {
         onResult?.invoke(false)

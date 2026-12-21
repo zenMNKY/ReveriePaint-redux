@@ -718,7 +718,7 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
         (tool == Tool.PATH && vm.shapeState.commitAsPathSelection && vm.shapeState.nodes.isNotEmpty())
     val isTransform = (tool == Tool.TRANSFORM)
     val isSelectionTool = tool.group == ToolGroup.SELECTION
-    val shouldShowZebra = isSelectionTool && !isTransform && !vm.transientTransformSelectionPending &&
+    val shouldShowZebra = isSelectionTool && !isTransform &&
         (vm.hasSelection || isSelecting) && vm.showSelectionZebra
 
     val invScale = 1f / currentScale
