@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
+import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.*
 import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
@@ -190,8 +191,6 @@ fun PaintingPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // 组合期解析文案: 选择栏的 lambda 里不能直接调 stringResource/查资源
-    val undoVertexText = stringResource(R.string.toast_undo_vertex)
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         try {
@@ -608,8 +607,8 @@ fun PaintingPage(
         listOf(
             Tool.SELECT_RECT,
             Tool.SELECT_ELLIPSE,
-            Tool.SELECT_POLYGON,
             Tool.LASSO,
+            Tool.PATH,
             Tool.MAGICWAND,
             Tool.SELECT_SIMILAR,
         )
@@ -622,9 +621,6 @@ fun PaintingPage(
     LaunchedEffect(effectiveLiquifyBrushSize) {
         vm.setLiquifyBrushSize(effectiveLiquifyBrushSize.toDouble())
     }
-    // Point-click shape tools share the canvas vertex list
-    var polyPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
-
     val commitTransform: () -> Unit = {
         if (tfState.active) {
             val isCopyOnly = vm.transformSession.copyOnly
@@ -729,18 +725,8 @@ fun PaintingPage(
         }
     }
 
-    LaunchedEffect(polyPoints.isNotEmpty(), vm.lassoMultiPoints.isNotEmpty()) {
-        if (polyPoints.isNotEmpty()) {
-            vm.customUndoHook = {
-                if (polyPoints.isNotEmpty()) {
-                    polyPoints = polyPoints.dropLast(1)
-                    vm.showActionToast(undoVertexText, R.drawable.ic_undo)
-                    true
-                } else {
-                    false
-                }
-            }
-        } else if (vm.lassoMultiPoints.isNotEmpty()) {
+    LaunchedEffect(vm.lassoMultiPoints.isNotEmpty()) {
+        if (vm.lassoMultiPoints.isNotEmpty()) {
             vm.customUndoHook = {
                 if (vm.lassoMultiPoints.isNotEmpty()) {
                     val undone = vm.undoLassoPoint()
@@ -936,9 +922,6 @@ fun PaintingPage(
                 vm.exitCanvasAdjustMode()
             }
         }
-        if (tool != Tool.SELECT_POLYGON) {
-            polyPoints = emptyList()
-        }
         if (tool != Tool.SHAPES && vm.shapeState.active) {
             vm.commitActiveShape()
         }
@@ -1033,13 +1016,6 @@ fun PaintingPage(
                 },
                 tool = tool,
                 tfState = tfState,
-                polyPoints = polyPoints,
-                onPolyPoint = { polyPoints = polyPoints + it },
-                onPolyPopPoint = {
-                    if (polyPoints.isNotEmpty()) {
-                        polyPoints = polyPoints.dropLast(1)
-                    }
-                },
                 fillTolerance = vm.fillTolerance,
                 gradientType = gradientType,
                 liquifyStrength = vm.liquifyStrength,
@@ -1627,6 +1603,15 @@ fun PaintingPage(
                                     vm.persistQuickLayerState()
                                     moreToolsOpen = false
                                 }
+                                Tool.QUICK_MENU -> {
+                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
+                                    vm.requestUiCommand("toggle_edit_menu")
+                                    moreToolsOpen = false
+                                }
+                                Tool.COUNTDOWN -> {
+                                    vm.toggleCountdownWindow()
+                                    moreToolsOpen = false
+                                }
                                 Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
                                     drawingGuidePanelOpen = !drawingGuidePanelOpen
                                     moreToolsOpen = false
@@ -1727,7 +1712,7 @@ fun PaintingPage(
                 // ---- Default Attached Top bar ----
                     TopBar(
                         modifier = Modifier
-                            .align(if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd)
+                            .align(if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart)
                             .statusBarsPadding()
                             .zIndex(50f)
                             .paintingChromeEntrance(
@@ -1839,6 +1824,15 @@ fun PaintingPage(
                                 Tool.QUICK_LAYER -> {
                                     vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
                                     vm.persistQuickLayerState()
+                                    moreToolsOpen = false
+                                }
+                                Tool.QUICK_MENU -> {
+                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
+                                    vm.requestUiCommand("toggle_edit_menu")
+                                    moreToolsOpen = false
+                                }
+                                Tool.COUNTDOWN -> {
+                                    vm.toggleCountdownWindow()
                                     moreToolsOpen = false
                                 }
                                 Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
@@ -2463,21 +2457,6 @@ fun PaintingPage(
                 tool = tool,
                 propsOpen = selectionPropsOpen,
                 hazeState = hazeState,
-                polyPoints = polyPoints,
-                onPolyFinish = {
-                    if (polyPoints.isNotEmpty()) {
-                        val pts = polyPoints.map { it.x.toInt() to it.y.toInt() }
-                        vm.selectPolygon(pts)
-                        polyPoints = emptyList()
-                    }
-                },
-                onPolyUndo = {
-                    if (polyPoints.isNotEmpty()) {
-                        polyPoints = polyPoints.dropLast(1)
-                        vm.showActionToast(context.getString(R.string.toast_undo_vertex), R.drawable.ic_undo)
-                    }
-                },
-                onPolyCancel = { polyPoints = emptyList() },
                 onToggleProps = { selectionPropsOpen = !selectionPropsOpen },
                 onDrag = { dx, dy ->
                     selectionPanelOffsetX += dx
@@ -2903,8 +2882,8 @@ fun PaintingPage(
 
         AnimatedVisibility(
             visible = layerPanelOpen,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
+            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.topBarAtEnd) 40 else -40 },
+            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.topBarAtEnd) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             LayerPanel(
@@ -2934,8 +2913,8 @@ fun PaintingPage(
         }
         AnimatedVisibility(
             visible = settingsPanelOpen,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
+            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.topBarAtEnd) 40 else -40 },
+            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.topBarAtEnd) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             SettingsPanel(
@@ -3038,6 +3017,15 @@ fun PaintingPage(
                         Tool.QUICK_LAYER -> {
                             vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
                             vm.persistQuickLayerState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_MENU -> {
+                            // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
+                            vm.requestUiCommand("toggle_edit_menu")
+                            moreToolsOpen = false
+                        }
+                        Tool.COUNTDOWN -> {
+                            vm.toggleCountdownWindow()
                             moreToolsOpen = false
                         }
                         Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
@@ -3220,10 +3208,10 @@ fun PaintingPage(
                 }
             }
         } else {
-            (if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd) to Modifier.padding(
+            (if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart) to Modifier.padding(
                 top = 56.dp,
-                start = if (vm.leftHandMode) 12.dp else 0.dp,
-                end = if (vm.leftHandMode) 0.dp else 12.dp,
+                start = if (vm.topBarAtEnd) 0.dp else 12.dp,
+                end = if (vm.topBarAtEnd) 12.dp else 0.dp,
             )
         }
         androidx.compose.animation.AnimatedVisibility(

@@ -275,18 +275,17 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     // 侧键按住=临时橡皮 (Samsung Notes 语义) 或 物理橡皮尾接触: 每个笔接触事件重判, 纯手指路径清残留
     if (isStylusTouch) {
         val driver = getOrCreateStylusDriver()
-        // Keep the tool stable throughout this contact even when the button is released mid-stroke.
-        if (event.actionMasked == MotionEvent.ACTION_DOWN ||
-            (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusPointerIndex)
-        ) {
-            heldContactTool = driver?.heldTool(event) ?: heldContactTool
+        // 「按住平移 / 缩放画布」只在落笔瞬间判定并在整次触摸内保持, 笔键按住期间的拖动才是平移 / 缩放
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            tempNavTool = driver?.heldCanvasNavigationTool(event)
         }
-        tempEraseActive = heldContactTool == Tool.ERASER
+        tempEraseActive = driver?.isSideButtonEraseActive(event) == true && tempNavTool == null
         physicalEraserActive = (event.getToolType(stylusPointerIndex) == MotionEvent.TOOL_TYPE_ERASER)
         lastSingleFingerTapTimeMs = 0L
         lastSingleFingerTapDrewStroke = false
     } else if (fingerCount > 0) {
         tempEraseActive = false
+        tempNavTool = null
         physicalEraserActive = false
     }
 
@@ -620,6 +619,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     cancelCanvasTransformAnimators()
                     isPendingLongPress = false
                     isZoomToolDragging = true
+                    resetZoomToolDragState(event.eventTime)
                     zoomToolStartPos = screenPos
                     zoomToolStartCanvasZoom = canvasZoom
                     zoomToolStartPanX = canvasPanX
@@ -666,24 +666,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
                 if (effTool() == Tool.ZOOM) {
                     if (isZoomToolDragging) {
-                        val dx = screenPos.x - zoomToolStartPos.x
-                        val dy = screenPos.y - zoomToolStartPos.y
-                        val dist = kotlin.math.hypot(dx, dy)
-                        val slop = 8f * density
-                        if (dist >= slop) {
-                            val rawDelta = dx + dy
-                            val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
-                            val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                            val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
-                            val ratio = targetZoom / zoomToolStartCanvasZoom
-                            val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                            val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                            canvasZoom = targetZoom
-                            canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                            canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                            onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                            invalidate()
-                        }
+                        applyZoomToolDrag(screenPos, event.eventTime)
                     }
                     return true
                 }
@@ -1594,6 +1577,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             if (isZoomTool) {
                 cancelCanvasTransformAnimators()
                 isZoomToolDragging = true
+                resetZoomToolDragState(event.eventTime)
                 zoomToolStartPos = screenPos
                 zoomToolStartCanvasZoom = canvasZoom
                 zoomToolStartPanX = canvasPanX
@@ -1806,24 +1790,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
             if (isZoomTool) {
                 if (isZoomToolDragging) {
-                    val dx = screenPos.x - zoomToolStartPos.x
-                    val dy = screenPos.y - zoomToolStartPos.y
-                    val dist = kotlin.math.hypot(dx, dy)
-                    val slop = 8f * density
-                    if (dist >= slop) {
-                        val rawDelta = dx + dy
-                        val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
-                        val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                        val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
-                        val ratio = targetZoom / zoomToolStartCanvasZoom
-                        val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                        val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                        canvasZoom = targetZoom
-                        canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                        canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                        onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                        invalidate()
-                    }
+                    applyZoomToolDrag(screenPos, event.eventTime)
                 }
                 return true
             }
@@ -2036,3 +2003,55 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
     return superOnTouchEvent(event)
 }
+
+
+/** 开始一次缩放拖动时清零平滑状态 */
+internal fun CanvasTouchView.resetZoomToolDragState(eventTimeMs: Long) {
+    zoomToolLastDelta = 0f
+    zoomToolSmoothDelta = 0f
+    zoomToolLastEventTime = eventTimeMs
+}
+
+/**
+ * 缩放工具 / 笔键「按住缩放」的拖动缩放 (手指路径与手写笔路径共用)。
+ *
+ * - 方向: 向右 / 向上 = 放大, 向左 / 向下 = 缩小 (rawDelta = dx - dy)。
+ * - 连续死区: |rawDelta| 在 slop 内为 0, 超出后从 0 平滑增长, 避免沿 rawDelta=0 斜线移动时整档跳变。
+ * - 单次事件限幅: 笔贴到屏幕边缘时坐标可能单点跳变, 限幅后只会平滑追赶。
+ * - 时间常数平滑 (约 35ms): 用笔拖动时手的方向抖动会让「沿对角线的投影速度」忽快忽慢,
+ *   缩放速度出现突降再回升的顿挫; 双指捏合没有这个问题 (两指间距天然是一维且稳定的信号)。
+ *   这里对拖动量做指数滑动平均, 抹掉抖动而不明显增加延迟。
+ * - 以落笔点为锚点缩放 (与旧行为一致)。
+ */
+internal fun CanvasTouchView.applyZoomToolDrag(screenPos: Offset, eventTimeMs: Long) {
+    val dx = screenPos.x - zoomToolStartPos.x
+    val dy = screenPos.y - zoomToolStartPos.y
+    val slop = 8f * density
+    val rawDelta = dx - dy
+    val deadZoned = when {
+        rawDelta > slop -> rawDelta - slop
+        rawDelta < -slop -> rawDelta + slop
+        else -> 0f
+    }
+    val maxStep = 48f * density
+    val clamped = deadZoned.coerceIn(zoomToolLastDelta - maxStep, zoomToolLastDelta + maxStep)
+    zoomToolLastDelta = clamped
+
+    val dtMs = (eventTimeMs - zoomToolLastEventTime).coerceIn(1L, 50L)
+    zoomToolLastEventTime = eventTimeMs
+    val alpha = 1f - kotlin.math.exp(-dtMs / ZOOM_DRAG_SMOOTHING_MS)
+    zoomToolSmoothDelta += (clamped - zoomToolSmoothDelta) * alpha
+
+    val factor = kotlin.math.exp((zoomToolSmoothDelta / 300f).toDouble()).toFloat()
+    val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
+    val ratio = targetZoom / zoomToolStartCanvasZoom
+    val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
+    val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
+    canvasZoom = targetZoom
+    canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
+    canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
+    onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
+    invalidate()
+}
+
+private const val ZOOM_DRAG_SMOOTHING_MS = 35f

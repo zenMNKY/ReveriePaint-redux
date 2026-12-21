@@ -918,6 +918,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.FILL -> R.drawable.ic_fill
         Tool.ENCLOSE_FILL -> R.drawable.ic_enclose_fill
         Tool.LASSO -> R.drawable.ic_lasso
+        Tool.PATH -> R.drawable.ic_path
         Tool.MAGICWAND -> R.drawable.ic_magicwand
         Tool.SHAPES -> R.drawable.ic_shapes
         Tool.TEXT -> R.drawable.ic_text
@@ -925,19 +926,20 @@ fun toolIcon(tool: Tool): Int =
         Tool.LIQUIFY -> R.drawable.ic_liquify
         Tool.GRADIENT -> R.drawable.ic_gradient
         Tool.SELECT_RECT -> R.drawable.ic_select_rect
-        Tool.SELECT_ELLIPSE -> R.drawable.ic_select_ellipse
-        Tool.SELECT_POLYGON -> R.drawable.ic_select_polygon
-        Tool.CROP -> R.drawable.ic_crop_frame
-        Tool.MEASURE -> R.drawable.ic_ruler
-        Tool.TRANSFORM -> R.drawable.ic_tf_standard
-        Tool.SELECT_SIMILAR -> R.drawable.ic_select_similar
+        Tool.SELECT_ELLIPSE -> R.drawable.ic_circle
+        Tool.CROP -> R.drawable.ic_crop
+        Tool.MEASURE -> R.drawable.ic_canvas_resize
+        Tool.TRANSFORM -> R.drawable.ic_move
+        Tool.SELECT_SIMILAR -> R.drawable.ic_eye
         Tool.REFERENCE -> R.drawable.ic_reference
         Tool.MIXING_PALETTE -> R.drawable.ic_droplet
         Tool.SHORTCUT -> R.drawable.ic_shortcut
         Tool.QUICK_BRUSH -> R.drawable.ic_brush_quick
         Tool.QUICK_COLOR -> R.drawable.ic_palette
         Tool.QUICK_OKLCH -> R.drawable.ic_oklch
-        Tool.QUICK_LAYER -> R.drawable.ic_quick_layer
+        Tool.QUICK_LAYER -> R.drawable.ic_layers
+        Tool.QUICK_MENU -> R.drawable.ic_dots_vertical
+        Tool.COUNTDOWN -> R.drawable.ic_countdown
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
         Tool.SYMMETRY -> R.drawable.ic_symmetry
         Tool.PERSPECTIVE -> R.drawable.ic_perspective

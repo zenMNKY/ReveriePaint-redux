@@ -217,6 +217,12 @@ class StylusDriver(
 
     fun isSideButtonEraseActive(event: MotionEvent): Boolean = heldTool(event) == Tool.ERASER
 
+    /**
+     * Hold-to-pan / hold-to-zoom: the temporary navigation tool while the pen button is held
+     * ("pan" / "zoom" contact mappings). Returns null when the held button maps to something else.
+     */
+    internal fun heldCanvasNavigationTool(event: MotionEvent): Tool? =
+        heldTool(event)?.takeIf { it == Tool.PAN || it == Tool.ZOOM }
 
     /**
      * Handle physical/bluetooth stylus key events.

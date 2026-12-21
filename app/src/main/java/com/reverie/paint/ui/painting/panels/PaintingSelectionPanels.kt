@@ -130,7 +130,12 @@ internal fun SelectionMenuItem(
     }
 }
 
-// While editing a path, keep undo, progress and completion in the same footprint.
+// Floating selection panel docked at the bottom of the screen, in the style
+// of Krita's tool options docker. Each selection tool exposes its own
+// property set: the magic wand / similar-color / path tools get a tolerance
+// slider plus the common feather/expand/contract/smooth modifiers, while
+// simple lasso-style tools only get the common modifiers (like Krita, which
+// has no tolerance on the lasso). No close button: switching tools hides it.
 @Composable
 internal fun SelectionFloatPanel(
     modifier: Modifier = Modifier,
@@ -140,10 +145,6 @@ internal fun SelectionFloatPanel(
     onToggleProps: () -> Unit,
     onDrag: (Float, Float) -> Unit,
     hazeState: HazeState? = null,
-    polyPoints: List<Offset> = emptyList(),
-    onPolyFinish: () -> Unit = {},
-    onPolyUndo: () -> Unit = {},
-    onPolyCancel: () -> Unit = {},
 ) {
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState) {
         Column(
@@ -159,10 +160,26 @@ internal fun SelectionFloatPanel(
                     segments -> vm.lassoSegmentCounts.size
                     else -> vm.lassoMultiPoints.size
                 }
-                val unit = when {
-                    polygonEditing -> R.plurals.selection_count_vertices
-                    segments -> R.plurals.selection_count_segments
-                    else -> R.plurals.selection_count_points
+            }
+
+            // Path tool (Bezier capture): undo point / close controls,
+            // mirroring the Bezier shape tool options (ShapeToolPanel).
+            if (tool == Tool.PATH) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (vm.shapeState.nodes.isNotEmpty()) {
+                        ToolFloatChip(
+                            label = stringResource(R.string.selection_undo_point),
+                            onClick = { vm.undoShapeNode() },
+                        )
+                    }
+                    ToolFloatChip(
+                        label = stringResource(R.string.shape_close),
+                        selected = vm.shapeState.closed,
+                        onClick = { vm.shapeState.closed = !vm.shapeState.closed },
+                    )
                 }
                 SelectionDrawingBar(
                     count = pluralStringResource(unit, count, count),
@@ -173,8 +190,8 @@ internal fun SelectionFloatPanel(
                 return@Column
             }
 
-            // Expandable Modifiers Drawer for Magic Wand / Similar Color (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
-            if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)) {
+            // Expandable Modifiers Drawer for Magic Wand / Similar Color / Path (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
+            if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR || tool == Tool.PATH)) {
                 val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
                     .coerceAtLeast(220).dp
                 Column(
@@ -257,7 +274,115 @@ internal fun SelectionFloatPanel(
                 }
             }
 
-            SelectionToolbar(vm, tool, propsOpen, onToggleProps)
+            // Main Bar: Dropdowns + Action Buttons
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 套索工具操作方法 (自由描画, 折线, 自由+折线)
+                if (tool == Tool.LASSO) {
+                    ToolBubbleDropdown(
+                        items = listOf(
+                            ToolDropdownItemData(LassoSubMode.FREEHAND, R.drawable.ic_lasso, stringResource(R.string.selection_submode_freehand)),
+                            ToolDropdownItemData(LassoSubMode.POLYLINE, R.drawable.ic_polyline, stringResource(R.string.selection_submode_polyline)),
+                            ToolDropdownItemData(LassoSubMode.HYBRID, R.drawable.ic_lasso_multi, stringResource(R.string.selection_submode_hybrid)),
+                        ),
+                        selected = vm.lassoSubMode,
+                        onSelect = { vm.updateLassoSubMode(it) },
+                        active = true,
+                    )
+                }
+
+                // 选区模式 (新建, 增加, 减去, 相交)
+                ToolBubbleDropdown(
+                    items = listOf(
+                        ToolDropdownItemData(0, R.drawable.ic_sel_mode_new, stringResource(R.string.selection_mode_new)),
+                        ToolDropdownItemData(1, R.drawable.ic_sel_mode_add, stringResource(R.string.selection_mode_add)),
+                        ToolDropdownItemData(2, R.drawable.ic_sel_mode_sub, stringResource(R.string.selection_mode_sub)),
+                        ToolDropdownItemData(3, R.drawable.ic_sel_mode_intersect, stringResource(R.string.selection_mode_intersect)),
+                    ),
+                    selected = vm.selectionMode,
+                    onSelect = { vm.updateSelectionMode(it) },
+                    active = true,
+                )
+
+                // 操作按钮组: 反选
+                SelectionActionItem(
+                    iconRes = R.drawable.ic_refresh,
+                    label = stringResource(R.string.selection_invert),
+                    onClick = { vm.invertSelectionAction() },
+                )
+
+                // 复制 / 剪切 (气泡下拉)
+                ToolBubbleDropdown(
+                    items = listOf(
+                        ToolDropdownItemData(0, R.drawable.ic_copy, stringResource(R.string.selection_copy_new)),
+                        ToolDropdownItemData(1, R.drawable.ic_copy, stringResource(R.string.selection_copy_cur)),
+                        ToolDropdownItemData(2, R.drawable.ic_cut, stringResource(R.string.selection_cut_new)),
+                        ToolDropdownItemData(3, R.drawable.ic_cut, stringResource(R.string.selection_cut_cur)),
+                    ),
+                    selected = null,
+                    labelOverride = stringResource(R.string.selection_copy_cut),
+                    iconOverride = R.drawable.ic_copy,
+                    onSelect = { option ->
+                        when (option) {
+                            0 -> vm.copyOrCutSelection(cut = false, toNewLayer = true)
+                            1 -> vm.copyOrCutSelection(cut = false, toNewLayer = false)
+                            2 -> vm.copyOrCutSelection(cut = true, toNewLayer = true)
+                            3 -> vm.copyOrCutSelection(cut = true, toNewLayer = false)
+                        }
+                    },
+                )
+
+                // 存储选区 / 选区历史
+                SelectionActionItem(
+                    iconRes = R.drawable.ic_bookmark_plus,
+                    label = stringResource(R.string.selection_bottom_action_save),
+                    active = vm.savedSelectionsPopupOpen,
+                    onClick = {
+                        vm.discardTransientTransformSelection()
+                        vm.savedSelectionsPopupOpen = !vm.savedSelectionsPopupOpen
+                    },
+                )
+
+                // 取消按钮
+                SelectionActionItem(
+                    iconRes = R.drawable.ic_trash,
+                    label = stringResource(R.string.common_cancel),
+                    danger = true,
+                    onClick = { vm.clearSelectionAction() },
+                )
+
+                // 魔棒/相似选区独占的属性展开按钮 (Path 工具同样提供)
+                if (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR || tool == Tool.PATH) {
+                    SelectionActionItem(
+                        iconRes = R.drawable.ic_sliders,
+                        label = if (propsOpen) stringResource(R.string.selection_collapse) else stringResource(R.string.selection_props),
+                        active = propsOpen,
+                        onClick = { onToggleProps() },
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+internal fun SelectionActionItem(
+    iconRes: Int,
+    label: String,
+    primary: Boolean = false,
+    danger: Boolean = false,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    ToolActionButton(
+        iconRes = iconRes,
+        label = label,
+        primary = primary,
+        danger = danger,
+        active = active,
+        onClick = onClick,
+    )
 }

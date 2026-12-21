@@ -505,11 +505,6 @@ internal fun CanvasTouchView.cancelPendingShapeGesture() {
     shapeCreatedOnCurrentTouch = false
     cancelPendingGradientGesture()
 
-    if (isPolyPointPendingOnTouch) {
-        onPolyPopPoint?.invoke()
-        isPolyPointPendingOnTouch = false
-    }
-
     liveShapeStart?.value = null
     liveShapeEnd?.value = null
     textPendingNewOnTap = false

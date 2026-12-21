@@ -973,20 +973,23 @@ internal fun PaintViewModel.commitActiveShape(duplicate: Boolean = false) {
     if (!state.active) return
     if (!ensureCollabLayerEditable()) return
 
-    val layer = layers.firstOrNull { it.index == currentLayerIndex }
-    val error = when {
-        layer == null -> R.string.canvas_edit_failed
-        isLayerEffectivelyHidden(currentLayerIndex) -> R.string.canvas_toast_layer_hidden
-        layer.locked -> R.string.canvas_toast_layer_locked
-        layer.isGroup -> R.string.canvas_toast_group_not_drawable
-        layer.nodeType == 3 -> R.string.canvas_toast_filter_not_drawable
-        layer.nodeType == LayerNodeType.SELECTION_MASK -> R.string.canvas_toast_selection_mask_not_drawable
-        else -> null
-    }
-    if (error != null) {
-        showActionToast(error, R.drawable.ic_help_circle)
+    if (state.commitAsPathSelection) {
+        // Path tool: the finished bezier capture is committed as a
+        // selection following the drawn curve (cubic segments through the
+        // node control handles), not a stamped shape.
+        if (state.nodes.size >= 3) {
+            val pts = ShapeGeometry.flattenBezierPath(state.nodes, state.closed)
+                .map { it.x.toInt() to it.y.toInt() }
+            lassoSelect(pts)
+        } else {
+            showActionToast(R.string.toast_selection_points_min, R.drawable.ic_lasso)
+        }
+        state.clear()
         return
     }
+
+    val type = state.type
+    val fillMode = state.fillMode
     val strokeW = if (state.strokeWidth > 0f) state.strokeWidth else brushSize.toFloat().coerceAtLeast(1f)
     val colStr = brushColor
     val parsedCol = try {

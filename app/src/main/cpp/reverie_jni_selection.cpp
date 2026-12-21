@@ -84,6 +84,34 @@ Java_com_reverie_paint_core_ReverieCoreBridge_cancelSelectionPreview(JNIEnv *, j
     core()->cancelSelectionPreview();
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_beginSelectionPreview(
+    JNIEnv *, jobject, jboolean isSimilar, jint x, jint y, jint tolerance, jboolean sampleMerged,
+    jint expand, jint feather, jint closeGap)
+{
+    return core()->beginSelectionPreview(isSimilar, x, y, tolerance, sampleMerged, expand, feather, closeGap)
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_updateSelectionPreview(
+    JNIEnv *, jobject, jint tolerance)
+{
+    core()->updateSelectionPreview(tolerance);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_commitSelectionPreview(JNIEnv *, jobject)
+{
+    core()->commitSelectionPreview();
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_cancelSelectionPreview(JNIEnv *, jobject)
+{
+    core()->cancelSelectionPreview();
+}
+
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_lassoSelect(JNIEnv *env, jobject, jintArray xs, jintArray ys, jint count)
 {

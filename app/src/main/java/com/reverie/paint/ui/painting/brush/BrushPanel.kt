@@ -116,16 +116,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
 import com.reverie.paint.model.BrushReorderLogic
-import com.reverie.paint.model.WindowOrigin
-import com.reverie.paint.model.captureEdgeAnchor
-import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
-import com.reverie.paint.ui.painting.clampFloatingDragOffset
-import com.reverie.paint.ui.painting.computeFloatingRestOrigin
-import com.reverie.paint.ui.painting.topCenteredPillGrip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.ui.res.pluralStringResource
@@ -150,8 +142,11 @@ fun BrushPanel(
     hazeState: HazeState? = null,
 ) {
     val context = LocalContext.current
-    val rawCategories = remember(vm.brushPresets, vm.customBrushGroups) {
-        val groupsFromPresets = vm.brushPresets.map { it.group }.filter { it.isNotBlank() && it !in BrushGroupIds.PINNED }.distinct()
+    val hiddenBuiltInGroups = com.reverie.paint.core.BrushGroupAliases.hidden
+    val rawCategories = remember(vm.brushPresets, vm.customBrushGroups, hiddenBuiltInGroups) {
+        val groupsFromPresets = vm.brushPresets.map { it.group }
+            .filter { it.isNotBlank() && it !in BrushGroupIds.PINNED && it !in hiddenBuiltInGroups }
+            .distinct()
         val baseGroups = if (groupsFromPresets.isEmpty()) {
             com.reverie.paint.core.BUILT_IN_BRUSH_GROUPS.filter { it !in BrushGroupIds.PINNED }
         } else {
@@ -533,15 +528,6 @@ fun BrushPanel(
         }
     }
 
-    var panelW by remember { mutableFloatStateOf(0f) }
-    var panelH by remember { mutableFloatStateOf(0f) }
-    var restX by remember { mutableFloatStateOf(0f) }
-    var restY by remember { mutableFloatStateOf(0f) }
-    var hasRestOrigin by remember { mutableStateOf(false) }
-    var isDraggingPanel by remember { mutableStateOf(false) }
-    val panelClampOut = remember { WindowOrigin() }
-    val pillGripRect = remember { FloatArray(4) }
-
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
             modifier = cardModifier,
@@ -549,25 +535,45 @@ fun BrushPanel(
         ) {
             if (vm.panelPinningEnabled) {
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
-                val hostW = if (vm.floatingHostWidthPx > 0f) {
-                    vm.floatingHostWidthPx
-                } else {
-                    with(density) { config.screenWidthDp.dp.toPx() }
-                }
-                val hostH = if (vm.floatingHostHeightPx > 0f) {
-                    vm.floatingHostHeightPx
-                } else {
-                    with(density) { config.screenHeightDp.dp.toPx() }
-                }
-                val keepInside = 48f * density.density
+                val screenWidthPx = with(density) { config.screenWidthDp.dp.toPx() }
+                val screenHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
+                val maxDragX = screenWidthPx * 0.85f
+                val maxDragY = screenHeightPx * 0.85f
 
-                ExternalPinnedPanelTopBar(
-                    panelWidthDp = 320f,
-                    isPinned = vm.isBrushPanelPinned,
-                    onTogglePin = {
-                        vm.isBrushPanelPinned = !vm.isBrushPanelPinned
-                        if (!vm.isBrushPanelPinned) {
-                            vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
+                ) {
+                    DragPillHandle(
+                        onDrag = { dragAmount ->
+                            val newX = (vm.brushPanelOffset.x + dragAmount.x).coerceIn(-maxDragX, maxDragX)
+                            val newY = (vm.brushPanelOffset.y + dragAmount.y).coerceIn(-maxDragY, maxDragY)
+                            vm.brushPanelOffset = androidx.compose.ui.geometry.Offset(newX, newY)
+                        },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PinButton(
+                            isPinned = vm.isBrushPanelPinned,
+                            onClick = {
+                                vm.isBrushPanelPinned = !vm.isBrushPanelPinned
+                                if (!vm.isBrushPanelPinned) {
+                                    vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (vm.isBrushPanelPinned) context.getString(R.string.brush_pin_hint) else context.getString(R.string.brush_unpin_hint),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                        if (vm.isBrushPanelPinned) {
+                            PanelCloseButton(onClose = onClose)
                         }
                         Toast.makeText(
                             context,
@@ -805,6 +811,12 @@ fun BrushPanel(
                                                     .then(catGestureModifier),
                                                 contentAlignment = Alignment.CenterStart
                                             ) {
+                                                // 悬停显示完整组名 (组名在窄栏里会被截断)
+                                                HoverNameTip(
+                                                    text = brushCategoryDisplayName(cat),
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentAlignment = Alignment.CenterStart,
+                                                ) {
                                                 Row(
                                                     modifier = Modifier.padding(start = 12.dp, end = 6.dp),
                                                     verticalAlignment = Alignment.CenterVertically
@@ -828,8 +840,9 @@ fun BrushPanel(
                                                         modifier = Modifier.weight(1f, fill = false)
                                                     )
                                                 }
+                                                }
                                                 val isSpecialCat = cat in BrushGroupIds.PINNED.toSet()
-                                                val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(cat)
+                                                val isBuiltInCat = isSpecialCat // 内置分组现在也可以重命名 / 删除 (见 BrushGroupAliases), 仅置顶入口例外
                                                 val catIndexInList = categories.indexOf(cat)
                                                 CategoryDropdownMenu(
                                                     expanded = categoryMenuTarget == cat,
@@ -1040,7 +1053,6 @@ fun BrushPanel(
                                                 val modeIconRes = when (vm.brushPanelViewMode) {
                                                     BrushPanelViewMode.STROKE_ICON_NAME -> R.drawable.ic_brush_quick
                                                     BrushPanelViewMode.STROKE_NAME -> R.drawable.ic_shape_stroke
-                                                    BrushPanelViewMode.TWO_COLUMN -> R.drawable.ic_columns_2
                                                     BrushPanelViewMode.LIST -> R.drawable.ic_menu
                                                     BrushPanelViewMode.GRID -> R.drawable.ic_grid
                                                 }
@@ -1056,6 +1068,24 @@ fun BrushPanel(
                                                         onDismissRequest = { showViewModeMenu = false },
                                                         modifier = Modifier.width(196.dp),
                                                     ) {
+                                                        ReDropdownMenuItem(
+                                                            text = stringResource(R.string.brush_view_mode_grid),
+                                                            icon = R.drawable.ic_grid,
+                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
+                                                            onClick = {
+                                                                showViewModeMenu = false
+                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
+                                                            },
+                                                        )
+                                                        ReDropdownMenuItem(
+                                                            text = stringResource(R.string.brush_view_mode_list),
+                                                            icon = R.drawable.ic_menu,
+                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
+                                                            onClick = {
+                                                                showViewModeMenu = false
+                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
+                                                            },
+                                                        )
                                                         ReDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_stroke_icon),
                                                             icon = R.drawable.ic_brush_quick,
@@ -1074,33 +1104,6 @@ fun BrushPanel(
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_NAME)
                                                             },
                                                         )
-                                                        ReDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_two_col),
-                                                            icon = R.drawable.ic_columns_2,
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.TWO_COLUMN,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.TWO_COLUMN)
-                                                            },
-                                                        )
-                                                        ReDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_list),
-                                                            icon = R.drawable.ic_menu,
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
-                                                            },
-                                                        )
-                                                        ReDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_grid),
-                                                            icon = R.drawable.ic_grid,
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
-                                                            },
-                                                        )
                                                     }
                                                 }
                                                 Box {
@@ -1111,7 +1114,7 @@ fun BrushPanel(
                                                         onClick = { showCategoryOverflowMenu = true },
                                                     )
                                                     val isSpecialCat = selectedCategory in BrushGroupIds.PINNED.toSet()
-                                                    val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(selectedCategory)
+                                                    val isBuiltInCat = isSpecialCat // 内置分组现在也可以重命名 / 删除 (见 BrushGroupAliases), 仅置顶入口例外
                                                     val catIndexInList = categories.indexOf(selectedCategory)
                                                     CategoryDropdownMenu(
                                                         expanded = showCategoryOverflowMenu,
@@ -1452,6 +1455,8 @@ fun BrushPanel(
                                                                         }
                                                                 )
                                                             } else {
+                                                                // 图标网格没有名字: 悬停显示笔刷全名
+                                                                HoverNameTip(text = preset.name, modifier = Modifier.fillMaxWidth()) {
                                                                 PresetGridCard(
                                                                     preset = preset,
                                                                     isSelected = isSelected,
@@ -1486,6 +1491,7 @@ fun BrushPanel(
                                                                             if (isDraggingThis) alpha = 0.25f
                                                                         }
                                                                 )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -1863,31 +1869,6 @@ fun BrushPanel(
     val offsetX = if (vm.panelPinningEnabled) vm.brushPanelOffset.x else 0f
     val offsetY = if (vm.panelPinningEnabled) vm.brushPanelOffset.y else 0f
 
-    if (panelW > 0f && panelH > 0f) {
-        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-    }
-    FloatingEdgeAnchorRebaseEffect(
-        enabled = vm.panelPinningEnabled,
-        isDragging = isDraggingPanel,
-        anchor = vm.brushPanelAnchors.active,
-        hostW = vm.floatingHostWidthPx,
-        hostH = vm.floatingHostHeightPx,
-        isLandscape = vm.isLandscapeMode,
-        restX = restX,
-        restY = restY,
-        hasRestOrigin = hasRestOrigin,
-        panelW = panelW,
-        panelH = panelH,
-        gripLeft = pillGripRect[0],
-        gripTop = pillGripRect[1],
-        gripW = pillGripRect[2],
-        gripH = pillGripRect[3],
-        keepInsidePx = 48f * density.density,
-        currentOffset = vm.brushPanelOffset,
-        out = panelClampOut,
-        onApplyOffset = { vm.setBrushPanelOffsetResolved(it) },
-    )
-
     val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
         val hostPos = vm.floatingUiConfig.toolRailPosition
         val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
@@ -1944,19 +1925,6 @@ fun BrushPanel(
                 .align(baseAlign)
                 .then(basePaddingModifier)
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                .onSizeChanged { size ->
-                    panelW = size.width.toFloat()
-                    panelH = size.height.toFloat()
-                }
-                .onGloballyPositioned { coords ->
-                    val rest = computeFloatingRestOrigin(
-                        coords.positionInRoot(),
-                        androidx.compose.ui.geometry.Offset(offsetX, offsetY),
-                    )
-                    restX = rest.x
-                    restY = rest.y
-                    hasRestOrigin = true
-                }
                 .then(
                     if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_BRUSH_PANEL) else Modifier
                 )

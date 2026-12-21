@@ -95,6 +95,8 @@ import com.reverie.paint.ui.painting.layers.layerLabelColor
 import com.reverie.paint.ui.painting.layers.resolveDisplayDropSlot
 import com.reverie.paint.ui.painting.layers.resolveLayerDropTarget
 import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
+import com.reverie.paint.core.fitQuickLayerInsideHost
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
@@ -158,6 +160,14 @@ fun QuickLayerWindow(
         if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
 
+    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
+    QuickWindowFitInsideEffect(
+        isCollapsed = isCollapsed,
+        windowSize = windowSize,
+        fit = { vm.fitQuickLayerInsideHost(screenWidthPx, screenHeightPx) },
+        persist = { vm.persistQuickLayerState() },
+    )
+
 
     // Procreate 式配对: 附属透明度蒙版折叠进宿主行, 在宿主缩略图右侧显示 [链环][灰度蒙版缩略图]
     val attachedMaskByHost = remember(vm.layers, vm.panels) {
@@ -212,9 +222,6 @@ fun QuickLayerWindow(
         buildList { collectBlock(0, n, -1, this) }.filter { it.index !in foldedMaskIndices }
     }
 
-    val currentLayer = remember(vm.layers, vm.currentLayerIndex) {
-        vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
-    }
 
     Box(
         modifier = modifier
@@ -312,33 +319,13 @@ fun QuickLayerWindow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val thumb = currentLayer?.let { vm.thumbFor(it) }
-                    val collapsedColor = if ((currentLayer?.colorLabel ?: 0) > 0) layerLabelColor(currentLayer!!.colorLabel) else Morandi.accent
-                    if (thumb != null && !thumb.isRecycled) {
-                        Image(
-                            bitmap = thumb.asImageBitmap(),
-                            contentDescription = currentLayer?.name,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .border(1.dp, collapsedColor, Theme.cornerShape(6.dp))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(collapsedColor.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_quick_layer),
-                                contentDescription = null,
-                                tint = collapsedColor,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    // 折叠球图标: 与顶栏图层按钮同一个图层图标 (不再显示当前图层缩略图)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_layers),
+                        contentDescription = stringResource(R.string.layer_title),
+                        tint = Morandi.icon,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             } else {
                 DisposableEffect(Unit) {
@@ -550,14 +537,31 @@ fun QuickLayerWindow(
                             }
                         }
 
-                        // 居中极简拖动微指示胶囊
+                        // 居中极简胶囊: 拖动手柄 (拖动由外层顶栏处理) + 点击收起折叠, 与其他快捷小窗一致
+                        val collapseSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .width(20.dp)
-                                .height(3.dp)
-                                .clip(CircleShape)
-                                .background(Morandi.icon.copy(alpha = 0.3f))
-                        )
+                                .width(36.dp)
+                                .fillMaxHeight()
+                                .pressScale(collapseSource, pressedScale = 0.92f)
+                                .clickable(
+                                    interactionSource = collapseSource,
+                                    indication = null,
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.quickLayerCollapsed = true
+                                    vm.persistQuickLayerState()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(20.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(Morandi.icon.copy(alpha = 0.3f))
+                            )
+                        }
 
                         // 右侧：优雅关闭按钮
                         PanelCloseButton(onClose = onClose)

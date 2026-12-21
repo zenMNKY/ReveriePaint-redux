@@ -1403,10 +1403,16 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
  * 向下转移 (类似 Clip Studio 的「转移到下方图层」): 把第 [i] 层的内容并入它下方的像素层, 本层保留为一个空层
  * (名称、混合模式、不透明度、蒙版等属性都不变)。与「向下合并」的区别是本层不会被删除。
  *
- * 实现: 一个撤销宏里依次 复制本层 → 把原层 (连同其蒙版效果) 合并进下层 → 找回复制层、清空并恢复原名; 一次撤销整体还原。
+ * - 本层: 像素层 / 矢量层 / 笔画层; 背景、图层组、填充 / 滤镜层、文字层、锁定层不适用。
+ * - 下层: 像素层 / 矢量层 / 笔画层 (跳过中间的图层组)。下层是矢量 / 笔画层时先栅格化它: 与 CSP 合并时转为像素层的规则一致,
+ *   否则转移过来的像素没有地方放 (矢量层本身只存笔画数据)。
+ * - 实现: 一个撤销宏里依次 复制本层 → 把原层 (连同其蒙版效果) 合并进下层 → 找回复制层、清空并恢复原名; 一次撤销整体还原。
+ *   合并沿用「向下合并」的合成规则 (按本层的不透明度与混合模式合成)。
  */
 internal fun PaintViewModel.transferDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
-    discardTransientTransformSelection()
+    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
+        discardTransientTransformSelection()
+    }
     val upper = layers.getOrNull(i)
     if (upper == null) {
         onResult?.invoke(false)

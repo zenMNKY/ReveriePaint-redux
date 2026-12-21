@@ -77,6 +77,7 @@ import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.getOrderedFavoriteBrushes
+import com.reverie.paint.core.fitQuickBrushInsideHost
 import com.reverie.paint.core.persistQuickBrushState
 import com.reverie.paint.core.reapplyQuickBrushAnchor
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName

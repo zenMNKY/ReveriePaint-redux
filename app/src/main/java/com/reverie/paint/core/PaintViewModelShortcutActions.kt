@@ -149,9 +149,9 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
             isTemporaryPicker = true
         }
         // 视图类工具不进目录（走 PANELS），其余一律走统一的工具切换入口
-        Tool.REFERENCE, Tool.MIXING_PALETTE, Tool.SHORTCUT, Tool.QUICK_BRUSH, Tool.QUICK_COLOR,
-        Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.DRAWING_GUIDE,
-        Tool.SYMMETRY, Tool.PERSPECTIVE,
+        Tool.REFERENCE, Tool.SHORTCUT, Tool.QUICK_BRUSH, Tool.QUICK_COLOR,
+        Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.QUICK_MENU, Tool.COUNTDOWN, Tool.DRAWING_GUIDE,
+        Tool.SYMMETRY, Tool.PERSPECTIVE, Tool.SHADING_ASSIST,
         -> return false
 
         else -> applyTool(tool.id)
@@ -228,6 +228,7 @@ private fun PaintViewModel.executeLayerShortcutAction(id: String): Boolean {
         "layer_duplicate" -> copyLayer(currentLayerIndex)
         "layer_delete" -> removeLayer(currentLayerIndex)
         "layer_merge_down" -> mergeDown(currentLayerIndex)
+        "layer_transfer_down" -> transferDown(currentLayerIndex)
         "layer_clear" -> clearLayer(currentLayerIndex)
         "layer_toggle_vis" -> toggleLayerVisible(currentLayerIndex)
         // 用 UI 镜像读当前状态, 避免在按键路径上额外做一次 JNI 读取 (与快捷面板 ALPHA_LOCK 一致)
