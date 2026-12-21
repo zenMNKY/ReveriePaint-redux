@@ -4136,6 +4136,8 @@
     <string name="brush_studio_smudge_overlay_mode">采样全部图层 (Overlay Mode)</string>
     <string name="brush_studio_smudge_pigment">颜料</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色。钝化笔刷默认开启。</string>
+    <string name="brush_studio_pigment_dab_title">颜料混合(实验性)喵</string>
+    <string name="brush_studio_pigment_dab_status">每一下都会跟下面的颜料混在一起喵。要用“叠加”绘画模式，“渲染”模式不会混合哦。</string>
     <string name="brush_studio_smudge_pigment_new_engine">开启“使用新涂抹引擎”时不生效。</string>
     <string name="brush_studio_smudge_pigment_diag">新引擎：混合调用 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首个未混色：%5$s / %6$s。边缘修复：%7$s，最终写入 %8$d，新引擎步骤 %9$d</string>
     <string name="brush_studio_smudge_wetness">湿润度</string>
@@ -5000,6 +5002,7 @@
     <string name="backup_error_restore_extra">附加資訊沒還原成功喵: %s</string>
     <string name="backup_error_restore_brush_ids">筆刷 ID 表沒還原成功喵: %s</string>
     <string name="backup_error_restore_brush_overrides">筆刷調參沒還原成功喵: %s</string>
+    <string name="backup_error_restore_brush_pigment">笔刷颜料混合设置没还原成功喵: %s</string>
     <string name="backup_error_restore_brush_groups">筆刷分組沒還原成功喵: %s</string>
     <string name="backup_error_verify">檢查翻車了喵: %s</string>
     <string name="backup_error_invalid_manifest">這不是正經的 ReveriePaint 備份檔喵: 少了 manifest.json</string>

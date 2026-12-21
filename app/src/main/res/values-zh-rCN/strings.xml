@@ -2073,6 +2073,8 @@
     <string name="brush_studio_smudge_overlay_mode">采样全部图层 (Overlay Mode)</string>
     <string name="brush_studio_smudge_pigment">颜料</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色。钝化笔刷默认开启。</string>
+    <string name="brush_studio_pigment_dab_title">颜料混合(实验性)</string>
+    <string name="brush_studio_pigment_dab_status">让每一笔落点与下方颜料混合。需要“叠加”绘画模式；“渲染”模式不会混合。</string>
     <string name="brush_studio_smudge_pigment_new_engine">开启“使用新涂抹引擎”时不生效。</string>
     <string name="brush_studio_smudge_pigment_diag">新引擎：混合调用 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首个未混色：%5$s / %6$s。边缘修复：%7$s，最终写入 %8$d，新引擎步骤 %9$d</string>
     <string name="brush_studio_smudge_wetness">湿润度</string>
@@ -3950,6 +3952,7 @@
     <string name="backup_error_restore_extra">恢复附加元数据失败: %s</string>
     <string name="backup_error_restore_brush_ids">恢复笔刷 id 表失败: %s</string>
     <string name="backup_error_restore_brush_overrides">恢复笔刷调参覆盖失败: %s</string>
+    <string name="backup_error_restore_brush_pigment">恢复笔刷颜料混合设置失败: %s</string>
     <string name="backup_error_restore_brush_groups">恢复笔刷分组失败: %s</string>
     <string name="backup_error_verify">校验失败: %s</string>
     <string name="backup_error_invalid_manifest">非法的 ReveriePaint 备份文件: 缺少 manifest.json</string>

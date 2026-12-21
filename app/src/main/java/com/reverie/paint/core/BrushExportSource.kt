@@ -8,6 +8,7 @@ import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.EffectivePresetBuilder
+import com.reverie.paint.core.brushstore.KppXml
 import java.io.File
 
 /**
@@ -32,7 +33,7 @@ internal object BrushExportSource {
     /** [id] 是唯一查找键；名字（条目的显示名）只用来找没有快照的旧文件 / assets 里的原件。 */
     fun effective(id: String, presetDir: File, asset: (String) -> ByteArray? = { null }): Exported? {
         val e = BrushStoreVm.resolveEntry(id) ?: return null
-        EffectivePresetBuilder.buildFor(e.id)?.let { return Exported(e.ext, it) }
+        EffectivePresetBuilder.buildFor(e.id)?.let { return Exported(e.ext, withPigment(e.id, e.ext, it)) }
         BrushDiagnostics.log("export_fallback_raw", "id" to e.id, "name" to e.name)
         for (ext in BrushImportPipeline.PRESET_EXTS) {
             val src = File(presetDir, "${e.name}.$ext")
@@ -40,6 +41,16 @@ internal object BrushExportSource {
             asset("paintoppresets/${e.name}.$ext")?.let { return Exported(ext, it) }
         }
         return null
+    }
+
+    /** A .kpp carries the brush's pigment settings as one extra preset property; Krita ignores it, Reverie reads it on import. */
+    private fun withPigment(id: String, ext: String, bytes: ByteArray): ByteArray {
+        if (ext != "kpp") return bytes
+        val json = PigmentMixing.exportSettings(id) ?: return bytes
+        return runCatching {
+            val xml = KppHelper.readPresetXml(bytes) ?: return bytes
+            KppHelper.replacePresetXml(bytes, KppXml.set(xml, PigmentMixing.PRESET_KEY, json))
+        }.getOrDefault(bytes)
     }
 
     fun assetReader(ctx: android.content.Context): (String) -> ByteArray? = { path ->

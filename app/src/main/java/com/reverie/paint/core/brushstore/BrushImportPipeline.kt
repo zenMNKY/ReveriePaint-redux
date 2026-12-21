@@ -6,6 +6,7 @@ package com.reverie.paint.core.brushstore
 
 import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.KppHelper
+import com.reverie.paint.core.PigmentMixing
 import com.reverie.paint.core.PngChunks
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -409,6 +410,8 @@ object BrushImportPipeline {
             if (raw.isNotEmpty()) BrushOverrideStore.replace(id, BrushOverrideStore.Overrides(rawKeys = raw))
             EffectivePresetBuilder.materialize(id, presetDir)
             out += Imported(name, p.ext, id, p.wantedName, p.pack, p.tag)
+            // Pigment settings that were exported with the brush
+            if (xml != null) KppXml.get(xml, PigmentMixing.PRESET_KEY)?.let { runCatching { PigmentMixing.importSettings(id, it) } }
             BrushDiagnostics.log(
                 "import", "name" to name, "wanted" to p.wantedName, "pack" to p.pack, "id" to id,
                 "renamed" to (name != p.wantedName), "rawKeys" to raw.size,
@@ -720,6 +723,7 @@ object BrushImportPipeline {
         )
         BrushIdentity.register(BrushIdentity.Entry(id, newName, src.ext, BrushIdentity.Kind.IMPORTED, src.pack))
         BrushOverrideStore.copy(srcId, id)
+        PigmentMixing.copySettings(srcId, id)
         if (author != null) {
             val cur = BrushOverrideStore.get(id)
             val updated = cur.controls + mapOf(
@@ -838,6 +842,7 @@ object BrushImportPipeline {
         val e = BrushIdentity.entry(id) ?: return
         if (e.kind != BrushIdentity.Kind.IMPORTED) return
         BrushOverrideStore.clear(e.id)
+        PigmentMixing.forget(e.id)
         BrushThumbStore.delete(e.id)
         com.reverie.paint.core.BrushThumbCache.invalidate(e.id)
         BrushIdentity.remove(e.id)

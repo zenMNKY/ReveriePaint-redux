@@ -45,6 +45,41 @@ object PigmentMixing {
     private var settings by mutableStateOf<Map<String, PigmentSettings>>(emptyMap())
     private var currentId: String? = null
     private var currentDulling = false
+
+    /** What kind of painting engine the current brush uses, as far as pigment mixing is concerned. */
+    enum class Engine { NONE, SMUDGE, DAB }
+
+    private var currentEngine = Engine.SMUDGE
+
+    /**
+     * SMUDGE: Colour Smudge (mixes by default in Dulling mode). DAB: the engines that write dabs
+     * straight onto the layer (pixel, bristle, sketch, spray, particle, hatching, curve, grid);
+     * pigment mixing is experimental there and off until switched on per brush. NONE: not supported.
+     */
+    fun engineOf(paintOpId: String): Engine = when (com.reverie.paint.core.brushstore.PaintOpIds.canonical(paintOpId)) {
+        com.reverie.paint.core.brushstore.PaintOpIds.COLOR_SMUDGE -> Engine.SMUDGE
+        com.reverie.paint.core.brushstore.PaintOpIds.PAINTBRUSH,
+        com.reverie.paint.core.brushstore.PaintOpIds.SPRAY,
+        com.reverie.paint.core.brushstore.PaintOpIds.SKETCH,
+        com.reverie.paint.core.brushstore.PaintOpIds.HAIRY,
+        com.reverie.paint.core.brushstore.PaintOpIds.HATCHING,
+        com.reverie.paint.core.brushstore.PaintOpIds.CURVE,
+        com.reverie.paint.core.brushstore.PaintOpIds.PARTICLE,
+        com.reverie.paint.core.brushstore.PaintOpIds.GRID -> Engine.DAB
+        else -> Engine.NONE
+    }
+
+    /** Call whenever the current brush's painting engine changes. */
+    fun setEngine(paintOpId: String) {
+        currentEngine = engineOf(paintOpId)
+        push()
+    }
+
+    private fun isOn(s: PigmentSettings): Boolean = when (currentEngine) {
+        Engine.NONE -> false
+        Engine.SMUDGE -> s.on ?: currentDulling
+        Engine.DAB -> s.on ?: false
+    }
     private var brushRgb: Int = 0x01000000 // bit 24 set = colour unknown
 
     private var appContext: Context? = null
@@ -85,7 +120,7 @@ object PigmentMixing {
     }
 
     /** Shows the blend-call report in Brush Studio and records it. Off in releases; turn on to debug the hook. */
-    const val SHOW_DIAGNOSTICS = false
+    const val SHOW_DIAGNOSTICS = true // on in this test branch: the report shows how dab engines were recognised
 
     fun settingsFor(brushId: String?): PigmentSettings = settings[brushId] ?: PigmentSettings()
 
@@ -109,7 +144,14 @@ object PigmentMixing {
     fun togglePreserveLoaded(): Boolean? = changeCurrent { it.copy(preserveLoaded = !it.preserveLoaded) }?.preserveLoaded
 
     /** Whether pigment mixing is on for this brush, given its smudge mode (Dulling = on by default). */
-    fun isOn(brushId: String?, dulling: Boolean): Boolean = settingsFor(brushId).on ?: dulling
+    fun isOn(brushId: String?, dulling: Boolean): Boolean {
+        val s = settingsFor(brushId)
+        return when (currentEngine) {
+            Engine.NONE -> false
+            Engine.SMUDGE -> s.on ?: dulling
+            Engine.DAB -> s.on ?: false
+        }
+    }
 
     /** Call once the Krita libraries are loaded. */
     fun onEngineLoaded(context: Context) {
@@ -235,7 +277,7 @@ object PigmentMixing {
     fun onSample(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float, rotation: Float) {
         if (!loaded || !available) return
         val s = settingsFor(currentId)
-        if (!(s.on ?: currentDulling)) return
+        if (!isOn(s)) return
         val now = System.nanoTime()
         val dx = x - prevX
         val dy = y - prevY
@@ -271,11 +313,94 @@ object PigmentMixing {
 
     fun update(context: Context, brushId: String, change: (PigmentSettings) -> PigmentSettings) {
         settings = settings + (brushId to change(settingsFor(brushId)))
+        save(context)
+        push()
+    }
+
+    private fun save(context: Context) {
         val root = JSONObject()
         for ((id, s) in settings) root.put(id, encode(s))
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_SETTINGS, root.toString()).apply()
-        push()
+    }
+
+    // ---- Export, import, backup and sync. None of this touches the native library.
+
+    /** Name of the property in a .kpp preset that carries a brush's pigment settings. */
+    const val PRESET_KEY = "ReveriePigment"
+
+    /** The saved settings of one brush as JSON, to go into its exported preset; null when it has none. */
+    fun exportSettings(brushId: String): String? = settings[brushId]?.let { encode(it).toString() }
+
+    /** Applies settings that came with an imported preset to the new brush. */
+    fun importSettings(brushId: String, json: String): Boolean {
+        val context = appContext ?: return false
+        val imported = try { decode(JSONObject(json)) } catch (e: Exception) { return false }
+        update(context, brushId) { imported }
+        return true
+    }
+
+    /** A duplicated brush starts with the same pigment settings. */
+    fun copySettings(fromId: String, toId: String) {
+        val context = appContext ?: return
+        val from = settings[fromId] ?: return
+        update(context, toId) { from }
+    }
+
+    /** A deleted brush takes its settings with it. */
+    fun forget(brushId: String) {
+        val context = appContext ?: return
+        if (brushId !in settings) return
+        settings = settings - brushId
+        save(context)
+        if (brushId == currentId) push()
+    }
+
+    /** What is saved on disk, as JSON keyed by brush id (includes brushes from the first, switch-only version). */
+    private fun storedJson(context: Context): JSONObject {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = JSONObject()
+        prefs.getStringSet(KEY_OLD_ENABLED, emptySet())?.forEach { root.put(it, encode(PigmentSettings(on = true))) }
+        prefs.getString(KEY_SETTINGS, null)?.let { text ->
+            try {
+                val saved = JSONObject(text)
+                for (id in saved.keys()) root.put(id, saved.getJSONObject(id))
+            } catch (e: Exception) {
+                // unreadable: nothing to add
+            }
+        }
+        return root
+    }
+
+    /** Every brush's saved settings as one JSON object keyed by brush id, for backups and sync; null when there are none. */
+    fun backupJson(context: Context): String? {
+        val root = storedJson(context)
+        return if (root.length() == 0) null else root.toString()
+    }
+
+    /**
+     * Merges settings from a backup or from sync. A brush that already has settings keeps them unless
+     * [overwrite]. Returns how many brushes were added or replaced.
+     */
+    fun mergeBackupJson(context: Context, json: String, overwrite: Boolean): Int {
+        val incoming = try { JSONObject(json) } catch (e: Exception) { return 0 }
+        val stored = storedJson(context)
+        val changed = HashMap<String, PigmentSettings>()
+        for (id in incoming.keys()) {
+            val entry = incoming.optJSONObject(id) ?: continue
+            if (!overwrite && stored.has(id)) continue
+            val parsed = try { decode(entry) } catch (e: Exception) { continue }
+            stored.put(id, encode(parsed))
+            changed[id] = parsed
+        }
+        if (changed.isEmpty()) return 0
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SETTINGS, stored.toString()).apply()
+        if (appContext != null) { // the engine is running: use the new settings right away
+            settings = settings + changed
+            push()
+        }
+        return changed.size
     }
 
     /** 0 blend calls seen, 1 mixed, 2 other colour format, 3 other blend mode, 4 locked channels. */
@@ -304,14 +429,14 @@ object PigmentMixing {
             return
         }
         val s = settingsFor(currentId)
-        val on = s.on ?: currentDulling
+        val on = isOn(s)
         val edge = edgeFixEnabled && !edgeFixBlocked
         if (on && edge && edgeState == 0) { // remember that we are about to try it, in case it crashes
             edgeState = 1
             appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putInt(KEY_EDGE_STATE, 1)?.commit()
         }
         available = PigmentNative.nativeSetParams(
-            if (on) 1 else 0,
+            if (!on) 0 else if (currentEngine == Engine.DAB) 2 else 1,
             BRIGHTNESS_LEVELS[s.brightness.coerceIn(0, 4)],
             s.wetness.coerceIn(0f, 1f),
             s.richness.coerceIn(0f, 1f),

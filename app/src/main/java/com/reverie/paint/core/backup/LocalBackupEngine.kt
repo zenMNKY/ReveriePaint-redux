@@ -12,6 +12,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.FontManager
 import com.reverie.paint.core.brushstore.AtomicFiles
 import com.reverie.paint.core.brushstore.BrushGroupIdMigration
+import com.reverie.paint.core.PigmentMixing
 import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.model.BackupPreferenceKeys
@@ -48,6 +49,7 @@ object LocalBackupEngine {
     const val BRUSH_IDENTITY_ENTRY = "data/brushes/identity.json"
     const val BRUSH_GROUPS_ENTRY = "data/brushes/brush_groups.json"
     const val BRUSH_OVERRIDES_ENTRY = "data/brushes/overrides.json"
+    const val BRUSH_PIGMENT_ENTRY = "data/brushes/pigment.json"
     const val CREATION_STATS_ENTRY = "data/settings/creation_stats.json"
     const val CREATE_PREFS_ENTRY = "data/settings/create_prefs.json"
     const val REFERENCE_META_ENTRY = "data/references/reference_metadata.json"
@@ -88,6 +90,8 @@ object LocalBackupEngine {
         val customCanvasPresetsJson: String? = null,
         val referenceMetadataJson: String? = null,
         val fontStateJson: String? = null,
+        /** Pigment mixing settings of the brushes, keyed by brush id. */
+        val brushPigmentJson: String? = null,
     )
 
     data class ExtraRestorePayload(
@@ -235,6 +239,9 @@ object LocalBackupEngine {
         val fontStateJson = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
             FontManager.exportBackupState(context)
         } else null
+        val brushPigmentJson = if (selectedCategories.contains(BackupCategory.BRUSHES)) {
+            runCatching { PigmentMixing.backupJson(context) }.getOrNull()
+        } else null
         createBackup(
             filesDir = context.filesDir,
             prefsMap = prefs.all,
@@ -250,6 +257,7 @@ object LocalBackupEngine {
                 customCanvasPresetsJson = customPresetsJson,
                 referenceMetadataJson = refMetaJson,
                 fontStateJson = fontStateJson,
+                brushPigmentJson = brushPigmentJson,
             ),
         )
     }
@@ -540,6 +548,11 @@ object LocalBackupEngine {
                 overridesFile?.let {
                     writeFileToZip(zip, BRUSH_OVERRIDES_ENTRY, it)
                 }
+                extraInputs.brushPigmentJson?.takeIf { it.isNotBlank() }?.let {
+                    zip.putNextEntry(ZipEntry(BRUSH_PIGMENT_ENTRY))
+                    zip.write(it.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
             }
 
             // 8. 写入参考图、字体、3D模型与关联元数据
@@ -717,6 +730,7 @@ object LocalBackupEngine {
                 }
             },
             fontStateApplier = { json -> FontManager.importBackupState(context, json) },
+            pigmentApplier = { json, overwrite -> PigmentMixing.mergeBackupJson(context, json, overwrite) },
         )
     }
 
@@ -733,6 +747,7 @@ object LocalBackupEngine {
         // 并能验证替换失败；应用调用方沿用默认实现，不允许退回「删旧文件再拷贝」。
         replaceFile: (File, File) -> Unit = { source, target -> Os.rename(source.path, target.path) },
         text: BackupText = FALLBACK_TEXT,
+        pigmentApplier: ((json: String, overwrite: Boolean) -> Int)? = null,
     ): RestoreOutcome {
         var restoredProjects = 0
         var restoredAutosaves = 0
@@ -763,6 +778,7 @@ object LocalBackupEngine {
         var pendingIdentityJson: String? = null
         var pendingGroupsJson: String? = null
         var pendingOverridesJson: String? = null
+        var pendingPigmentJson: String? = null
         var pendingCreationStatsJson: String? = null
         var pendingCreatePrefsJson: String? = null
         var pendingRefMetaJson: String? = null
@@ -865,6 +881,11 @@ object LocalBackupEngine {
                     name == BRUSH_GROUPS_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         runCatching { pendingGroupsJson = String(readEntryBytes(zip), Charsets.UTF_8) }
                             .onFailure { errors.add(text.format(R.string.backup_error_read_brush_groups, arrayOf(it.message ?: ""))) }
+                    }
+
+                    name == BRUSH_PIGMENT_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
+                        runCatching { pendingPigmentJson = String(readEntryBytes(zip), Charsets.UTF_8) }
+                            .onFailure { errors.add(text.format(R.string.backup_error_restore_brush_pigment, arrayOf(it.message ?: ""))) }
                     }
 
                     name == BRUSH_OVERRIDES_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
@@ -1165,6 +1186,11 @@ object LocalBackupEngine {
                 if (count > 0) AtomicFiles.writeText(file, mergedJson)
                 restoredBrushOverrides = count
             }.onFailure { errors.add(text.format(R.string.backup_error_restore_brush_overrides, arrayOf(it.message ?: ""))) }
+        }
+        pendingPigmentJson?.let { json ->
+            runCatching {
+                pigmentApplier?.invoke(json, options.brushConflictResolution == ConflictResolution.OVERWRITE)
+            }.onFailure { errors.add(text.format(R.string.backup_error_restore_brush_pigment, arrayOf(it.message ?: ""))) }
         }
         var restoredGroups = false
         pendingGroupsJson?.let { json ->

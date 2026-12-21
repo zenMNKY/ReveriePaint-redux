@@ -270,6 +270,18 @@ private fun PaintViewModel.syncConfigSnapshotItems(
         items.add(
             SyncConfigSnapshots.SnapshotItem(
                 category = BackupCategory.BRUSHES,
+                remotePath = "config/brush_pigment.json",
+                readLocalBytes = {
+                    runCatching { PigmentMixing.backupJson(appContext) }.getOrNull()?.toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    PigmentMixing.mergeBackupJson(appContext, String(bytes, Charsets.UTF_8), overwrite = false) > 0
+                },
+            ),
+        )
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.BRUSHES,
                 remotePath = "config/brush_groups.json",
                 readLocalBytes = {
                     BrushBackupMerge.groupsForBackup(groups.all)?.toByteArray(Charsets.UTF_8)
