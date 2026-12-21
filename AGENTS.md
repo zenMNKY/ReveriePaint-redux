@@ -331,3 +331,37 @@ When the user issues an intent to "release a new version", "publish", "cut a rel
 - **CI and repo settings are shared configuration**: explain before changing `.github/workflows/*`, Actions policies, branch protection, or secrets.
 - **`pull_request_target` needs an event-policy allowlist**: since 2026-12-02 GitHub blocks `pull_request_target` Actions runs on public repos by default; a blocked run shows as `startup_failure` with a misleading "workflow file issue" message in `gh run view` (the real reason is on the web run page). The workflow must be allowlisted in Settings -> Actions -> Policies; the allowlist is per-event, so include every other event the workflow uses (e.g. `issues`) or they stop too.
 - **CI gates**: PRs and main both run `development.yml` (copy native libs -> JNI symbol coverage -> architecture gate -> i18n gate -> unit tests -> `lintDebug` -> `assembleDebug`); confirm these are green before merging, and if red on pre-existing main problems, fix main first.
+
+## 15. Fork Customizations & Upstream Merge Policy
+
+This repository (the zenMNKY "redux" fork) is a fork of upstream ReveriePaint. **Upstream is the source of truth** for the engine, architecture and most of the UI; this fork layers a fixed set of UI/UX customizations on top. The registry in §15.2 is the contract of what must survive every upstream merge.
+
+### 15.1 Upstream merge policy (mandatory)
+
+- **Favour upstream while merging.** Resolve every conflict in favour of upstream (`git merge -X ours <upstream>` when upstream is the merged side, or take upstream's hunk), so the tree keeps compiling and follows upstream's refactors, renames and file splits. Taking upstream's side for a clashing file is acceptable; silently dropping a §15.2 item is not.
+- **Then restore the fork features.** Immediately after the merge, re-apply **every item in §15.2** ("restore after merge"). A merge is not finished until each listed customization is present **and wired** (the toggle exists, persists, and is consumed by the behaviour), not merely present as a leftover string.
+- **Do not rewrite upstream architecture to keep a customization.** Port the customization onto upstream's new structure (add parameters / new extension files, §5); preserve the fork's behaviour, not its old code shape.
+- **References for the restore:** the fork's customizations are exactly the commits upstream does not have (`git log <upstream-release-tag>..<fork-tip> --no-merges`); the pre-merge fork snapshot is branch `pre-upstream-merge-20261220` (`69009fde`). `git diff <upstream-release-tag> main` lists everything the fork currently adds on top of upstream — keep this diff intentional.
+- **Precedent / cautionary tale:** the upstream v1.15.0 merge silenced compile clashes with the "realign to upstream" commits (`1e1a9dba`, `0d1a6442`), which replaced fork-customized UI files with upstream's and dropped most of §15.2. They were later reverted (`a8bcf719`). Do not repeat this: if you must realign to compile, **then immediately re-apply §15.2**.
+
+### 15.2 Fork customization registry (restore after every upstream merge)
+
+| Area | Customization | Key identifiers / files |
+|---|---|---|
+| Layout | Top bar stays at the right edge in left-handed mode; top-bar-attached panels (Layers, Settings) follow it | `topBarRightInLeftHand`, `topBarAtEnd` — `PaintViewModelUiConfig.kt`, `LayoutSettingsSubPage.kt`, `TopBar.kt`, `LayerPanel.kt`, `SettingsPanel.kt`, `PaintingPage.kt` |
+| Selection | "Show Selection Zebra Bars" toggle (45° diagonal mask over the unselected area) | `showSelectionZebra`, `settings_show_zebra` — `SettingsTabPage.kt`, `CanvasOverlaySections.kt`, `PaintViewModelSettingsPersist.kt` |
+| Selection | Path selection tool (id `path`) **while keeping** the polygon selection tool | `Tool.PATH` — `PaintModels.kt`, `PaintingSelectionPanels.kt`, `CanvasTouchViewToolGesture.kt`, `ShapeState.kt`, `res/drawable/ic_path.xml`, `reverie_jni_selection.cpp` |
+| Brush Studio | Color tab leads with the Color Smudge group, above the colour source / jitter group | `BrushStudioTabsExtra.kt` |
+| Quick menu | Quick menu as a toolbar button (one-shot action, no "open" state) | `Tool.QUICK_MENU`, `quick_menu` — `ToolRail.kt`, `PaintingPage.kt`, `ShortcutCatalog.kt` |
+| Quick windows | Quick Layers minimise button + mini icon; quick colour / OKLCH window content & layout (collapsed square icon, centre-pill minimise) | `QuickLayerWindow.kt`, `QuickColorWindow.kt`, `QuickOklchWindow.kt`, `QuickActionWindow.kt`, `QuickBrushWindow.kt`, `PaintViewModelQuickWindows.kt`, `QuickWindowFitEffect.kt`, `FloatingWindowClamp.kt` |
+| Palettes | All palette tabs restored; no "selected swatch group" header/matrix row (unified swatch-group list); .aco/.ase import | `ColorPanel.kt`, `ColorComponents.kt`, `ColorPalettesPage.kt`, `PaletteGroups.kt`, `PaletteGroupMenu.kt`, `SwatchFileParser.kt`, `PaintViewModelPalette.kt` |
+| Brush panel | Hover name popups for brushes and groups; five compact view modes | `BrushPanel.kt`, `BrushPanelViewMode.kt`, `HoverNameTip.kt`, `BrushUiExtensions.kt`, `BrushPropertyPage.kt` |
+| Fonts | Font groups (create / rename / delete, assign, export & restore with backup) | `FontGroups.kt`, `FontManager.kt`, `FontPickerDialog.kt`, `LocalBackupEngine.kt` |
+| Stylus | Global pressure-curve section placed at the top of Stylus settings | `StylusSettingsSubPage.kt` |
+| Layers | Layer settings item order (Transfer Down above Merge Down; Fill with Foreground beside Selection from Layer) and layer-panel side/tweaks | `PaintViewModelLayers.kt`, `LayerDetailPanel.kt`, `LayerListView.kt`, `LayerRow.kt` |
+| Misc | Reference window minimise; quick-action mini/expanded states (gear is the last button); layer panel opens on the top-bar side | `ReferenceWindow.kt`, `QuickActionWindow.kt`, `LayerPanel.kt` |
+| Build / identity | Fork installs beside upstream (`applicationId com.reverie.paint.redux`) with a stable debug signing key | `app/build.gradle.kts`, `app/debug.keystore` |
+
+**Keep upstream, do not re-add:** hold-to-pan / hold-to-zoom on pen/tablet buttons is upstream's own feature (`heldTool`, `BrandHoldRow`, `temporaryTools` "pan"/"zoom", `physicalButtons`); the fork's older `CANVAS_PAN_HOLD` / `CANVAS_ZOOM_HOLD` variant is obsolete — keep upstream's implementation.
+
+**Acceptance check for each item:** the setting/button exists in the UI, is persisted to the fork's prefs, and is actually consumed by the rendering/behaviour code — not just defined.
