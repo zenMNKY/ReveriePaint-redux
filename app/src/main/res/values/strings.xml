@@ -908,6 +908,16 @@
     <string name="shortcut_section_plugin_filters">Plugin Filters</string>
     <string name="shortcut_def_brush_flow_inc">Increase Brush Flow</string>
     <string name="shortcut_def_brush_flow_dec">Decrease Brush Flow</string>
+    <string name="shortcut_def_pigment_wetness_inc">Increase Wetness</string>
+    <string name="shortcut_def_pigment_wetness_dec">Decrease Wetness</string>
+    <string name="shortcut_def_pigment_richness_inc">Increase Richness</string>
+    <string name="shortcut_def_pigment_richness_dec">Decrease Richness</string>
+    <string name="shortcut_def_pigment_dirty_inc">Increase Dirty Brush</string>
+    <string name="shortcut_def_pigment_dirty_dec">Decrease Dirty Brush</string>
+    <string name="shortcut_def_pigment_preserve_toggle">Toggle Preserve Loaded</string>
+    <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
+    <string name="shortcut_toast_preserve_on">Preserve Loaded on</string>
+    <string name="shortcut_toast_preserve_off">Preserve Loaded off</string>
     <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
     <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
     <string name="shortcut_def_reset_colors">Reset Colors</string>
@@ -3081,6 +3091,7 @@
     <string name="about_oss_hint">Tap an entry to open the project homepage</string>
     <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later</string>
     <string name="about_oss_desc_krita">Professional raster graphics engine providing layers, brush pipeline, filters and color management</string>
+    <string name="about_oss_desc_inkstudio">Pigment mixing model, ported to C++ and modified for Reverie Paint</string>
     <string name="about_oss_desc_qt">Cross-platform C++ application and graphics framework, the runtime base of the engine</string>
     <string name="about_oss_desc_kf6">KDE base libraries used by Krita, including config, archive, i18n and widgets</string>
     <string name="about_oss_desc_mypaint">MyPaint brush engine providing the physics and texture behaviour of several brush tips</string>

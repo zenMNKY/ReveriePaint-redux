@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import androidx.annotation.StringRes
 import com.reverie.paint.R
 import com.reverie.paint.model.CanvasAdjustMode
 import com.reverie.paint.model.LayerMaskType
@@ -64,6 +65,18 @@ private fun PaintViewModel.executeBrushShortcutAction(id: String, ephemeral: Boo
         "brush_flow_dec" -> updateBrushFlow((brushFlow - 0.1).coerceAtLeast(0.01))
         "brush_prev_preset" -> stepBrushPreset(-1)
         "brush_next_preset" -> stepBrushPreset(1)
+        "pigment_wetness_inc" -> stepPigment(R.string.brush_studio_smudge_wetness, 0.1f, PigmentMixing::stepWetness)
+        "pigment_wetness_dec" -> stepPigment(R.string.brush_studio_smudge_wetness, -0.1f, PigmentMixing::stepWetness)
+        "pigment_richness_inc" -> stepPigment(R.string.brush_studio_smudge_richness, 0.1f, PigmentMixing::stepRichness)
+        "pigment_richness_dec" -> stepPigment(R.string.brush_studio_smudge_richness, -0.1f, PigmentMixing::stepRichness)
+        "pigment_dirty_inc" -> stepPigment(R.string.brush_studio_smudge_dirty, 0.1f, PigmentMixing::stepDirtiness)
+        "pigment_dirty_dec" -> stepPigment(R.string.brush_studio_smudge_dirty, -0.1f, PigmentMixing::stepDirtiness)
+        "pigment_preserve_toggle" -> PigmentMixing.togglePreserveLoaded()?.let { on ->
+            showActionToast(
+                if (on) R.string.shortcut_toast_preserve_on else R.string.shortcut_toast_preserve_off,
+                R.drawable.ic_brush,
+            )
+        }
         "swap_colors" -> swapColors()
         "reset_colors" -> {
             updateBrushColor("#000000")
@@ -86,6 +99,14 @@ private fun PaintViewModel.executeBrushShortcutAction(id: String, ephemeral: Boo
         else -> return false
     }
     return true
+}
+
+
+/** Steps a pigment setting of the current brush and shows its new value. */
+private fun PaintViewModel.stepPigment(@StringRes nameRes: Int, delta: Float, step: (Float) -> Float?) {
+    val value = step(delta) ?: return
+    val name = if (isAppContextReady()) appContext.getString(nameRes) else ""
+    showActionToast(R.string.shortcut_toast_pigment_value, R.drawable.ic_brush, name, Math.round(value * 100f))
 }
 
 /** 循环切换笔刷预设（原生索引顺序，与画笔面板的顺序一致）。 */

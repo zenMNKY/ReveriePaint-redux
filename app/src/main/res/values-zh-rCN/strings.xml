@@ -908,6 +908,16 @@
     <string name="shortcut_section_plugin_filters">插件滤镜</string>
     <string name="shortcut_def_brush_flow_inc">增大笔刷流量</string>
     <string name="shortcut_def_brush_flow_dec">减小笔刷流量</string>
+    <string name="shortcut_def_pigment_wetness_inc">增大湿润度</string>
+    <string name="shortcut_def_pigment_wetness_dec">减小湿润度</string>
+    <string name="shortcut_def_pigment_richness_inc">增大浓郁度</string>
+    <string name="shortcut_def_pigment_richness_dec">减小浓郁度</string>
+    <string name="shortcut_def_pigment_dirty_inc">增大脏笔</string>
+    <string name="shortcut_def_pigment_dirty_dec">减小脏笔</string>
+    <string name="shortcut_def_pigment_preserve_toggle">切换保留载入颜色</string>
+    <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
+    <string name="shortcut_toast_preserve_on">保留载入颜色已开启</string>
+    <string name="shortcut_toast_preserve_off">保留载入颜色已关闭</string>
     <string name="shortcut_def_brush_prev_preset">上一笔刷预设</string>
     <string name="shortcut_def_brush_next_preset">下一笔刷预设</string>
     <string name="shortcut_def_reset_colors">恢复默认颜色</string>
@@ -3081,6 +3091,7 @@
     <string name="about_oss_hint">点击条目可打开对应项目主页</string>
     <string name="about_oss_self">ReveriePaint 自身以 GPL-3.0-or-later 授权发布</string>
     <string name="about_oss_desc_krita">专业位图绘图引擎内核，提供图层、笔刷管线、滤镜与色彩管理</string>
+    <string name="about_oss_desc_inkstudio">颜料混合模型，已移植为 C++ 并针对 Reverie Paint 修改</string>
     <string name="about_oss_desc_qt">跨平台 C++ 应用与图形框架，是引擎的运行时基础</string>
     <string name="about_oss_desc_kf6">Krita 依赖的 KDE 基础库，涵盖配置、归档、国际化与控件</string>
     <string name="about_oss_desc_mypaint">MyPaint 笔刷引擎，提供部分笔尖的物理与纹理行为</string>

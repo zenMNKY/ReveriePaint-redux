@@ -3325,6 +3325,16 @@
     <string name="shortcut_section_anim_frame">幀與洋蔥皮</string>
     <string name="shortcut_def_brush_flow_inc">增大筆刷流量</string>
     <string name="shortcut_def_brush_flow_dec">減小筆刷流量</string>
+    <string name="shortcut_def_pigment_wetness_inc">增大濕潤度</string>
+    <string name="shortcut_def_pigment_wetness_dec">減小濕潤度</string>
+    <string name="shortcut_def_pigment_richness_inc">增大濃郁度</string>
+    <string name="shortcut_def_pigment_richness_dec">減小濃郁度</string>
+    <string name="shortcut_def_pigment_dirty_inc">增大髒筆</string>
+    <string name="shortcut_def_pigment_dirty_dec">減小髒筆</string>
+    <string name="shortcut_def_pigment_preserve_toggle">切換保留載入顏色</string>
+    <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
+    <string name="shortcut_toast_preserve_on">保留載入顏色已開啟</string>
+    <string name="shortcut_toast_preserve_off">保留載入顏色已關閉</string>
     <string name="shortcut_def_brush_prev_preset">上一筆刷預設</string>
     <string name="shortcut_def_brush_next_preset">下一筆刷預設</string>
     <string name="shortcut_def_reset_colors">恢復預設顏色</string>
@@ -4771,6 +4781,7 @@
     <string name="about_oss_desc_kf6">Krita 依賴的 KDE 基礎庫，涵蓋配置、歸檔、國際化與控制項</string>
     <string name="about_oss_desc_kotlin">Kotlin 標準庫與協程</string>
     <string name="about_oss_desc_krita">專業點陣圖繪圖引擎核心，提供圖層、筆刷管線、濾鏡與色彩管理</string>
+    <string name="about_oss_desc_inkstudio">顏料混合模型，已移植為 C++ 並針對 Reverie Paint 修改</string>
     <string name="about_oss_desc_kritares">內建筆尖、紋理與筆刷預設，源自 Krita 預設資源，按 CC-BY 3.0 署名 David Revoy、Ramon Miranda 與 Blender Foundation</string>
     <string name="about_oss_desc_libcxx">C++ 標準庫執行時</string>
     <string name="about_oss_desc_libpng">PNG 影像讀寫</string>

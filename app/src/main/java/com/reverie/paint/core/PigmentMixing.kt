@@ -84,7 +84,29 @@ object PigmentMixing {
         }
     }
 
+    /** Shows the blend-call report in Brush Studio and records it. Off in releases; turn on to debug the hook. */
+    const val SHOW_DIAGNOSTICS = false
+
     fun settingsFor(brushId: String?): PigmentSettings = settings[brushId] ?: PigmentSettings()
+
+    private fun changeCurrent(change: (PigmentSettings) -> PigmentSettings): PigmentSettings? {
+        val context = appContext ?: return null
+        val id = currentId ?: return null
+        update(context, id, change)
+        return settingsFor(id)
+    }
+
+    private fun stepped(value: Float, delta: Float) = (Math.round((value + delta) * 100f) / 100f).coerceIn(0f, 1f)
+
+    /** Hotkeys: step a setting of the current brush by [delta]. Return the new value (0..1), or null without a brush. */
+    fun stepWetness(delta: Float): Float? = changeCurrent { it.copy(wetness = stepped(it.wetness, delta)) }?.wetness
+
+    fun stepRichness(delta: Float): Float? = changeCurrent { it.copy(richness = stepped(it.richness, delta)) }?.richness
+
+    fun stepDirtiness(delta: Float): Float? = changeCurrent { it.copy(dirtiness = stepped(it.dirtiness, delta)) }?.dirtiness
+
+    /** Hotkey: toggles Preserve Loaded on the current brush. Returns the new state, or null without a brush. */
+    fun togglePreserveLoaded(): Boolean? = changeCurrent { it.copy(preserveLoaded = !it.preserveLoaded) }?.preserveLoaded
 
     /** Whether pigment mixing is on for this brush, given its smudge mode (Dulling = on by default). */
     fun isOn(brushId: String?, dulling: Boolean): Boolean = settingsFor(brushId).on ?: dulling
@@ -114,6 +136,7 @@ object PigmentMixing {
             }
         }
         settings = loadedSettings
+        if (SHOW_DIAGNOSTICS && loaded) PigmentNative.nativeSetDebug(true, true)
         push()
     }
 
@@ -158,7 +181,7 @@ object PigmentMixing {
 
     /** Counters and the first few soft-edge calls, short enough for a screenshot. */
     fun diagSummary(): String {
-        if (lastDiag.isEmpty()) return ""
+        if (!SHOW_DIAGNOSTICS || lastDiag.isEmpty()) return ""
         val lines = lastDiag.lines()
         val counters = lines.takeWhile { !it.startsWith("calls of the last stroke") }
         val soft = lines.filter { " m:soft" in it && " | " in it }.take(4)
@@ -171,6 +194,7 @@ object PigmentMixing {
     }
 
     private fun saveDiagReport() {
+        if (!SHOW_DIAGNOSTICS) return
         val text = try { PigmentNative.nativeDiagDump(true) } catch (e: UnsatisfiedLinkError) { return }
         lastDiag = text
         val dir = appContext?.getExternalFilesDir(null) ?: return

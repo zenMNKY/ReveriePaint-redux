@@ -125,6 +125,7 @@ ReveriePaint is maintained by independent creators and community contributors, i
 
 - **Application Source**: [GPL-3.0 License](LICENSE)
 - **Image Engine**: [Krita](https://invent.kde.org/graphics/krita) (GPL-3.0)
+- **Pigment Mixing Model**: [Ink Studio](https://github.com/praisesora/inkstudio) by Sora (GPL-3.0), ported to C++ and modified (`native/pigment/ink_mix.h`)
 - **Icon Assets**: [Tabler Icons](https://tabler.io/icons) (MIT)
 
 ---

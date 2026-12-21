@@ -3330,6 +3330,16 @@
     <string name="shortcut_section_anim_frame">フレームとオニオンスキン</string>
     <string name="shortcut_def_brush_flow_inc">ブラシ流量を上げる</string>
     <string name="shortcut_def_brush_flow_dec">ブラシ流量を下げる</string>
+    <string name="shortcut_def_pigment_wetness_inc">ウェットネスを上げる</string>
+    <string name="shortcut_def_pigment_wetness_dec">ウェットネスを下げる</string>
+    <string name="shortcut_def_pigment_richness_inc">リッチネスを上げる</string>
+    <string name="shortcut_def_pigment_richness_dec">リッチネスを下げる</string>
+    <string name="shortcut_def_pigment_dirty_inc">汚れ筆を強める</string>
+    <string name="shortcut_def_pigment_dirty_dec">汚れ筆を弱める</string>
+    <string name="shortcut_def_pigment_preserve_toggle">ロード色の保持を切り替え</string>
+    <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
+    <string name="shortcut_toast_preserve_on">ロード色の保持を有効にしました</string>
+    <string name="shortcut_toast_preserve_off">ロード色の保持を無効にしました</string>
     <string name="shortcut_def_brush_prev_preset">前のブラシプリセット</string>
     <string name="shortcut_def_brush_next_preset">次のブラシプリセット</string>
     <string name="shortcut_def_reset_colors">デフォルト色にリセット</string>
@@ -4776,6 +4786,7 @@
     <string name="about_oss_desc_kf6">設定・アーカイブ・国際化・ウィジェットを網羅する、Krita が依存する KDE 基盤ライブラリ</string>
     <string name="about_oss_desc_kotlin">Kotlin 標準ライブラリとコルーチン</string>
     <string name="about_oss_desc_krita">レイヤー・ブラシパイプライン・フィルター・カラー管理を提供するプロフェッショナル向けラスター描画エンジン</string>
+    <string name="about_oss_desc_inkstudio">顔料ミキシングモデル。C++ に移植し Reverie Paint 向けに改変</string>
     <string name="about_oss_desc_kritares">同梱のブラシ先端・テクスチャ・ブラシプリセット。Krita のデフォルトリソース由来で、CC-BY 3.0 に基づき David Revoy、Ramon Miranda、Blender Foundation に帰属</string>
     <string name="about_oss_desc_libcxx">C++ 標準ライブラリランタイム</string>
     <string name="about_oss_desc_libpng">PNG 画像の読み書き</string>

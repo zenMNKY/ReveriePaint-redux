@@ -533,6 +533,7 @@ private data class OssLibrary(
 private fun ossLibraryGroups(): List<Pair<Int, List<OssLibrary>>> = listOf(
     R.string.about_oss_group_engine to listOf(
         OssLibrary("Krita", "KDE & Krita Foundation", "GPL-3.0-or-later", R.string.about_oss_desc_krita, "https://krita.org"),
+        OssLibrary("Ink Studio", "Sora", "GPL-3.0", R.string.about_oss_desc_inkstudio, "https://github.com/praisesora/inkstudio"),
         OssLibrary("Qt 6", "The Qt Company", "LGPL-3.0", R.string.about_oss_desc_qt, "https://www.qt.io"),
         OssLibrary("KDE Frameworks 6", "KDE e.V.", "LGPL-2.1-or-later", R.string.about_oss_desc_kf6, "https://api.kde.org"),
         OssLibrary("libmypaint", "MyPaint contributors", "ISC", R.string.about_oss_desc_mypaint, "https://github.com/mypaint/libmypaint"),

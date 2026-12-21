@@ -179,8 +179,16 @@ fun BrushStudioPage(
     }
 
     // 手机端折叠状态及试画板跨折叠保留会话
-    var scratchpadVisible by remember { mutableStateOf(true) }
-    var scratchpadExpanded by remember { mutableStateOf(false) }
+    // Remembered between visits: shown or folded away, and tall or normal height.
+    val studioPrefs = remember { context.getSharedPreferences("brush_studio_ui", android.content.Context.MODE_PRIVATE) }
+    var scratchpadVisible by remember { mutableStateOf(studioPrefs.getBoolean("scratchpad_visible", true)) }
+    var scratchpadExpanded by remember { mutableStateOf(studioPrefs.getBoolean("scratchpad_expanded", false)) }
+    LaunchedEffect(scratchpadVisible, scratchpadExpanded) {
+        studioPrefs.edit()
+            .putBoolean("scratchpad_visible", scratchpadVisible)
+            .putBoolean("scratchpad_expanded", scratchpadExpanded)
+            .apply()
+    }
     val scratchpadSession = remember { ScratchpadSessionState(vm.brushColor) }
 
 

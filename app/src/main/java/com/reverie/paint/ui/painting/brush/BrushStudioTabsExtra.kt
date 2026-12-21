@@ -192,12 +192,14 @@ internal fun ColorTabContent(
                     onSelect = { vm.updateBrushSmudgeMode(it) },
                 )
 
+                StudioInnerDivider()
+
                 val pigmentContext = androidx.compose.ui.platform.LocalContext.current
                 val pigmentBrushId = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }?.id
                 val pigmentSettings = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId)
                 val pigmentOn = com.reverie.paint.core.PigmentMixing.isOn(pigmentBrushId, vm.brushSmudgeMode == 1)
                 // With the new smudge engine, show what the blend calls look like so we can see where they end up.
-                val pigmentDiag = if (vm.brushSmudgeUseNewEngine && pigmentOn) {
+                val pigmentDiag = if (com.reverie.paint.core.PigmentMixing.SHOW_DIAGNOSTICS && vm.brushSmudgeUseNewEngine && pigmentOn) {
                     val (seenFormat, seenMode) = com.reverie.paint.core.PigmentMixing.rejectedNames()
                     stringResource(
                         R.string.brush_studio_smudge_pigment_diag,
@@ -330,8 +332,65 @@ internal fun ColorTabContent(
                     ) {
                         com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(preserveLoaded = it) }
                     }
-                    StudioInnerDivider()
                 }
+
+                StudioInnerDivider()
+
+                StudioSliderItem(
+                    label = stringResource(R.string.brush_studio_color_rate),
+                    value = vm.brushColorRate,
+                    min = 0.0,
+                    max = 1.0,
+                    isPercent = true,
+                    textMain = textMain,
+                    textSub = textSub,
+                ) { vm.updateBrushColorRate(it) }
+                BrushDynamicCurveEditor(
+                    config = vm.getBrushDynamicOption("ColorRate"),
+                    onConfigChange = { vm.updateBrushDynamicOption(it) },
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    textMain = textMain,
+                    textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput,
+                    title = stringResource(R.string.brush_studio_dyn_color_rate),
+                )
+
+                StudioInnerDivider()
+
+                StudioSliderItem(
+                    label = stringResource(R.string.brush_studio_paint_thickness),
+                    value = vm.brushPaintThickness,
+                    min = 0.0,
+                    max = 1.0,
+                    isPercent = true,
+                    textMain = textMain,
+                    textSub = textSub,
+                ) { vm.updateBrushPaintThickness(it) }
+                StudioSegmentedRow(
+                    label = stringResource(R.string.brush_studio_thickness_mode),
+                    options = listOf(
+                        2 to stringResource(R.string.brush_studio_thickness_overlay),
+                        1 to stringResource(R.string.brush_studio_thickness_overwrite),
+                    ),
+                    selected = vm.brushPaintThicknessMode,
+                    textMain = textMain,
+                    textSub = textSub,
+                    onSelect = { vm.updateBrushPaintThicknessMode(it) },
+                )
+                BrushDynamicCurveEditor(
+                    config = vm.getBrushDynamicOption("PaintThickness"),
+                    onConfigChange = { vm.updateBrushDynamicOption(it) },
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    textMain = textMain,
+                    textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput,
+                    title = stringResource(R.string.brush_studio_dyn_paint_thickness),
+                )
+
+                StudioInnerDivider()
+
 
                 StudioSwitchItem(
                     label = stringResource(R.string.brush_studio_smudge_smear_alpha),
@@ -373,28 +432,6 @@ internal fun ColorTabContent(
 
                 StudioInnerDivider()
 
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_color_rate),
-                    value = vm.brushColorRate,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushColorRate(it) }
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("ColorRate"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_color_rate),
-                )
-
-                StudioInnerDivider()
-
                 val radiusMax = if (vm.brushSmudgeUseNewEngine) 1.0 else 3.0
                 StudioSliderItem(
                     label = stringResource(R.string.brush_studio_smudge_radius),
@@ -414,39 +451,6 @@ internal fun ColorTabContent(
                     textSub = textSub,
                     liveInput = vm.scratchpadLiveInput,
                     title = stringResource(R.string.brush_studio_dyn_smudge_radius),
-                )
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_paint_thickness),
-                    value = vm.brushPaintThickness,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushPaintThickness(it) }
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_thickness_mode),
-                    options = listOf(
-                        2 to stringResource(R.string.brush_studio_thickness_overlay),
-                        1 to stringResource(R.string.brush_studio_thickness_overwrite),
-                    ),
-                    selected = vm.brushPaintThicknessMode,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushPaintThicknessMode(it) },
-                )
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("PaintThickness"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_paint_thickness),
                 )
             }
         }

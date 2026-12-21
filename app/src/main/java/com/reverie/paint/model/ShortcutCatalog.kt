@@ -277,6 +277,21 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_brush_prev_preset, ShortcutRepeat.SLOW))
     add(defRepeat("brush_next_preset", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
         R.string.shortcut_def_brush_next_preset, ShortcutRepeat.SLOW))
+    // Pigment mixing of the current brush (no default keys; bind them in the shortcut settings).
+    add(defRepeat("pigment_wetness_inc", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_wetness_inc, ShortcutRepeat.SLOW))
+    add(defRepeat("pigment_wetness_dec", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_wetness_dec, ShortcutRepeat.SLOW))
+    add(defRepeat("pigment_richness_inc", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_richness_inc, ShortcutRepeat.SLOW))
+    add(defRepeat("pigment_richness_dec", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_richness_dec, ShortcutRepeat.SLOW))
+    add(defRepeat("pigment_dirty_inc", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_dirty_inc, ShortcutRepeat.SLOW))
+    add(defRepeat("pigment_dirty_dec", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_dirty_dec, ShortcutRepeat.SLOW))
+    add(def("pigment_preserve_toggle", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
+        R.string.shortcut_def_pigment_preserve_toggle))
 
     // ---- 绘画：颜色 ----
     add(def("swap_colors", ShortcutCategory.PAINTING, ShortcutSection.COLOR,

@@ -420,7 +420,7 @@ struct DiagRow {
     std::atomic<long long> calls{0}, soft{0}, solid{0}, fromPrev{0}, fresh{0}, onStack{0};
 };
 DiagRow gDiagRows[BR_COUNT][2]; // [branch][0 = 8 bit, 1 = 16 bit]
-std::atomic<bool> gDiagOn{true};
+std::atomic<bool> gDiagOn{false}; // the app turns it on for debugging (PigmentMixing.SHOW_DIAGNOSTICS)
 constexpr int DIAG_RING = 48, DIAG_LINE = 230;
 char gDiagRing[DIAG_RING][DIAG_LINE];
 int gDiagCount = 0;          // lines recorded this stroke
@@ -1006,6 +1006,7 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *, jclass, jint
     gBrightness = brightness;
     gWetness = wetness;
     gRichness = richness;
+    (void)tables16(); // build the 16-bit tables now, not in the middle of the first dab
     gDirtiness = dirtiness;
     gPreserve = preserve == JNI_TRUE;
     gAlphaFade = alphaFade == JNI_TRUE;
