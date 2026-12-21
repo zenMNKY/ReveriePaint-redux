@@ -40,6 +40,7 @@ enum class Tool(
     // Selection tools (Krita's selection tools)
     SELECT_RECT("select_rect", ToolGroup.SELECTION),
     SELECT_ELLIPSE("select_ellipse", ToolGroup.SELECTION),
+    SELECT_POLYGON("select_polygon", ToolGroup.SELECTION),
     LASSO("lasso", ToolGroup.SELECTION),
     PATH("path", ToolGroup.SELECTION),
     MAGICWAND("magicwand", ToolGroup.SELECTION),

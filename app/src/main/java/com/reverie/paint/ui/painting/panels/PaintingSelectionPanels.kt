@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
@@ -145,6 +147,10 @@ internal fun SelectionFloatPanel(
     onToggleProps: () -> Unit,
     onDrag: (Float, Float) -> Unit,
     hazeState: HazeState? = null,
+    polyPoints: List<Offset> = emptyList(),
+    onPolyFinish: () -> Unit = {},
+    onPolyUndo: () -> Unit = {},
+    onPolyCancel: () -> Unit = {},
 ) {
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState) {
         Column(
@@ -160,6 +166,18 @@ internal fun SelectionFloatPanel(
                     segments -> vm.lassoSegmentCounts.size
                     else -> vm.lassoMultiPoints.size
                 }
+                val unit = when {
+                    polygonEditing -> R.plurals.selection_count_vertices
+                    segments -> R.plurals.selection_count_segments
+                    else -> R.plurals.selection_count_points
+                }
+                SelectionDrawingBar(
+                    count = pluralStringResource(unit, count, count),
+                    onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
+                    onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
+                    onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },
+                )
+                return@Column
             }
 
             // Path tool (Bezier capture): undo point / close controls,
@@ -181,13 +199,6 @@ internal fun SelectionFloatPanel(
                         onClick = { vm.shapeState.closed = !vm.shapeState.closed },
                     )
                 }
-                SelectionDrawingBar(
-                    count = pluralStringResource(unit, count, count),
-                    onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
-                    onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
-                    onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },
-                )
-                return@Column
             }
 
             // Expandable Modifiers Drawer for Magic Wand / Similar Color / Path (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)

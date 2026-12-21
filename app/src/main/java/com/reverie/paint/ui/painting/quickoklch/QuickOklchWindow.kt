@@ -309,7 +309,8 @@ fun QuickOklchWindow(
                 },
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    toggleCollapsed(true)
+                    vm.quickOklchCollapsed = true
+                    vm.persistQuickOklchState()
                 },
                 modifier = Modifier.onGloballyPositioned { coords ->
                     val root = windowCoords ?: return@onGloballyPositioned
@@ -385,7 +386,8 @@ fun QuickOklchWindow(
                         }
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            toggleCollapsed(false)
+                            vm.quickOklchCollapsed = false
+                            vm.persistQuickOklchState()
                         },
                     contentAlignment = Alignment.Center,
                 ) {

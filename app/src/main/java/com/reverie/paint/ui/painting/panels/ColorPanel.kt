@@ -488,72 +488,22 @@ private fun ColorPanelHeader(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            // Title + Pin toggle button
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = when (activeTab) {
-                        0 -> stringResource(R.string.color_tab_wheel)
-                        1 -> stringResource(R.string.color_tab_square)
-                        2 -> stringResource(R.string.color_tab_harmony)
-                        3 -> stringResource(R.string.color_tab_slider)
-                        else -> stringResource(R.string.color_tab_palette)
-                    },
-                    color = Morandi.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                if (pinningEnabled) {
-                    // Pin toggle icon button
-                    PinButton(
-                        isPinned = isPinned,
-                        onClick = onTogglePin,
-                    )
-                }
-            }
-
-            // Right controls: Foreground / Background Colors Swap Box & Optional Close Button when Pinned
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp, 24.dp)
-                        .tapOrDragGesture(
-                            onTap = onSwapColors,
-                            onDragStart = onColorDropStart,
-                            onDragMove = onColorDropMove,
-                            onDragEnd = onColorDropEnd,
-                            onDragCancel = onColorDropCancel,
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Background Color Box (bottom right)
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.BottomEnd)
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Color(android.graphics.Color.parseColor(secondaryColor)))
-                    )
-                    // Foreground Color Box (top left)
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.TopStart)
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Color(android.graphics.Color.parseColor(brushColor)))
-                    )
-                }
-
-                if (isPinned) {
-                    PanelCloseButton(onClose = onClose)
-                }
-            }
+            // Background Color Box (bottom right)
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .align(Alignment.BottomEnd)
+                    .clip(Theme.cornerShape(4.dp))
+                    .background(Color(android.graphics.Color.parseColor(secondaryColor)))
+            )
+            // Foreground Color Box (top left)
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .align(Alignment.TopStart)
+                    .clip(Theme.cornerShape(4.dp))
+                    .background(Color(android.graphics.Color.parseColor(brushColor)))
+            )
         }
     }
 }

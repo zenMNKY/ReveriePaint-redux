@@ -143,6 +143,7 @@ fun CanvasView(
             setOf(
                 Tool.SELECT_RECT,
                 Tool.SELECT_ELLIPSE,
+                Tool.SELECT_POLYGON,
                 Tool.LASSO,
                 Tool.PATH,
                 Tool.MAGICWAND,

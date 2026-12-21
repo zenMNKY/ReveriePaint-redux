@@ -170,6 +170,7 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.SHAPES -> R.string.tool_shapes
     Tool.SELECT_RECT -> R.string.tool_select_rect
     Tool.SELECT_ELLIPSE -> R.string.tool_select_ellipse
+    Tool.SELECT_POLYGON -> R.string.tool_select_polygon
     Tool.LASSO -> R.string.tool_lasso
     Tool.PATH -> R.string.tool_path
     Tool.MAGICWAND -> R.string.tool_magicwand
@@ -211,6 +212,7 @@ private val SHORTCUT_TOOL_SPECS: List<Pair<Tool, List<String>>> = listOf(
     // 选区工具
     Tool.SELECT_RECT to listOf("M"),
     Tool.SELECT_ELLIPSE to emptyList(),
+    Tool.SELECT_POLYGON to emptyList(),
     Tool.LASSO to listOf("L"),
     Tool.PATH to emptyList(),
     Tool.MAGICWAND to listOf("W"),
