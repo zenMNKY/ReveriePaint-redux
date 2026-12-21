@@ -152,9 +152,43 @@ object PigmentMixing {
         push()
     }
 
+    /** Report on the blend calls of the previous stroke (see the diagnostic in pigment_hook.cpp). */
+    var lastDiag by mutableStateOf("")
+        private set
+
+    /** Counters and the first few soft-edge calls, short enough for a screenshot. */
+    fun diagSummary(): String {
+        if (lastDiag.isEmpty()) return ""
+        val lines = lastDiag.lines()
+        val counters = lines.takeWhile { !it.startsWith("calls of the last stroke") }
+        val soft = lines.filter { " m:soft" in it && " | " in it }.take(4)
+        return "\n" + (counters + soft).joinToString("\n")
+    }
+
+    /** Switches the diagnostic and the new-engine final-write fix on or off (both start on). */
+    fun setDebug(diag: Boolean, fixFinalViaA: Boolean) {
+        if (loaded) PigmentNative.nativeSetDebug(diag, fixFinalViaA)
+    }
+
+    private fun saveDiagReport() {
+        val text = try { PigmentNative.nativeDiagDump(true) } catch (e: UnsatisfiedLinkError) { return }
+        lastDiag = text
+        val dir = appContext?.getExternalFilesDir(null) ?: return
+        Thread {
+            try {
+                java.io.File(dir, "pigment_diag.txt").writeText(text)
+            } catch (e: Exception) {
+                Log.w("PigmentMixing", "could not save the diagnostic report", e)
+            }
+        }.start()
+    }
+
     /** Call when a new stroke begins, before its first dab. */
     fun onStrokeStart(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float, rotation: Float) {
-        if (loaded && available) PigmentNative.nativeStrokeStart()
+        if (loaded && available) {
+            saveDiagReport() // the report of the stroke before this one
+            PigmentNative.nativeStrokeStart()
+        }
         strokeNs = System.nanoTime()
         prevNs = strokeNs
         prevX = x

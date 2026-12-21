@@ -26,9 +26,16 @@ final class PigmentNative {
 
     /**
      * 0 calls, 1 mixed, 2 other format, 3 other mode, 4 locked channels, 5/6 packed names,
-     * 7 edge-fix final writes, 8 new-engine steps, 9 edge-fix status.
+     * 7 edge-fix final writes, 8 new-engine steps, 9 edge-fix status,
+     * 10 final writes that arrived through the smudge engine's own call and were faded in linear light.
      */
     static native long nativeStat(int which);
+
+    /** Text report of what the blend calls of the last stroke looked like. clear: start a new report. */
+    static native String nativeDiagDump(boolean clear);
+
+    /** diag: record the report. fixFinalViaA: fade the new engine's final write in linear light. Both start on. */
+    static native void nativeSetDebug(boolean diag, boolean fixFinalViaA);
 
     private PigmentNative() {}
 }

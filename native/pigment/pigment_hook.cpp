@@ -15,7 +15,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
+#include <cmath>
 #include <mutex>
+#include <string>
 #include "ink_mix.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "ReveriePigment", __VA_ARGS__)
@@ -391,6 +394,171 @@ void pigmentBlend(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, in
     tlLastPigmentNs = nowNs();
 }
 
+
+std::atomic<int> gEdgeStatus{0}; // 0 not tried, 1 active, 2 Krita not ready, 3 layout check failed, 4 self-test failed
+std::atomic<long long> gFinalBlends{0}, gNewSteps{0};
+std::atomic<long long> gFinalViaA{0}; // final writes that arrived through hook A and were faded in linear light
+// Fix for the new smudge engine: its final write may reach hook A, where it would be pigment-mixed.
+std::atomic<bool> gFixFinalViaA{true};
+
+// ---- Diagnostic ------------------------------------------------------------------------------
+// Records what every blend call looks like and which branch handled it, for both hooks:
+//   A = the call slot inside libkritacolorsmudgepaintop.so (hookedComposite)
+//   B = the vtable slot of composite(ParameterInfo const &) (hookedVirtual)
+// Counters per branch and a ring of the soft-edged calls of the last stroke, with one sample
+// pixel (before, source, mask, after) next to what a gamma and a linear-light blend would give.
+// Read it with nativeDiagDump; the app writes it to a file at the start of every stroke.
+void linearBlend8(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
+                  const uint8_t *mask, int maskStride, int rows, int cols, float opacity);
+bool smudgeOnStack();
+
+enum Branch { BR_A_PIGMENT, BR_A_LINEAR, BR_A_PASS, BR_B_LINEAR, BR_B_PIGMENT, BR_B_PASS, BR_COUNT };
+const char *const kBranchName[BR_COUNT] = {"A>pigment", "A>linear ", "A>orig   ", "B>linear ", "B>pigment", "B>orig   "};
+
+struct DiagRow {
+    std::atomic<long long> calls{0}, soft{0}, solid{0}, fromPrev{0}, fresh{0}, onStack{0};
+};
+DiagRow gDiagRows[BR_COUNT][2]; // [branch][0 = 8 bit, 1 = 16 bit]
+std::atomic<bool> gDiagOn{true};
+constexpr int DIAG_RING = 48, DIAG_LINE = 230;
+char gDiagRing[DIAG_RING][DIAG_LINE];
+int gDiagCount = 0;          // lines recorded this stroke
+int gDiagPlain = 0;          // of which calls without a soft edge
+long long gDiagStrokeNs = 0;
+std::mutex gDiagMutex;
+
+// The last call on this thread: a blend whose source is the previous call's destination is
+// the write of a result that was just mixed.
+thread_local const uint8_t *tlPrevDst = nullptr;
+thread_local long long tlPrevBytes = 0;
+
+struct DiagCall {
+    bool pathA = false, over = false, wide = false;
+    int rows = 0, cols = 0;
+    float opacity = 0;
+    bool solid = false, hasMask = false, soft = false, fromPrev = false, fresh = false, drawing = false;
+    bool onStack = false, onStackKnown = false, watch = false;
+    // one pixel from the soft part of the call
+    bool haveSample = false;
+    uint8_t *samplePx = nullptr;
+    int sampleMask = 255;
+    int before[4] = {0, 0, 0, 0}, srcPx[4] = {0, 0, 0, 0};
+};
+
+inline int px8(const uint8_t *p, int i, bool wide) { return wide ? ((const uint16_t *)p)[i] >> 8 : p[i]; }
+
+void diagBegin(DiagCall &c, bool pathA, Kind kind, uint8_t *dst, int dstStride, const uint8_t *src,
+               int srcStride, const uint8_t *mask, int maskStride, int rows, int cols, float opacity) {
+    c.pathA = pathA;
+    c.over = kind == OVER || kind == OVER16;
+    c.wide = kind >= OVER16;
+    c.rows = rows;
+    c.cols = cols;
+    c.opacity = opacity;
+    c.solid = srcStride == 0;
+    c.hasMask = mask != nullptr;
+    const long long now = nowNs();
+    c.fresh = now - tlLastPigmentNs < 100000000LL;
+    c.drawing = now < gActiveUntilNs.load(std::memory_order_relaxed);
+    c.fromPrev = tlPrevDst && src >= tlPrevDst && src < tlPrevDst + tlPrevBytes;
+    if (!gDiagOn.load(std::memory_order_relaxed)) return;
+    if (!c.drawing && !c.fresh) return; // layer compositing and the like: not interesting
+    c.watch = true;
+    if (c.drawing) { c.onStack = smudgeOnStack(); c.onStackKnown = true; }
+    // Is there a soft edge? Sample the mask, and pick a pixel in the middle row to show.
+    c.soft = !mask && opacity < 0.999f;
+    if (mask) {
+        const int stepY = std::max(1, rows / 32), stepX = std::max(1, cols / 32);
+        for (int y = 0; y < rows && !c.soft; y += stepY) {
+            const uint8_t *m = mask + (ptrdiff_t)y * maskStride;
+            for (int x = 0; x < cols; x += stepX)
+                if (m[x] > 0 && m[x] < 255) { c.soft = true; break; }
+        }
+    }
+    const int bytes = c.wide ? 2 : 1;
+    const int y = rows / 2;
+    for (int x = 0; x < cols; ++x) {
+        const int mv = mask ? mask[(ptrdiff_t)y * maskStride + x] : 255;
+        if (mask && (mv < 8 || mv > 247)) continue;
+        uint8_t *d = dst + (ptrdiff_t)y * dstStride + (ptrdiff_t)x * 4 * bytes;
+        const uint8_t *s = src + (ptrdiff_t)y * srcStride + (c.solid ? 0 : (ptrdiff_t)x * 4 * bytes);
+        if (px8(d, 3, c.wide) == 0) continue;
+        c.haveSample = true; c.samplePx = d; c.sampleMask = mv;
+        for (int k = 0; k < 4; ++k) { c.before[k] = px8(d, k, c.wide); c.srcPx[k] = px8(s, k, c.wide); }
+        break;
+    }
+}
+
+void diagEnd(DiagCall &c, Branch br, uint8_t *dst, int dstStride) {
+    tlPrevDst = dst;
+    tlPrevBytes = (long long)dstStride * c.rows;
+    if (!c.watch) return;
+    DiagRow &row = gDiagRows[br][c.wide ? 1 : 0];
+    row.calls.fetch_add(1, std::memory_order_relaxed);
+    if (c.soft) row.soft.fetch_add(1, std::memory_order_relaxed);
+    if (c.solid) row.solid.fetch_add(1, std::memory_order_relaxed);
+    if (c.fromPrev) row.fromPrev.fetch_add(1, std::memory_order_relaxed);
+    if (c.fresh) row.fresh.fetch_add(1, std::memory_order_relaxed);
+    if (c.onStack) row.onStack.fetch_add(1, std::memory_order_relaxed);
+
+    std::lock_guard<std::mutex> lock(gDiagMutex);
+    if (gDiagCount >= DIAG_RING || (!c.soft && gDiagPlain >= 12)) return;
+    if (!c.soft) ++gDiagPlain;
+    char *out = gDiagRing[gDiagCount++];
+    int n = std::snprintf(out, DIAG_LINE, "%4lldms t%d %s %db %dx%d op%.2f %s%s%s%s%s%s%s",
+                          (nowNs() - (gDiagStrokeNs ? gDiagStrokeNs : (gDiagStrokeNs = nowNs()))) / 1000000LL, (int)gettid(), kBranchName[br],
+                          c.wide ? 16 : 8, c.cols, c.rows, c.opacity, c.over ? "over" : "copy",
+                          c.solid ? " solid" : " buf", c.hasMask ? (c.soft ? " m:soft" : " m:hard") : " nomask",
+                          c.fromPrev ? " fromPrev" : "", c.fresh ? " fresh" : "", c.onStack ? " stack" : "",
+                          c.drawing ? "" : " idle");
+    if (c.haveSample && n > 0 && n < DIAG_LINE) {
+        const int a[4] = {px8(c.samplePx, 0, c.wide), px8(c.samplePx, 1, c.wide), px8(c.samplePx, 2, c.wide), px8(c.samplePx, 3, c.wide)};
+        const float f = c.opacity * c.sampleMask / 255.0f;
+        const float sa = c.srcPx[3] / 255.0f, da = c.before[3] / 255.0f;
+        float t = 0;
+        if (c.over) { const float al = sa * f, oa = al + da * (1 - al); t = oa > 0 ? al / oa : 0; }
+        else { const float oa = da + (sa - da) * f; t = oa > 0 ? sa * f / oa : 0; }
+        t = clamp01f(t);
+        int gam[3], lin[3]; // R, G, B
+        for (int k = 0; k < 3; ++k) { // k = 0 is blue in memory
+            const float d = c.before[k] / 255.0f, s = c.srcPx[k] / 255.0f;
+            gam[2 - k] = (int)((d + (s - d) * t) * 255.0f + 0.5f);
+            lin[2 - k] = (int)(toSrgbF(toLin(d) + (toLin(s) - toLin(d)) * t) * 255.0f + 0.5f);
+        }
+        std::snprintf(out + n, DIAG_LINE - n, " | m%d t%.2f dst(%d,%d,%d,a%d) src(%d,%d,%d,a%d) got(%d,%d,%d) gamma(%d,%d,%d) linear(%d,%d,%d)",
+                      c.sampleMask, t, c.before[2], c.before[1], c.before[0], c.before[3],
+                      c.srcPx[2], c.srcPx[1], c.srcPx[0], c.srcPx[3], a[2], a[1], a[0],
+                      gam[0], gam[1], gam[2], lin[0], lin[1], lin[2]);
+    }
+}
+
+std::string diagText(bool clear) {
+    std::string out;
+    char line[320];
+    out += "calls per branch (8 bit / 16 bit): n soft solid fromPrev fresh onStack\n";
+    for (int b = 0; b < BR_COUNT; ++b) {
+        for (int w = 0; w < 2; ++w) {
+            DiagRow &r = gDiagRows[b][w];
+            const long long n = r.calls.load();
+            if (n == 0) continue;
+            std::snprintf(line, sizeof line, "%s %2db: %lld %lld %lld %lld %lld %lld\n", kBranchName[b], w ? 16 : 8, n,
+                          r.soft.load(), r.solid.load(), r.fromPrev.load(), r.fresh.load(), r.onStack.load());
+            out += line;
+            if (clear) {
+                r.calls = 0; r.soft = 0; r.solid = 0; r.fromPrev = 0; r.fresh = 0; r.onStack = 0;
+            }
+        }
+    }
+    std::snprintf(line, sizeof line, "edge status %d, mode %d, final writes via B %lld, via A %lld, new-engine steps %lld\n",
+                  gEdgeStatus.load(), gMode.load(), gFinalBlends.load(), gFinalViaA.load(), gNewSteps.load());
+    out += line;
+    std::lock_guard<std::mutex> lock(gDiagMutex);
+    out += "calls of the last stroke:\n";
+    for (int i = 0; i < gDiagCount; ++i) { out += gDiagRing[i]; out += '\n'; }
+    if (clear) { gDiagCount = 0; gDiagPlain = 0; gDiagStrokeNs = nowNs(); }
+    return out;
+}
+
 void hookedComposite(const void *self, uint8_t *dst, int dstStride,
                      const uint8_t *src, int srcStride,
                      const uint8_t *mask, int maskStride,
@@ -406,7 +574,20 @@ void hookedComposite(const void *self, uint8_t *dst, int dstStride,
         } else if (!allChannels(flags)) {
             gStats[LOCKED].fetch_add(1, std::memory_order_relaxed);
         } else {
-            pigmentBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+            DiagCall dc;
+            diagBegin(dc, true, kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+            // The write of a result this thread has just mixed, on an 8-bit canvas, is the final
+            // write of the dab. Fade it in linear light like hook B does, instead of mixing it again.
+            if (kind < OVER16 && dc.fresh && dc.fromPrev && gEdgeFix.load(std::memory_order_relaxed) &&
+                gFixFinalViaA.load(std::memory_order_relaxed) && gEdgeStatus.load() == 1) {
+                linearBlend8(kind == OVER, dst, dstStride, src, srcStride, mask, maskStride, rows, cols,
+                             clamp01f(opacity));
+                gFinalViaA.fetch_add(1, std::memory_order_relaxed);
+                diagEnd(dc, BR_A_LINEAR, dst, dstStride);
+            } else {
+                pigmentBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+                diagEnd(dc, BR_A_PIGMENT, dst, dstStride);
+            }
             return;
         }
     }
@@ -429,8 +610,6 @@ constexpr int VTABLE_SLOT = 2; // composite(ParameterInfo const &) is the third 
 struct VtEntry { void **vtable; VirtualFn original; };
 VtEntry gVt[16];
 int gVtCount = 0;
-std::atomic<int> gEdgeStatus{0}; // 0 not tried, 1 active, 2 Krita not ready, 3 layout check failed, 4 self-test failed
-std::atomic<long long> gFinalBlends{0}, gNewSteps{0};
 uintptr_t gSmudgeTextBegin = 0, gSmudgeTextEnd = 0;
 
 template <typename V> V readAt(const void *base, int offset) {
@@ -543,19 +722,31 @@ void hookedVirtual(const void *self, const void *params) {
     const Kind kind = classify(self);
     if (kind == BAD_FORMAT || kind == BAD_MODE) { original(self, params); return; }
 
-    const long long now = nowNs();
-    const bool fresh = now - tlLastPigmentNs < 100000000LL; // this thread just mixed a dab
-    const bool drawing = now < gActiveUntilNs.load(std::memory_order_relaxed);
+    DiagCall dc;
+    diagBegin(dc, false, kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+    const bool fresh = dc.fresh; // this thread just mixed a dab
+    const bool drawing = dc.drawing;
+    auto onStack = [&] { return dc.onStackKnown ? dc.onStack : smudgeOnStack(); };
     if (kind < OVER16) {
         // 8-bit write: the final write of a dab, or a blend step of the new engine.
-        if (!fresh && !(drawing && smudgeOnStack())) { original(self, params); return; }
+        if (!fresh && !(drawing && onStack())) {
+            original(self, params);
+            diagEnd(dc, BR_B_PASS, dst, dstStride);
+            return;
+        }
         linearBlend8(kind == OVER, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
         gFinalBlends.fetch_add(1, std::memory_order_relaxed);
+        diagEnd(dc, BR_B_LINEAR, dst, dstStride);
     } else {
         // 16-bit blend step: the legacy engine reaches those through the other hook, so this is the new engine.
-        if (fresh || !(drawing && smudgeOnStack())) { original(self, params); return; }
+        if (fresh || !(drawing && onStack())) {
+            original(self, params);
+            diagEnd(dc, BR_B_PASS, dst, dstStride);
+            return;
+        }
         pigmentBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
         gNewSteps.fetch_add(1, std::memory_order_relaxed);
+        diagEnd(dc, BR_B_PIGMENT, dst, dstStride);
     }
 }
 
@@ -817,5 +1008,20 @@ Java_com_reverie_paint_core_PigmentNative_nativeStat(JNIEnv *, jclass, jint whic
     if (which == 7) return (jlong)gFinalBlends.load();
     if (which == 8) return (jlong)gNewSteps.load();
     if (which == 9) return (jlong)gEdgeStatus.load();
+    if (which == 10) return (jlong)gFinalViaA.load();
     return which >= 0 && which < STATS ? (jlong)gStats[which].load() : 0;
+}
+
+// Text report of what the blend calls looked like (see the diagnostic section). clear: start a new report.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeDiagDump(JNIEnv *env, jclass, jboolean clear) {
+    const std::string text = diagText(clear == JNI_TRUE);
+    return env->NewStringUTF(text.c_str());
+}
+
+// Turns the diagnostic and the new-engine fix on or off (for comparing the two).
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeSetDebug(JNIEnv *, jclass, jboolean diag, jboolean fixFinalViaA) {
+    gDiagOn = diag == JNI_TRUE;
+    gFixFinalViaA = fixFinalViaA == JNI_TRUE;
 }

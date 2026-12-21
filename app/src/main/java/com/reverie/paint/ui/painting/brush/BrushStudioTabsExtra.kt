@@ -203,7 +203,7 @@ internal fun ColorTabContent(
                         R.string.brush_studio_smudge_pigment_diag,
                         com.reverie.paint.core.PigmentMixing.stat(0), com.reverie.paint.core.PigmentMixing.stat(1), com.reverie.paint.core.PigmentMixing.stat(2), com.reverie.paint.core.PigmentMixing.stat(3), seenFormat, seenMode,
                         com.reverie.paint.core.PigmentMixing.edgeStatusName(), com.reverie.paint.core.PigmentMixing.stat(7), com.reverie.paint.core.PigmentMixing.stat(8),
-                    )
+                    ) + com.reverie.paint.core.PigmentMixing.diagSummary()
                 } else {
                     null
                 }
