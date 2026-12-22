@@ -38,5 +38,8 @@ final class PigmentNative {
     /** diag: record the report. fixFinalViaA: fade the final writes of the new engine in linear light. Both start on. */
     static native void nativeSetDebug(boolean diag, boolean fixFinalViaA);
 
+    /** How dark the soft edge of a dab engine's pigment mix may get, 0..1 (see gEdgeDarkness in the hook). */
+    static native void nativeSetEdgeDarkness(float darkness);
+
     private PigmentNative() {}
 }

@@ -29,6 +29,8 @@ data class PigmentSettings(
     /** On: every stroke starts with the main colour. Off: a stroke starts with the colour the brush has become. */
     val preserveLoaded: Boolean = true,
     val dirtinessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentDirtiness"),
+    /** Dab engines: how dark the soft edge of a stroke may get. 1 = natural pigment darkness, 0 = never darker than the paint around it. */
+    val edgeDarkness: Float = 0.35f,
 )
 
 /** Pigment mixing for the Color Smudge engine, saved per brush. */
@@ -446,6 +448,7 @@ object PigmentMixing {
             on && edge,
             brushRgb,
         )
+        if (loaded) PigmentNative.nativeSetEdgeDarkness(s.edgeDarkness.coerceIn(0f, 1f))
     }
 
     private fun encodeDyn(d: DynamicOptionConfig) = JSONObject()
@@ -486,6 +489,7 @@ object PigmentMixing {
             .put("dirt", s.dirtiness.toDouble())
             .put("keepMain", s.preserveLoaded)
             .put("dynDirt", encodeDyn(s.dirtinessDynamics))
+            .put("edgeDark", s.edgeDarkness.toDouble())
     }
 
     private fun decode(o: JSONObject): PigmentSettings {
@@ -508,6 +512,7 @@ object PigmentMixing {
             dirtiness = o.optDouble("dirt", 0.0).toFloat().coerceIn(0f, 1f),
             preserveLoaded = o.optBoolean("keepMain", true), // the earlier "preserve" key meant something else
             dirtinessDynamics = decodeDyn(o.optJSONObject("dynDirt"), base.dirtinessDynamics),
+            edgeDarkness = o.optDouble("edgeDark", base.edgeDarkness.toDouble()).toFloat().coerceIn(0f, 1f),
         )
     }
 }

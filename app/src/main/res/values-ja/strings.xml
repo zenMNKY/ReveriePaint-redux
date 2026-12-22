@@ -4142,6 +4142,7 @@
     <string name="brush_studio_smudge_pigment_status">実際の顔料のように混色します。にじみ（Dulling）ブラシでは初期値でオンです。</string>
     <string name="brush_studio_pigment_dab_title">顔料ミキシング(実験的)</string>
     <string name="brush_studio_pigment_dab_status">各ダブを下の絵具と混ぜます。ビルドアップの描画モードが必要で、ウォッシュモードでは混ざりません。</string>
+    <string name="brush_studio_pigment_edge_darkness">エッジの暗さ</string>
     <string name="brush_studio_smudge_pigment_new_engine">「新しい混色エンジンを使う」がオンの間は使われません。</string>
     <string name="brush_studio_smudge_pigment_diag">新エンジン：ブレンド呼出 %1$d、混色 %2$d、他形式 %3$d、他モード %4$d。最初の未混色：%5$s / %6$s。エッジ補正：%7$s、最終書き込み %8$d、新エンジン手順 %9$d</string>
     <string name="brush_studio_smudge_wetness">ウェットネス</string>

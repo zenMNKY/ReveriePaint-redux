@@ -292,10 +292,20 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
     return out;
 }
 
+// Edge darkness of the dab engines, 0..1 (per brush). At the soft edge of a dab only part of the
+// paint covers the pixel, and for colours that mix dark (red into cyan or blue) the mix passes
+// through a dark middle: a ring around the stroke that is darker than the paint on either side.
+// The edge keeps its pigment colours but may not get darker than the darker of the canvas colour
+// and the colour at the full strength of the same dab, scaled by (1 - edge darkness): 1 leaves the
+// natural pigment darkness alone, 0 never lets an edge get darker than the darker side.
+std::atomic<float> gEdgeDarkness{0.35f};
+
+inline float lumaLin(const float lin[3]) { return 0.2126f * lin[0] + 0.7152f * lin[1] + 0.0722f * lin[2]; }
+
 template <typename M, typename T>
 void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
                const uint8_t *mask, int maskStride, int rows, int cols, float opacity,
-               bool brushPaint) {
+               bool brushPaint, float edgeLimit = 0.0f) {
     const float brightness = gBrightness.load(std::memory_order_relaxed);
     const float mixStrength = mixingStrength();
     const bool alphaFade = gAlphaFade.load(std::memory_order_relaxed);
@@ -304,7 +314,7 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
     // Colours closer than a quarter of an 8-bit step are averaged directly.
     const int close = sizeof(T) == 2 ? 64 : 0;
     uint64_t lastDst = ~0ull, lastSrc = ~0ull;
-    float lastT = -1.f, lastFade = -1.f;
+    float lastT = -1.f, lastFade = -1.f, lastFull = -1.f;
     T lastOut[3] = {0, 0, 0};
 
     for (int y = 0; y < rows; ++y) {
@@ -338,7 +348,19 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
             } else {
                 const float keep = alphaFade ? spectralBlendFactor(da) : 1.0f;
                 const uint64_t dk = keyOf(d), sk = keyOf(s);
-                if (dk != lastDst || sk != lastSrc || t != lastT || keep != lastFade) {
+                // The ratio the same dab would have at full alpha and without the mask (soft edges only).
+                float tFull = t;
+                if (edgeLimit > 0.0f && (sa < 0.999f || (m && m[x] < 255))) {
+                    if (over) {
+                        const float a2 = opacity, o2 = a2 + da * (1.f - a2);
+                        tFull = o2 > 0.f ? a2 / o2 : 1.f;
+                    } else {
+                        const float o2 = da + (1.f - da) * opacity;
+                        tFull = o2 > 0.f ? opacity / o2 : 1.f;
+                    }
+                    tFull = clamp01f(std::max(tFull, t));
+                }
+                if (dk != lastDst || sk != lastSrc || t != lastT || keep != lastFade || tFull != lastFull) {
                     float rgb[3];
                     typename M::State a = stateOf<M>(d); // copy: the next lookup may reuse the slot
                     M::mix(a, stateOf<M>(s), t, rgb, srcTint, mixStrength);
@@ -346,10 +368,28 @@ void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
                     const float sc[3] = {s[2] / MAX<T>, s[1] / MAX<T>, s[0] / MAX<T>};
                     if (keep < 1.0f) fadeToPlain(rgb, dc, sc, t, keep);
                     if (brightness > 0.0f) brighten(rgb, dc, sc, t, brightness);
+                    if (tFull > t + 1e-4f) { // soft edge: no ring darker than the paint around it
+                        float core[3] = {sc[0], sc[1], sc[2]};
+                        if (tFull < 0.9999f) {
+                            typename M::State a2 = stateOf<M>(d);
+                            M::mix(a2, stateOf<M>(s), tFull, core, srcTint, mixStrength);
+                            if (keep < 1.0f) fadeToPlain(core, dc, sc, tFull, keep);
+                            if (brightness > 0.0f) brighten(core, dc, sc, tFull, brightness);
+                        }
+                        const float ld[3] = {toLin(dc[0]), toLin(dc[1]), toLin(dc[2])};
+                        const float lc[3] = {toLin(core[0]), toLin(core[1]), toLin(core[2])};
+                        float lp[3] = {toLin(rgb[0]), toLin(rgb[1]), toLin(rgb[2])};
+                        const float allowed = std::min(lumaLin(ld), lumaLin(lc)) * edgeLimit;
+                        const float yp = lumaLin(lp);
+                        if (yp < allowed && yp > 1e-6f) {
+                            const float gain = std::min(4.0f, allowed / yp);
+                            for (int k = 0; k < 3; ++k) rgb[k] = toSrgbF(std::min(1.0f, lp[k] * gain));
+                        }
+                    }
                     lastOut[0] = channelOf<T>(rgb[2]);
                     lastOut[1] = channelOf<T>(rgb[1]);
                     lastOut[2] = channelOf<T>(rgb[0]);
-                    lastDst = dk; lastSrc = sk; lastT = t; lastFade = keep;
+                    lastDst = dk; lastSrc = sk; lastT = t; lastFade = keep; lastFull = tFull;
                 }
                 d[0] = lastOut[0]; d[1] = lastOut[1]; d[2] = lastOut[2];
             }
@@ -393,7 +433,7 @@ void pigmentBlend(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, in
                         : (const uint8_t *)applyDirt<uint8_t>(dst, dstStride, rows, cols, (const uint8_t *)src, paint8);
     }
     blend(kind == OVER || kind == OVER16, dst, dstStride, paintSrc, srcStride, mask,
-          maskStride, rows, cols, clamp01f(opacity), paint);
+          maskStride, rows, cols, clamp01f(opacity), paint, 0.0f);
     tlLastPigmentNs = nowNs();
 }
 
@@ -439,7 +479,7 @@ thread_local long long tlPrevBytes = 0;
 struct DiagCall {
     bool pathA = false, over = false, wide = false;
     int rows = 0, cols = 0;
-    float opacity = 0;
+    float opacity = 0, flow = 1.0f;
     bool solid = false, hasMask = false, soft = false, fromPrev = false, fresh = false, drawing = false;
     bool onStack = false, onStackKnown = false, watch = false;
     // one pixel from the soft part of the call
@@ -509,9 +549,9 @@ void diagEnd(DiagCall &c, Branch br, uint8_t *dst, int dstStride) {
     if (gDiagCount >= DIAG_RING || (!c.soft && gDiagPlain >= 12)) return;
     if (!c.soft) ++gDiagPlain;
     char *out = gDiagRing[gDiagCount++];
-    int n = std::snprintf(out, DIAG_LINE, "%4lldms t%d %s %db %dx%d op%.2f %s%s%s%s%s%s%s",
+    int n = std::snprintf(out, DIAG_LINE, "%4lldms t%d %s %db %dx%d op%.2f fl%.2f %s%s%s%s%s%s%s",
                           (nowNs() - (gDiagStrokeNs ? gDiagStrokeNs : (gDiagStrokeNs = nowNs()))) / 1000000LL, (int)gettid(), kBranchName[br],
-                          c.wide ? 16 : 8, c.cols, c.rows, c.opacity, c.over ? "over" : "copy",
+                          c.wide ? 16 : 8, c.cols, c.rows, c.opacity, c.flow, c.over ? "over" : "copy",
                           c.solid ? " solid" : " buf", c.hasMask ? (c.soft ? " m:soft" : " m:hard") : " nomask",
                           c.fromPrev ? " fromPrev" : "", c.fresh ? " fresh" : "", c.onStack ? " stack" : "",
                           c.drawing ? "" : " idle");
@@ -555,8 +595,8 @@ std::string diagText(bool clear) {
             }
         }
     }
-    std::snprintf(line, sizeof line, "edge status %d, mode %d, final writes via B %lld (16 bit %lld), via A %lld, new-engine steps %lld\n",
-                  gEdgeStatus.load(), gMode.load(), gFinalBlends.load(), gFinal16.load(), gFinalViaA.load(), gNewSteps.load());
+    std::snprintf(line, sizeof line, "edge darkness %.2f, edge status %d, mode %d, final writes via B %lld (16 bit %lld), via A %lld, new-engine steps %lld\n",
+                  gEdgeDarkness.load(), gEdgeStatus.load(), gMode.load(), gFinalBlends.load(), gFinal16.load(), gFinalViaA.load(), gNewSteps.load());
     out += line;
     out += dabDiagText(clear);
     std::lock_guard<std::mutex> lock(gDiagMutex);
@@ -656,8 +696,9 @@ bool smudgeOnStack() {
 // ---- Other painting engines (dab mode) -----------------------------------------------------
 // Those engines write each dab with the same virtual call. To tell a dab from layer compositing
 // the engine's code is looked for on the calling thread's stack: the separate engine libraries by
-// their code range, and the pixel brush (linked into libreverie_core.so, no exported symbols) by a
-// frame of that library near the top of the stack.
+// their code range, and the pixel brush (linked into libreverie_core.so, no exported name for the brush itself) by a
+// stroke frame of that library (ReverieCore::flushStrokeBatch / touchStroke*); a write made from
+// the layer compositing code (compositeLayersRange and friends) is never a dab.
 const char *const ENGINE_LIBS[] = {
     "libkritahairypaintop.so", "libkritasketchpaintop.so", "libkritaspraypaintop.so",
     "libkritaparticlepaintop.so", "libkritahatchingpaintop.so", "libkritacurvepaintop.so",
@@ -670,7 +711,6 @@ CodeRange gEngineRanges[MAX_ENGINE_RANGES];
 std::atomic<int> gEngineRangeCount{0};
 uintptr_t gCoreBegin = 0, gCoreEnd = 0;
 std::atomic<long long> gEngineScanNs{0};
-std::atomic<int> gDabCoreDepth{14}; // how close to the top of the stack the core library's frame must be
 
 int collectEngineLibs(struct dl_phdr_info *info, size_t, void *) {
     if (!info->dlpi_name) return 0;
@@ -705,7 +745,28 @@ void refreshEngineRanges() {
     dl_iterate_phdr(collectEngineLibs, nullptr);
 }
 
-enum StackKind : unsigned { SK_SMUDGE = 1, SK_ENGINE = 2, SK_CORE_NEAR = 4, SK_CORE_ANY = 8 };
+enum StackKind : unsigned { SK_SMUDGE = 1, SK_ENGINE = 2, SK_STROKE = 4, SK_COMPOSITE = 8 };
+
+// Names of exported functions of the core library, looked up once per return address and thread.
+struct IpFlags { uintptr_t ip = 0; unsigned flags = 0; };
+thread_local IpFlags tlIpCache[256];
+
+unsigned coreFrameFlags(uintptr_t ip) {
+    IpFlags &e = tlIpCache[(ip >> 2) & 255];
+    if (e.ip == ip) return e.flags;
+    unsigned flags = 0;
+    Dl_info info;
+    if (dladdr((void *)ip, &info) && info.dli_sname) {
+        const char *n = info.dli_sname;
+        if (std::strstr(n, "flushStrokeBatch") || std::strstr(n, "touchStroke")) flags |= SK_STROKE;
+        if (std::strstr(n, "compositeLayers") || std::strstr(n, "compositeDirty") ||
+            std::strstr(n, "beginTileFrame") || std::strstr(n, "bakeStaticUnderlay"))
+            flags |= SK_COMPOSITE;
+    }
+    e.ip = ip;
+    e.flags = flags;
+    return flags;
+}
 
 struct StackScan { unsigned kinds = 0; int depth = 0; };
 
@@ -716,10 +777,7 @@ _Unwind_Reason_Code scanStep(struct _Unwind_Context *context, void *arg) {
     const int n = gEngineRangeCount.load(std::memory_order_relaxed);
     for (int i = 0; i < n; ++i)
         if (ip >= gEngineRanges[i].begin && ip < gEngineRanges[i].end) { s->kinds |= SK_ENGINE; return _URC_END_OF_STACK; }
-    if (gCoreEnd != 0 && ip >= gCoreBegin && ip < gCoreEnd) {
-        s->kinds |= SK_CORE_ANY;
-        if (s->depth <= gDabCoreDepth.load(std::memory_order_relaxed)) s->kinds |= SK_CORE_NEAR;
-    }
+    if (gCoreEnd != 0 && ip >= gCoreBegin && ip < gCoreEnd) s->kinds |= coreFrameFlags(ip);
     return ++s->depth > 40 ? _URC_END_OF_STACK : _URC_NO_REASON;
 }
 
@@ -733,7 +791,7 @@ unsigned stackKinds() {
 // better from a report. Names are cut to fit.
 std::mutex gProbeMutex;
 std::string gProbeText;
-int gProbeCount = 0;
+int gProbeCount = 0, gProbeSkipped = 0;
 
 struct ProbeScan { std::string *out; int depth; };
 _Unwind_Reason_Code probeStep(struct _Unwind_Context *context, void *arg) {
@@ -741,22 +799,25 @@ _Unwind_Reason_Code probeStep(struct _Unwind_Context *context, void *arg) {
     const uintptr_t ip = (uintptr_t)_Unwind_GetIP(context);
     Dl_info info;
     char line[96];
+    if (p->depth < 3) { ++p->depth; return _URC_NO_REASON; } // the hook and the blit itself
     if (dladdr((void *)ip, &info) && info.dli_fname) {
         const char *base = std::strrchr(info.dli_fname, '/');
         base = base ? base + 1 : info.dli_fname;
-        if (info.dli_sname) std::snprintf(line, sizeof line, " %d:%s:%.44s", p->depth, base, info.dli_sname);
+        if (info.dli_sname) std::snprintf(line, sizeof line, " %d:%s:%.36s", p->depth, base, info.dli_sname);
         else std::snprintf(line, sizeof line, " %d:%s+%lx", p->depth, base, (unsigned long)(ip - (uintptr_t)info.dli_fbase));
     } else std::snprintf(line, sizeof line, " %d:?", p->depth);
     *p->out += line;
-    return ++p->depth > 16 ? _URC_END_OF_STACK : _URC_NO_REASON;
+    return ++p->depth > 14 ? _URC_END_OF_STACK : _URC_NO_REASON;
 }
 
-void probeStack(int rows, int cols, unsigned kinds) {
+// What a write looked like and whether it was taken for a dab: two of each are kept per report.
+void probeStack(int rows, int cols, unsigned kinds, bool accepted) {
     std::lock_guard<std::mutex> lock(gProbeMutex);
-    if (gProbeCount >= 5) return;
-    ++gProbeCount;
-    char head[64];
-    std::snprintf(head, sizeof head, "probe %dx%d kinds=%u:", cols, rows, kinds);
+    int &count = accepted ? gProbeCount : gProbeSkipped;
+    if (count >= 2) return;
+    ++count;
+    char head[72];
+    std::snprintf(head, sizeof head, "%s %dx%d kinds=%u:", accepted ? "dab" : "skip", cols, rows, kinds);
     std::string text = head;
     ProbeScan scan{&text, 0};
     _Unwind_Backtrace(probeStep, &scan);
@@ -786,7 +847,7 @@ std::atomic<long long> gDabMixed{0};
 // The dab-mode part of the report: what was mixed, which blend ids were written, what stacks looked like.
 std::string dabDiagText(bool clear) {
     std::string out;
-    if (gDabMixed.load() == 0 && gProbeCount == 0) return out;
+    if (gDabMixed.load() == 0 && gProbeCount == 0 && gProbeSkipped == 0) return out;
     char line[160];
     std::snprintf(line, sizeof line, "dab mode: %lld mixed, engine ranges %d, core lib %s\n", gDabMixed.load(),
                   gEngineRangeCount.load(), gCoreEnd ? "found" : "missing");
@@ -804,7 +865,7 @@ std::string dabDiagText(bool clear) {
     out += "\n";
     std::lock_guard<std::mutex> pl(gProbeMutex);
     out += gProbeText;
-    if (clear) { gProbeText.clear(); gProbeCount = 0; gDabMixed = 0; }
+    if (clear) { gProbeText.clear(); gProbeCount = 0; gProbeSkipped = 0; gDabMixed = 0; }
     return out;
 }
 
@@ -999,7 +1060,7 @@ void dabBlendT(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int s
         useStride = cols * 4 * (int)sizeof(T);
     }
     blendRect<InkModel, T>(over, dst, dstStride, (const uint8_t *)useSrc, useStride, mask, maskStride, rows, cols,
-                           clamp01f(opacity), true);
+                           clamp01f(opacity), true, 1.0f - clamp01f(gEdgeDarkness.load(std::memory_order_relaxed)));
 }
 
 void dabBlend(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
@@ -1034,23 +1095,28 @@ void hookedVirtual(const void *self, const void *params) {
     const Kind kind = classify(self);
     const bool dabMode = gMode.load(std::memory_order_relaxed) == MODE_DAB;
     if (dabMode) {
+        // Krita's own blend multiplies opacity by flow (ParameterInfo.flow follows opacity); so do we.
+        const float flowField = readAt<float>(params, PI_OPACITY + 4);
+        const float flow = flowField > 0.0f && flowField <= 1.0001f ? flowField : 1.0f;
+        const float dabOpacity = opacity * flow;
         const bool drawing = nowNs() < gActiveUntilNs.load(std::memory_order_relaxed);
         if (drawing) noteOp(kind == OVER || kind == OVER16 ? 0x6c616d726f6eLL /* "normal" */
                             : kind == COPY || kind == COPY16 ? 0x79706f63LL /* "copy" */
                             : gId ? pack(gId(self)) : 0);
         if (kind == BAD_FORMAT || kind == BAD_MODE || !drawing) { original(self, params); return; }
         DiagCall dc;
-        diagBegin(dc, false, kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+        diagBegin(dc, false, kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, dabOpacity);
+        dc.flow = flow;
         const unsigned sk = stackKinds();
-        if (gDiagOn.load(std::memory_order_relaxed) && rows * cols <= 1024 * 1024) probeStack(rows, cols, sk);
-        const bool engine = (sk & SK_ENGINE) || (sk & SK_CORE_NEAR);
+        const bool engine = ((sk & SK_ENGINE) || (sk & SK_STROKE)) && !(sk & SK_COMPOSITE);
+        if (gDiagOn.load(std::memory_order_relaxed) && rows * cols <= 1024 * 1024) probeStack(rows, cols, sk, engine);
         dc.onStack = engine; dc.onStackKnown = true;
         if (!engine) {
             original(self, params);
             diagEnd(dc, BR_B_DABPASS, dst, dstStride);
             return;
         }
-        dabBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, opacity);
+        dabBlend(kind, dst, dstStride, src, srcStride, mask, maskStride, rows, cols, dabOpacity);
         diagEnd(dc, BR_B_DAB, dst, dstStride);
         return;
     }
@@ -1371,4 +1437,10 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeSetDebug(JNIEnv *, jclass, jboolean diag, jboolean fixFinalViaA) {
     gDiagOn = diag == JNI_TRUE;
     gFixFinalViaA = fixFinalViaA == JNI_TRUE;
+}
+
+// How dark the soft edge of a dab engine's pigment mix may get, 0..1 (see gEdgeDarkness).
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeSetEdgeDarkness(JNIEnv *, jclass, jfloat darkness) {
+    gEdgeDarkness = darkness;
 }

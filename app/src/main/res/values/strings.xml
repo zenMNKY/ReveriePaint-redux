@@ -2075,6 +2075,7 @@
     <string name="brush_studio_smudge_pigment_status">Mixes paint like real pigment. On by default for Dulling brushes.</string>
     <string name="brush_studio_pigment_dab_title">Pigment Mixing (experimental)</string>
     <string name="brush_studio_pigment_dab_status">Mixes each dab with the paint under it. Needs Build-up painting mode; Wash mode is not mixed.</string>
+    <string name="brush_studio_pigment_edge_darkness">Edge Darkness</string>
     <string name="brush_studio_smudge_pigment_new_engine">Not used while "Use New Smudge Engine" is on.</string>
     <string name="brush_studio_smudge_pigment_diag">New engine: %1$d blend calls, %2$d mixed, %3$d other format, %4$d other mode. First not mixed: %5$s / %6$s. Edge fix: %7$s, %8$d final writes, %9$d new-engine steps</string>
     <string name="brush_studio_smudge_wetness">Wetness</string>

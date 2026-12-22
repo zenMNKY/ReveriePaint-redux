@@ -1363,5 +1363,18 @@ private fun PigmentControls(
         ) {
             com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(preserveLoaded = it) }
         }
+        if (dab) {
+            StudioSliderItem(
+                label = stringResource(R.string.brush_studio_pigment_edge_darkness),
+                value = pigmentSettings.edgeDarkness.toDouble(),
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { v ->
+                com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(edgeDarkness = v.toFloat()) }
+            }
+        }
     }
 }

@@ -4137,6 +4137,7 @@
     <string name="brush_studio_smudge_pigment_status">像真實顏料一樣混色。鈍化筆刷預設開啟。</string>
     <string name="brush_studio_pigment_dab_title">顏料混合(實驗性)</string>
     <string name="brush_studio_pigment_dab_status">讓每一筆落點與下方顏料混合。需要「疊加」繪畫模式；「渲染」模式不會混合。</string>
+    <string name="brush_studio_pigment_edge_darkness">邊緣暗度</string>
     <string name="brush_studio_smudge_pigment_new_engine">開啟「使用新塗抹引擎」時不生效。</string>
     <string name="brush_studio_smudge_pigment_diag">新引擎：混合呼叫 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首個未混色：%5$s / %6$s。邊緣修復：%7$s，最終寫入 %8$d，新引擎步驟 %9$d</string>
     <string name="brush_studio_smudge_wetness">濕潤度</string>
