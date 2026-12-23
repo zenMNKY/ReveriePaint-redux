@@ -246,9 +246,11 @@ struct Carry {
 };
 Carry gCarry;
 
-// How far the loaded colour drifts towards the canvas colour in one dab, for a dirty strength 0..1.
+// How far the loaded colour drifts towards the canvas colour in one dab, for a dirty strength 0..1:
+// gradually at a low strength, within a few dabs at the maximum (never at once, or the brush would
+// paint the colour that is already there and nothing would show).
 inline float driftRate(float amount) {
-    return amount <= 0.0f ? 0.0f : 0.015f + 0.985f * std::min(1.0f, amount) * std::min(1.0f, amount);
+    return amount <= 0.0f ? 0.0f : 0.2f * std::min(1.0f, amount);
 }
 
 // Average colour of a dab buffer, weighted by alpha, as the colour the brush ends the dab with.
@@ -279,10 +281,18 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
     float amount = gDirtiness.load(std::memory_order_relaxed);
     amount *= gFactorDirt.load(std::memory_order_relaxed);
     float load[3] = {0, 0, 0};
-    bool loaded;
+    bool loaded = false;
     {
         std::lock_guard<std::mutex> lock(gDirtMutex);
         if (amount > 0.0f) {
+            // This dab is painted with the colour the brush has now; what it picks up from the canvas
+            // under it only changes the colour of the dabs that follow.
+            const float cur[3] = {gLoaded.valid ? gLoaded.rgb[0] : paint[2] / MAX<T>,
+                                  gLoaded.valid ? gLoaded.rgb[1] : paint[1] / MAX<T>,
+                                  gLoaded.valid ? gLoaded.rgb[2] : paint[0] / MAX<T>};
+            for (int k = 0; k < 3; ++k) { load[k] = cur[k]; gLoaded.rgb[k] = cur[k]; }
+            gLoaded.valid = true;
+            loaded = true;
             // Average colour of the canvas under the brush, weighted by alpha.
             float sum[3] = {0, 0, 0}, sumA = 0;
             const int stepY = std::max(1, rows / 8), stepX = std::max(1, cols / 8);
@@ -296,18 +306,15 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
             }
             if (sumA > 0.0f) {
                 const float c[3] = {sum[0] / sumA, sum[1] / sumA, sum[2] / sumA};
-                if (!gLoaded.valid) { // the brush starts out with the main colour
-                    gLoaded.rgb[0] = paint[2] / MAX<T>; gLoaded.rgb[1] = paint[1] / MAX<T>; gLoaded.rgb[2] = paint[0] / MAX<T>;
-                    gLoaded.valid = true;
-                }
                 float mixed[3];
-                InkModel::mix(InkModel::encode(gLoaded.rgb[0], gLoaded.rgb[1], gLoaded.rgb[2]),
-                              InkModel::encode(c[0], c[1], c[2]), driftRate(amount), mixed, 1.0f, mixingStrength());
+                InkModel::mix(InkModel::encode(cur[0], cur[1], cur[2]), InkModel::encode(c[0], c[1], c[2]),
+                              driftRate(amount), mixed, 1.0f, mixingStrength());
                 for (int k = 0; k < 3; ++k) gLoaded.rgb[k] = mixed[k];
             }
+        } else if (gLoaded.valid) { // carried from the last stroke (clean reload off), no further pick-up
+            loaded = true;
+            for (int k = 0; k < 3; ++k) load[k] = gLoaded.rgb[k];
         }
-        loaded = gLoaded.valid;
-        for (int k = 0; k < 3; ++k) load[k] = gLoaded.rgb[k];
     }
     if (!loaded) return paint;
     // The loaded colour contaminates the picked-up colour (dst), mixed with the pigment method.
