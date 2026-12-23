@@ -176,15 +176,6 @@ internal fun ColorTabContent(
         it.first.equals(vm.brushColorSourceType, ignoreCase = true)
     }?.second ?: R.string.brush_studio_color_src_plain
 
-    // Pigment mixing for the engines that write dabs onto the layer (experimental).
-    if (com.reverie.paint.core.PigmentMixing.engineOf(vm.brushPaintOpId) == com.reverie.paint.core.PigmentMixing.Engine.DAB) {
-        StudioGroupCard(stringResource(R.string.brush_studio_pigment_dab_title)) {
-            Column {
-                PigmentControls(vm, cardBg, borderCol, textMain, textSub)
-            }
-        }
-    }
-
     // 2. ColorSmudge 混色涂抹引擎全量参数
     StudioGroupCard(stringResource(R.string.brush_studio_color_smudge_title)) {
         StudioGated(studioGateReason(vm, ControlId.SMUDGE_LENGTH), textSub) {
@@ -1222,7 +1213,7 @@ internal fun PresetTabContent(
     }
 }
 
-/** The pigment controls of the current brush: the switch and its sliders. Shared by Colour Smudge and the dab engines. */
+/** The pigment controls of the current brush: the switch and its sliders. Used by the Colour Smudge card. */
 @Composable
 private fun PigmentControls(
     vm: PaintViewModel,
@@ -1233,13 +1224,10 @@ private fun PigmentControls(
 ) {
     val pigmentContext = androidx.compose.ui.platform.LocalContext.current
     val pigmentBrushId = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }?.id
-    val dab = com.reverie.paint.core.PigmentMixing.engineOf(vm.brushPaintOpId) == com.reverie.paint.core.PigmentMixing.Engine.DAB
     val pigmentSettings = com.reverie.paint.core.PigmentMixing.settingsFor(pigmentBrushId)
     val pigmentOn = com.reverie.paint.core.PigmentMixing.isOn(pigmentBrushId, vm.brushSmudgeMode == 1)
     // With the new smudge engine, show what the blend calls look like so we can see where they end up.
-    val pigmentDiag = if (com.reverie.paint.core.PigmentMixing.SHOW_DIAGNOSTICS && pigmentOn && dab) {
-        stringResource(R.string.brush_studio_pigment_dab_status) + com.reverie.paint.core.PigmentMixing.diagSummary()
-    } else if (com.reverie.paint.core.PigmentMixing.SHOW_DIAGNOSTICS && vm.brushSmudgeUseNewEngine && pigmentOn) {
+    val pigmentDiag = if (com.reverie.paint.core.PigmentMixing.SHOW_DIAGNOSTICS && vm.brushSmudgeUseNewEngine && pigmentOn) {
         val (seenFormat, seenMode) = com.reverie.paint.core.PigmentMixing.rejectedNames()
         stringResource(
             R.string.brush_studio_smudge_pigment_diag,
@@ -1254,9 +1242,7 @@ private fun PigmentControls(
         checked = pigmentOn,
         textMain = textMain,
         subtitle = pigmentDiag ?: stringResource(
-            if (dab && com.reverie.paint.core.PigmentMixing.available) {
-                R.string.brush_studio_pigment_dab_status
-            } else if (com.reverie.paint.core.PigmentMixing.available) {
+            if (com.reverie.paint.core.PigmentMixing.available) {
                 R.string.brush_studio_smudge_pigment_status
             } else {
                 R.string.brush_studio_smudge_pigment_unavailable
@@ -1373,19 +1359,6 @@ private fun PigmentControls(
             subtitle = stringResource(R.string.brush_studio_smudge_preserve_status),
         ) {
             com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(preserveLoaded = it) }
-        }
-        if (dab) {
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_pigment_edge_darkness),
-                value = pigmentSettings.edgeDarkness.toDouble(),
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { v ->
-                com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { it.copy(edgeDarkness = v.toFloat()) }
-            }
         }
     }
 }
