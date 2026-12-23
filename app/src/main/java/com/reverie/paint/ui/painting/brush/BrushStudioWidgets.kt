@@ -203,6 +203,30 @@ internal fun StudioGated(reason: String?, textSub: Color, content: @Composable (
     }
 }
 
+/** Greys out controls that have no effect with the current settings (like Krita does) and blocks touches on them. */
+@Composable
+internal fun StudioDimmed(dimmed: Boolean, content: @Composable () -> Unit) {
+    if (!dimmed) {
+        content()
+        return
+    }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0.38f }) { content() }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                        }
+                    }
+                },
+        )
+    }
+}
+
 @Composable
 internal fun StudioSwitchItem(
     label: String,

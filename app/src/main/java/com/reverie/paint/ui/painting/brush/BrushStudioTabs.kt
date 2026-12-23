@@ -669,7 +669,7 @@ internal fun StrokeTabContent(
             checked = vm.brushAirbrush,
             textMain = textMain,
         ) { vm.updateBrushAirbrush(it) }
-        if (vm.brushAirbrush) {
+        StudioDimmed(!vm.brushAirbrush) {
             StudioSliderItem(
                 label = stringResource(R.string.brush_studio_dynamics_airbrush_rate),
                 value = vm.brushAirbrushRate,
@@ -709,7 +709,7 @@ internal fun DynamicsTabContent(
             lineHeight = 14.sp,
         )
 
-        if (vm.brushPressureEnabled) {
+        StudioDimmed(!vm.brushPressureEnabled) {
             val curves = listOf(
                 0 to R.string.brush_studio_press_linear,
                 1 to R.string.brush_studio_press_soft,

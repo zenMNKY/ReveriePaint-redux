@@ -90,7 +90,8 @@ fun BrushStudioPage(
     val brushDeletedToast = stringResource(R.string.brush_studio_toast_deleted)
     val revertToast = stringResource(R.string.brush_studio_revert_toast)
     val preset = vm.brushPresets.firstOrNull { it.index == presetIndex }
-    var selectedTab by remember { mutableStateOf(StudioTab.GENERAL) }
+    var selectedTab by remember { mutableStateOf(BrushStudioSession.lastTab) }
+    LaunchedEffect(selectedTab) { BrushStudioSession.lastTab = selectedTab }
     var showMenu by remember { mutableStateOf(false) }
     var showNewBrushDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -750,4 +751,9 @@ fun BrushStudioPage(
             )
         }
     }
+}
+
+/** What Brush Studio keeps while the app runs, so reopening it returns to the tab last used. Not saved to disk. */
+internal object BrushStudioSession {
+    var lastTab: StudioTab = StudioTab.GENERAL
 }

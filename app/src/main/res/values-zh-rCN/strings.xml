@@ -914,10 +914,10 @@
     <string name="shortcut_def_pigment_richness_dec">减小浓郁度</string>
     <string name="shortcut_def_pigment_dirty_inc">增大脏笔</string>
     <string name="shortcut_def_pigment_dirty_dec">减小脏笔</string>
-    <string name="shortcut_def_pigment_preserve_toggle">切换保留载入颜色</string>
+    <string name="shortcut_def_pigment_preserve_toggle">切换洁净重载</string>
     <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
-    <string name="shortcut_toast_preserve_on">保留载入颜色已开启</string>
-    <string name="shortcut_toast_preserve_off">保留载入颜色已关闭</string>
+    <string name="shortcut_toast_preserve_on">洁净重载已开启</string>
+    <string name="shortcut_toast_preserve_off">洁净重载已关闭</string>
     <string name="shortcut_def_brush_prev_preset">上一笔刷预设</string>
     <string name="shortcut_def_brush_next_preset">下一笔刷预设</string>
     <string name="shortcut_def_reset_colors">恢复默认颜色</string>
@@ -2071,8 +2071,11 @@
     <string name="brush_studio_color_darken">变暗系数 (Darken)</string>
     <string name="brush_studio_smudge_smear_alpha">涂抹透明通道 (Smear Alpha)</string>
     <string name="brush_studio_smudge_overlay_mode">采样全部图层 (Overlay Mode)</string>
-    <string name="brush_studio_smudge_pigment">颜料</string>
+    <string name="brush_studio_smudge_pigment">真实颜料</string>
     <string name="brush_studio_smudge_pigment_status">像真实颜料一样混色。钝化笔刷默认开启。</string>
+    <string name="brush_studio_pigment_dab_title">颜料混合(实验性)</string>
+    <string name="brush_studio_pigment_dab_status">让每一笔落点与下方颜料混合。需要“叠加”绘画模式；“渲染”模式不会混合。</string>
+    <string name="brush_studio_pigment_edge_darkness">边缘暗度</string>
     <string name="brush_studio_smudge_pigment_new_engine">开启“使用新涂抹引擎”时不生效。</string>
     <string name="brush_studio_smudge_pigment_diag">新引擎：混合调用 %1$d，已混色 %2$d，其他格式 %3$d，其他模式 %4$d。首个未混色：%5$s / %6$s。边缘修复：%7$s，最终写入 %8$d，新引擎步骤 %9$d</string>
     <string name="brush_studio_smudge_wetness">湿润度</string>
@@ -2080,8 +2083,8 @@
     <string name="brush_studio_dyn_wetness">湿润度动态</string>
     <string name="brush_studio_dyn_richness">浓郁度动态</string>
     <string name="brush_studio_smudge_dirty">脏笔</string>
-    <string name="brush_studio_smudge_preserve">保留载入颜色</string>
-    <string name="brush_studio_smudge_preserve_status">开启：每笔都从主色重新开始。关闭：笔画从笔刷已变成的颜色开始。</string>
+    <string name="brush_studio_smudge_preserve">洁净重载</string>
+    <string name="brush_studio_smudge_preserve_status">开启：每一笔都用主色的干净颜料重新开始。关闭：笔刷保持脏污，下一笔延续笔刷已沾染的颜色。</string>
     <string name="brush_studio_dyn_dirty">脏笔动态</string>
     <string name="brush_studio_smudge_edgefix">边缘修复（测试）</string>
     <string name="brush_studio_smudge_edgefix_status">在线性光下混合笔触边缘，消除深色边缘，并让颜料混色支持新涂抹引擎。对所有笔刷生效。</string>
@@ -3950,6 +3953,7 @@
     <string name="backup_error_restore_extra">恢复附加元数据失败: %s</string>
     <string name="backup_error_restore_brush_ids">恢复笔刷 id 表失败: %s</string>
     <string name="backup_error_restore_brush_overrides">恢复笔刷调参覆盖失败: %s</string>
+    <string name="backup_error_restore_brush_pigment">恢复笔刷颜料混合设置失败: %s</string>
     <string name="backup_error_restore_brush_groups">恢复笔刷分组失败: %s</string>
     <string name="backup_error_verify">校验失败: %s</string>
     <string name="backup_error_invalid_manifest">非法的 ReveriePaint 备份文件: 缺少 manifest.json</string>

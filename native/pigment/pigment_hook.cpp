@@ -233,17 +233,23 @@ struct Loaded { bool valid = false; float rgb[3] = {0, 0, 0}; };
 Loaded gLoaded;
 std::mutex gDirtMutex;
 
-// "Preserve loaded" off. The colour of the last dab of a stroke (what the brush has become) is carried
-// into the next stroke: that stroke is painted with it, and its first dabs are heavily contaminated
-// with it, fading over the following dabs.
-constexpr float CARRY_START = 0.9f, CARRY_DECAY = 0.9f;
+// The dirty brush works like Paintstorm Studio's dirty mode. The brush has a loaded colour (gLoaded): it
+// is what it paints with, and with every dab it drifts towards the colour of the canvas under the brush,
+// slowly at a low dirty strength and at once at the maximum. "Clean reload" starts every stroke with the
+// main colour again; without it the stroke carries on with the colour the last dab of the previous stroke
+// ended with, for as long as the colour is not changed. The loaded colour also contaminates the picked-up
+// colour of every dab (so it shows through Dulling too), at this weight:
+constexpr float LOAD_WEIGHT = 0.65f;
 struct Carry {
     bool lastValid = false;
     float last[3] = {0, 0, 0};  // colour of the latest dab
-    float rgb[3] = {0, 0, 0};   // colour being carried into the running stroke
-    float weight = 0.0f;        // how strongly it still contaminates the dabs
 };
 Carry gCarry;
+
+// How far the loaded colour drifts towards the canvas colour in one dab, for a dirty strength 0..1.
+inline float driftRate(float amount) {
+    return amount <= 0.0f ? 0.0f : 0.015f + 0.985f * std::min(1.0f, amount) * std::min(1.0f, amount);
+}
 
 // Average colour of a dab buffer, weighted by alpha, as the colour the brush ends the dab with.
 template <typename T>
@@ -272,18 +278,10 @@ template <typename T>
 const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *paint, T out[4]) {
     float amount = gDirtiness.load(std::memory_order_relaxed);
     amount *= gFactorDirt.load(std::memory_order_relaxed);
-    float weight = 0.0f, dirtRgb[3] = {0, 0, 0}, loadedRgb[3] = {0, 0, 0}, carryRgb[3] = {0, 0, 0};
-    float carryW = 0.0f;
-    bool useLoaded;
+    float load[3] = {0, 0, 0};
+    bool loaded;
     {
         std::lock_guard<std::mutex> lock(gDirtMutex);
-        if (gCarry.weight >= 0.02f) { // the colour carried over from the last stroke
-            carryW = gCarry.weight;
-            for (int k = 0; k < 3; ++k) carryRgb[k] = gCarry.rgb[k];
-            gCarry.weight *= CARRY_DECAY;
-        } else {
-            gCarry.weight = 0.0f;
-        }
         if (amount > 0.0f) {
             // Average colour of the canvas under the brush, weighted by alpha.
             float sum[3] = {0, 0, 0}, sumA = 0;
@@ -298,42 +296,34 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
             }
             if (sumA > 0.0f) {
                 const float c[3] = {sum[0] / sumA, sum[1] / sumA, sum[2] / sumA};
-                if (gDirt.weight < 0.001f) {
-                    for (int k = 0; k < 3; ++k) gDirt.rgb[k] = c[k];
-                } else {
-                    float mixed[3];
-                    InkModel::mix(InkModel::encode(gDirt.rgb[0], gDirt.rgb[1], gDirt.rgb[2]),
-                                  InkModel::encode(c[0], c[1], c[2]), 0.25f, mixed, 1.0f, mixingStrength());
-                    for (int k = 0; k < 3; ++k) gDirt.rgb[k] = mixed[k];
+                if (!gLoaded.valid) { // the brush starts out with the main colour
+                    gLoaded.rgb[0] = paint[2] / MAX<T>; gLoaded.rgb[1] = paint[1] / MAX<T>; gLoaded.rgb[2] = paint[0] / MAX<T>;
+                    gLoaded.valid = true;
                 }
-                gDirt.weight += (1.0f - gDirt.weight) * std::min(1.0f, amount) * 0.15f;
+                float mixed[3];
+                InkModel::mix(InkModel::encode(gLoaded.rgb[0], gLoaded.rgb[1], gLoaded.rgb[2]),
+                              InkModel::encode(c[0], c[1], c[2]), driftRate(amount), mixed, 1.0f, mixingStrength());
+                for (int k = 0; k < 3; ++k) gLoaded.rgb[k] = mixed[k];
             }
-            weight = gDirt.weight;
-            for (int k = 0; k < 3; ++k) dirtRgb[k] = gDirt.rgb[k];
         }
-        for (int k = 0; k < 3; ++k) loadedRgb[k] = gLoaded.rgb[k];
-        useLoaded = gLoaded.valid;
+        loaded = gLoaded.valid;
+        for (int k = 0; k < 3; ++k) load[k] = gLoaded.rgb[k];
     }
-    // The carried colour, then the dirt, contaminate the picked-up colour (dst), mixed with the pigment method.
+    if (!loaded) return paint;
+    // The loaded colour contaminates the picked-up colour (dst), mixed with the pigment method.
+    const typename InkModel::State contaminant = InkModel::encode(load[0], load[1], load[2]);
     const float strength = mixingStrength();
-    for (int pass = 0; pass < 2; ++pass) {
-        const float w = pass == 0 ? carryW : (weight >= 0.003f ? weight : 0.0f);
-        if (w <= 0.0f) continue;
-        const float *rgbIn = pass == 0 ? carryRgb : dirtRgb;
-        const typename InkModel::State contaminant = InkModel::encode(rgbIn[0], rgbIn[1], rgbIn[2]);
-        for (int y = 0; y < rows; ++y) {
-            T *p = (T *)(dst + (ptrdiff_t)y * dstStride);
-            for (int x = 0; x < cols; ++x) {
-                T *px = p + x * 4;
-                if (px[3] == 0) continue;
-                float rgb[3];
-                InkModel::mix(stateOf<InkModel>(px), contaminant, w, rgb, 1.0f, strength);
-                px[2] = channelOf<T>(rgb[0]); px[1] = channelOf<T>(rgb[1]); px[0] = channelOf<T>(rgb[2]);
-            }
+    for (int y = 0; y < rows; ++y) {
+        T *p = (T *)(dst + (ptrdiff_t)y * dstStride);
+        for (int x = 0; x < cols; ++x) {
+            T *px = p + x * 4;
+            if (px[3] == 0) continue;
+            float rgb[3];
+            InkModel::mix(stateOf<InkModel>(px), contaminant, LOAD_WEIGHT, rgb, 1.0f, strength);
+            px[2] = channelOf<T>(rgb[0]); px[1] = channelOf<T>(rgb[1]); px[0] = channelOf<T>(rgb[2]);
         }
     }
-    if (!useLoaded) return paint;
-    out[2] = channelOf<T>(loadedRgb[0]); out[1] = channelOf<T>(loadedRgb[1]); out[0] = channelOf<T>(loadedRgb[2]);
+    out[2] = channelOf<T>(load[0]); out[1] = channelOf<T>(load[1]); out[0] = channelOf<T>(load[2]);
     out[3] = paint[3];
     return out;
 }
@@ -1490,8 +1480,8 @@ Java_com_reverie_paint_core_PigmentNative_nativeCleanBrush(JNIEnv *, jclass) {
     gCarry = Carry();
 }
 
-// A new stroke begins. With "preserve loaded" the brush is loaded with the main colour again;
-// without it, the stroke starts with the colour the last dab of the previous stroke ended with.
+// A new stroke begins. With "clean reload" the brush is loaded with the main colour again; without it,
+// the stroke carries on with the colour the last dab of the previous stroke ended with.
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeStrokeStart(JNIEnv *, jclass) {
     if (gMode.load() != MODE_OFF && gEdgeFix.load() && gInstalled && gEdgeStatus.load() == 2) installEdgeFix();
@@ -1499,20 +1489,15 @@ Java_com_reverie_paint_core_PigmentNative_nativeStrokeStart(JNIEnv *, jclass) {
     if (gMode.load() == MODE_DAB) refreshEngineRanges(); // engine libraries may have been loaded since
     std::lock_guard<std::mutex> lock(gDirtMutex);
     gDirt = DirtState();
-    if (gPreserve.load()) {
+    if (gPreserve.load()) { // clean reload: the brush is loaded with the main colour again
         gLoaded = Loaded();
-        gCarry = Carry();
         return;
     }
-    // Preserve loaded off: the stroke is painted with the colour the last dab of the previous stroke
-    // ended with, and its first dabs are heavily contaminated with it.
-    if (!gCarry.lastValid || (gBrushRgb.load() >> 24) != 0) {
-        gCarry.weight = 0.0f;
-        return;
+    // Without it the stroke carries on with the colour the last dab of the previous stroke ended with.
+    if (gCarry.lastValid && (gBrushRgb.load() >> 24) == 0) {
+        for (int k = 0; k < 3; ++k) gLoaded.rgb[k] = gCarry.last[k];
+        gLoaded.valid = true;
     }
-    for (int k = 0; k < 3; ++k) { gLoaded.rgb[k] = gCarry.last[k]; gCarry.rgb[k] = gCarry.last[k]; }
-    gLoaded.valid = true;
-    gCarry.weight = CARRY_START;
 }
 
 extern "C" JNIEXPORT jlong JNICALL

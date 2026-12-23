@@ -117,23 +117,6 @@ fun BrushPropertyPage(
                     modifier = Modifier.size(15.dp),
                 )
             }
-
-            // Quick Studio entry icon
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(Morandi.accent.copy(alpha = 0.15f))
-                    .noRippleClickable(onOpenStudio),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_sliders),
-                    contentDescription = stringResource(R.string.brush_studio_title),
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
         }
 
         Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))

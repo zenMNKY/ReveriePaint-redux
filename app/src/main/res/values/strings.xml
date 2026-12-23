@@ -914,10 +914,10 @@
     <string name="shortcut_def_pigment_richness_dec">Decrease Richness</string>
     <string name="shortcut_def_pigment_dirty_inc">Increase Dirty Brush</string>
     <string name="shortcut_def_pigment_dirty_dec">Decrease Dirty Brush</string>
-    <string name="shortcut_def_pigment_preserve_toggle">Toggle Preserve Loaded</string>
+    <string name="shortcut_def_pigment_preserve_toggle">Toggle Clean Reload</string>
     <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
-    <string name="shortcut_toast_preserve_on">Preserve Loaded on</string>
-    <string name="shortcut_toast_preserve_off">Preserve Loaded off</string>
+    <string name="shortcut_toast_preserve_on">Clean Reload on</string>
+    <string name="shortcut_toast_preserve_off">Clean Reload off</string>
     <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
     <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
     <string name="shortcut_def_reset_colors">Reset Colors</string>
@@ -2071,8 +2071,11 @@
     <string name="brush_studio_color_darken">Darken</string>
     <string name="brush_studio_smudge_smear_alpha">Smear Alpha</string>
     <string name="brush_studio_smudge_overlay_mode">Sample All Layers (Overlay)</string>
-    <string name="brush_studio_smudge_pigment">Pigment</string>
-    <string name="brush_studio_smudge_pigment_status">Mixes paint like real pigment. On by default for Dulling brushes.</string>
+    <string name="brush_studio_smudge_pigment">Real Paint</string>
+    <string name="brush_studio_smudge_pigment_status">Mixes colours like real paint. On by default for Dulling brushes.</string>
+    <string name="brush_studio_pigment_dab_title">Pigment Mixing (experimental)</string>
+    <string name="brush_studio_pigment_dab_status">Mixes each dab with the paint under it. Needs Build-up painting mode; Wash mode is not mixed.</string>
+    <string name="brush_studio_pigment_edge_darkness">Edge Darkness</string>
     <string name="brush_studio_smudge_pigment_new_engine">Not used while "Use New Smudge Engine" is on.</string>
     <string name="brush_studio_smudge_pigment_diag">New engine: %1$d blend calls, %2$d mixed, %3$d other format, %4$d other mode. First not mixed: %5$s / %6$s. Edge fix: %7$s, %8$d final writes, %9$d new-engine steps</string>
     <string name="brush_studio_smudge_wetness">Wetness</string>
@@ -2080,8 +2083,8 @@
     <string name="brush_studio_dyn_wetness">Wetness Dynamics</string>
     <string name="brush_studio_dyn_richness">Richness Dynamics</string>
     <string name="brush_studio_smudge_dirty">Dirty Brush</string>
-    <string name="brush_studio_smudge_preserve">Preserve Loaded</string>
-    <string name="brush_studio_smudge_preserve_status">On: every stroke starts with the main colour again. Off: a stroke starts with the colour the brush has become.</string>
+    <string name="brush_studio_smudge_preserve">Clean Reload</string>
+    <string name="brush_studio_smudge_preserve_status">On: every stroke starts with clean paint of the main colour again. Off: the brush stays dirty, and the next stroke carries on with the colour the brush has picked up.</string>
     <string name="brush_studio_dyn_dirty">Dirty Brush Dynamics</string>
     <string name="brush_studio_smudge_edgefix">Edge Fix (beta)</string>
     <string name="brush_studio_smudge_edgefix_status">Blends dab edges in linear light, which removes dark rims, and lets pigment mixing work with the New Smudge Engine. Applies to all brushes.</string>
@@ -3950,6 +3953,7 @@
     <string name="backup_error_restore_extra">Failed to restore extra metadata: %s</string>
     <string name="backup_error_restore_brush_ids">Failed to restore brush id table: %s</string>
     <string name="backup_error_restore_brush_overrides">Failed to restore brush overrides: %s</string>
+    <string name="backup_error_restore_brush_pigment">Failed to restore brush pigment settings: %s</string>
     <string name="backup_error_restore_brush_groups">Failed to restore brush groups: %s</string>
     <string name="backup_error_verify">Verification failed: %s</string>
     <string name="backup_error_invalid_manifest">Invalid ReveriePaint backup file: missing manifest.json</string>

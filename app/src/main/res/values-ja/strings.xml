@@ -3336,10 +3336,10 @@
     <string name="shortcut_def_pigment_richness_dec">リッチネスを下げる</string>
     <string name="shortcut_def_pigment_dirty_inc">汚れ筆を強める</string>
     <string name="shortcut_def_pigment_dirty_dec">汚れ筆を弱める</string>
-    <string name="shortcut_def_pigment_preserve_toggle">ロード色の保持を切り替え</string>
+    <string name="shortcut_def_pigment_preserve_toggle">クリーンリロードを切り替え</string>
     <string name="shortcut_toast_pigment_value">%1$s %2$d%%</string>
-    <string name="shortcut_toast_preserve_on">ロード色の保持を有効にしました</string>
-    <string name="shortcut_toast_preserve_off">ロード色の保持を無効にしました</string>
+    <string name="shortcut_toast_preserve_on">クリーンリロードを有効にしました</string>
+    <string name="shortcut_toast_preserve_off">クリーンリロードを無効にしました</string>
     <string name="shortcut_def_brush_prev_preset">前のブラシプリセット</string>
     <string name="shortcut_def_brush_next_preset">次のブラシプリセット</string>
     <string name="shortcut_def_reset_colors">デフォルト色にリセット</string>
@@ -4138,8 +4138,11 @@
     <string name="brush_studio_color_darken">暗化係数 (Darken)</string>
     <string name="brush_studio_smudge_smear_alpha">アルファを混ぜる (Smear Alpha)</string>
     <string name="brush_studio_smudge_overlay_mode">全レイヤーを参照 (Overlay Mode)</string>
-    <string name="brush_studio_smudge_pigment">顔料</string>
+    <string name="brush_studio_smudge_pigment">リアルペイント</string>
     <string name="brush_studio_smudge_pigment_status">実際の顔料のように混色します。にじみ（Dulling）ブラシでは初期値でオンです。</string>
+    <string name="brush_studio_pigment_dab_title">顔料ミキシング(実験的)</string>
+    <string name="brush_studio_pigment_dab_status">各ダブを下の絵具と混ぜます。ビルドアップの描画モードが必要で、ウォッシュモードでは混ざりません。</string>
+    <string name="brush_studio_pigment_edge_darkness">エッジの暗さ</string>
     <string name="brush_studio_smudge_pigment_new_engine">「新しい混色エンジンを使う」がオンの間は使われません。</string>
     <string name="brush_studio_smudge_pigment_diag">新エンジン：ブレンド呼出 %1$d、混色 %2$d、他形式 %3$d、他モード %4$d。最初の未混色：%5$s / %6$s。エッジ補正：%7$s、最終書き込み %8$d、新エンジン手順 %9$d</string>
     <string name="brush_studio_smudge_wetness">ウェットネス</string>
@@ -4147,8 +4150,8 @@
     <string name="brush_studio_dyn_wetness">ウェットネス ダイナミクス</string>
     <string name="brush_studio_dyn_richness">リッチネス ダイナミクス</string>
     <string name="brush_studio_smudge_dirty">汚れ筆</string>
-    <string name="brush_studio_smudge_preserve">ロード色を保持</string>
-    <string name="brush_studio_smudge_preserve_status">オン：ストロークごとにメインカラーから始めます。オフ：ブラシが変わった色から始めます。</string>
+    <string name="brush_studio_smudge_preserve">クリーンリロード</string>
+    <string name="brush_studio_smudge_preserve_status">オン：各ストロークが主色のきれいな絵具から始まります。オフ：筆は汚れたままで、次のストロークは筆が拾った色で続きます。</string>
     <string name="brush_studio_dyn_dirty">汚れ筆ダイナミクス</string>
     <string name="brush_studio_smudge_edgefix">エッジ補正（ベータ）</string>
     <string name="brush_studio_smudge_edgefix_status">ダブの縁を線形光でブレンドして暗い縁を消し、新しい混色エンジンでも顔料混色が使えるようにします。全ブラシに適用されます。</string>
@@ -5005,6 +5008,7 @@
     <string name="backup_error_restore_extra">追加メタデータの復元に失敗しました: %s</string>
     <string name="backup_error_restore_brush_ids">ブラシ ID テーブルの復元に失敗しました: %s</string>
     <string name="backup_error_restore_brush_overrides">ブラシ調整パラメータの復元に失敗しました: %s</string>
+    <string name="backup_error_restore_brush_pigment">ブラシの顔料ミキシング設定の復元に失敗しました: %s</string>
     <string name="backup_error_restore_brush_groups">ブラシグループの復元に失敗しました: %s</string>
     <string name="backup_error_verify">検証に失敗しました: %s</string>
     <string name="backup_error_invalid_manifest">無効な ReveriePaint バックアップファイル: manifest.json が見つかりません</string>
