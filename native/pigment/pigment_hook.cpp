@@ -233,22 +233,30 @@ struct Loaded { bool valid = false; float rgb[3] = {0, 0, 0}; };
 Loaded gLoaded;
 std::mutex gDirtMutex;
 
-// The dirty brush works like Paintstorm Studio's dirty mode. The brush has a loaded colour (gLoaded): it
-// is what it paints with, and with every dab it drifts towards the colour of the canvas under the brush,
-// slowly at a low dirty strength and at once at the maximum. "Clean reload" starts every stroke with the
-// main colour again; without it the stroke carries on with the colour the last dab of the previous stroke
-// ended with, for as long as the colour is not changed. The loaded colour also contaminates the picked-up
-// colour of every dab (so it shows through Dulling too), at this weight:
-constexpr float LOAD_WEIGHT = 0.65f;
+// The dirty brush, after Paintstorm Studio's dirty mode. The brush has a loaded colour: what it paints
+// with. It starts out as the base colour (the main colour, or after a clean reload) and, dab by dab,
+// takes on the colour it picks up from the canvas under it: slowly at a low dirty strength, within a
+// few dabs at the maximum, but never completely (WMAX), so some of the colour the stroke started with
+// always shows. "Clean reload" starts every stroke from the main colour again; without it the stroke
+// starts from the colour the brush ended the last one with, even when the main colour has been
+// changed in between. The loaded colour also contaminates the picked-up colour of every dab (so it
+// shows through Dulling too), at this weight:
+constexpr float LOAD_WEIGHT = 0.65f, WMAX = 0.8f, PICK_BLEND = 0.35f;
 struct Carry {
     bool lastValid = false;
-    float last[3] = {0, 0, 0};  // colour of the latest dab
+    float last[3] = {0, 0, 0};  // the loaded colour after the latest dab
 };
 Carry gCarry;
+struct Dirty {
+    bool baseValid = false;
+    float base[3] = {0, 0, 0};  // colour the stroke started with (when not the main colour)
+    bool pickValid = false;
+    float pick[3] = {0, 0, 0};  // the canvas colour picked up so far (a running average)
+    float w = 0.0f;             // how far the loaded colour has moved from base towards pick
+};
+Dirty gBrush;
 
-// How far the loaded colour drifts towards the canvas colour in one dab, for a dirty strength 0..1:
-// gradually at a low strength, within a few dabs at the maximum (never at once, or the brush would
-// paint the colour that is already there and nothing would show).
+// How far the dirty weight moves towards its maximum in one dab, for a dirty strength 0..1.
 inline float driftRate(float amount) {
     return amount <= 0.0f ? 0.0f : 0.2f * std::min(1.0f, amount);
 }
@@ -281,19 +289,19 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
     float amount = gDirtiness.load(std::memory_order_relaxed);
     amount *= gFactorDirt.load(std::memory_order_relaxed);
     float load[3] = {0, 0, 0};
-    bool loaded = false;
     {
         std::lock_guard<std::mutex> lock(gDirtMutex);
-        if (amount > 0.0f) {
-            // This dab is painted with the colour the brush has now; what it picks up from the canvas
-            // under it only changes the colour of the dabs that follow.
-            const float cur[3] = {gLoaded.valid ? gLoaded.rgb[0] : paint[2] / MAX<T>,
-                                  gLoaded.valid ? gLoaded.rgb[1] : paint[1] / MAX<T>,
-                                  gLoaded.valid ? gLoaded.rgb[2] : paint[0] / MAX<T>};
-            for (int k = 0; k < 3; ++k) { load[k] = cur[k]; gLoaded.rgb[k] = cur[k]; }
-            gLoaded.valid = true;
-            loaded = true;
-            // Average colour of the canvas under the brush, weighted by alpha.
+        if (amount <= 0.0f && !gBrush.baseValid) return paint; // not dirty, nothing carried: plain paint
+        const float strength = mixingStrength();
+        const float mainRgb[3] = {paint[2] / MAX<T>, paint[1] / MAX<T>, paint[0] / MAX<T>};
+        const float *base = gBrush.baseValid ? gBrush.base : mainRgb;
+        auto loadedNow = [&](float rgb[3]) {
+            if (!gBrush.pickValid || gBrush.w <= 0.0f) { for (int k = 0; k < 3; ++k) rgb[k] = base[k]; return; }
+            InkModel::mix(InkModel::encode(base[0], base[1], base[2]),
+                          InkModel::encode(gBrush.pick[0], gBrush.pick[1], gBrush.pick[2]), gBrush.w, rgb, 1.0f, strength);
+        };
+        loadedNow(load); // this dab is painted with the colour the brush has now
+        if (amount > 0.0f) { // what it picks up from the canvas under it only changes the dabs that follow
             float sum[3] = {0, 0, 0}, sumA = 0;
             const int stepY = std::max(1, rows / 8), stepX = std::max(1, cols / 8);
             for (int y = 0; y < rows; y += stepY) {
@@ -306,17 +314,23 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
             }
             if (sumA > 0.0f) {
                 const float c[3] = {sum[0] / sumA, sum[1] / sumA, sum[2] / sumA};
-                float mixed[3];
-                InkModel::mix(InkModel::encode(cur[0], cur[1], cur[2]), InkModel::encode(c[0], c[1], c[2]),
-                              driftRate(amount), mixed, 1.0f, mixingStrength());
-                for (int k = 0; k < 3; ++k) gLoaded.rgb[k] = mixed[k];
+                if (!gBrush.pickValid) {
+                    for (int k = 0; k < 3; ++k) gBrush.pick[k] = c[k];
+                    gBrush.pickValid = true;
+                } else {
+                    float mixed[3];
+                    InkModel::mix(InkModel::encode(gBrush.pick[0], gBrush.pick[1], gBrush.pick[2]),
+                                  InkModel::encode(c[0], c[1], c[2]), PICK_BLEND, mixed, 1.0f, strength);
+                    for (int k = 0; k < 3; ++k) gBrush.pick[k] = mixed[k];
+                }
+                gBrush.w += (WMAX - gBrush.w) * driftRate(amount);
             }
-        } else if (gLoaded.valid) { // carried from the last stroke (clean reload off), no further pick-up
-            loaded = true;
-            for (int k = 0; k < 3; ++k) load[k] = gLoaded.rgb[k];
         }
+        float next[3];
+        loadedNow(next); // what the brush will carry into the next dab, and the next stroke
+        for (int k = 0; k < 3; ++k) gCarry.last[k] = next[k];
+        gCarry.lastValid = true;
     }
-    if (!loaded) return paint;
     // The loaded colour contaminates the picked-up colour (dst), mixed with the pigment method.
     const typename InkModel::State contaminant = InkModel::encode(load[0], load[1], load[2]);
     const float strength = mixingStrength();
@@ -513,10 +527,6 @@ void pigmentBlend(Kind kind, uint8_t *dst, int dstStride, const uint8_t *src, in
     }
     blend(kind == OVER || kind == OVER16, dst, dstStride, paintSrc, srcStride, mask,
           maskStride, rows, cols, clamp01f(opacity), paint, 0.0f);
-    if (paint && !gPreserve.load(std::memory_order_relaxed)) { // the colour this dab ends with
-        if (wide) recordLastColour<uint16_t>(dst, dstStride, rows, cols);
-        else recordLastColour<uint8_t>(dst, dstStride, rows, cols);
-    }
     tlLastPigmentNs = nowNs();
 }
 
@@ -1455,10 +1465,11 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetParams(JNIEnv *, jclass, jint
     gAlphaFade = alphaFade == JNI_TRUE;
     gEdgeFix = edgeFix == JNI_TRUE;
     const uint32_t newRgb = (uint32_t)rgb & 0x01ffffffu;
-    if (newRgb != gBrushRgb.load()) { // a new main colour starts clean
+    if (newRgb != gBrushRgb.load() && preserve) { // clean reload: a new main colour starts clean
         std::lock_guard<std::mutex> lock(gDirtMutex);
         gLoaded = Loaded();
         gCarry = Carry();
+        gBrush = Dirty();
     }
     gBrushRgb = newRgb;
     gMode = mode;
@@ -1485,6 +1496,7 @@ Java_com_reverie_paint_core_PigmentNative_nativeCleanBrush(JNIEnv *, jclass) {
     gDirt = DirtState();
     gLoaded = Loaded();
     gCarry = Carry();
+    gBrush = Dirty();
 }
 
 // A new stroke begins. With "clean reload" the brush is loaded with the main colour again; without it,
@@ -1496,14 +1508,17 @@ Java_com_reverie_paint_core_PigmentNative_nativeStrokeStart(JNIEnv *, jclass) {
     if (gMode.load() == MODE_DAB) refreshEngineRanges(); // engine libraries may have been loaded since
     std::lock_guard<std::mutex> lock(gDirtMutex);
     gDirt = DirtState();
+    gBrush.pickValid = false;  // every stroke picks up afresh, from where the brush stands
+    gBrush.w = 0.0f;
     if (gPreserve.load()) { // clean reload: the brush is loaded with the main colour again
-        gLoaded = Loaded();
+        gBrush.baseValid = false;
+        gCarry = Carry();
         return;
     }
-    // Without it the stroke carries on with the colour the last dab of the previous stroke ended with.
-    if (gCarry.lastValid && (gBrushRgb.load() >> 24) == 0) {
-        for (int k = 0; k < 3; ++k) gLoaded.rgb[k] = gCarry.last[k];
-        gLoaded.valid = true;
+    // Without it the stroke carries on with the colour the brush ended the previous one with.
+    if (gCarry.lastValid) {
+        for (int k = 0; k < 3; ++k) gBrush.base[k] = gCarry.last[k];
+        gBrush.baseValid = true;
     }
 }
 
