@@ -5825,4 +5825,14 @@
     <string name="collab_infinite_hint">可在初始画框外绘画，所有成员需使用支持无限画布的版本</string>
     <string name="collab_host_canvas_not_ready">画布尚未同步完成，无法接任房主。请在其他成员接管后重新加入，或从本地备份恢复</string>
     <string name="collab_infinite_upgrade">无限画布需要更新版本的应用</string>
+    <string name="create_anim_canvas">动画画布 (时间轴模式)</string>
+    <string name="create_anim_canvas_title">动画画布</string>
+    <string name="create_anim_tag">动画</string>
+    <string name="create_expected_max_layers">预计最大图层</string>
+    <string name="create_mode_preset_size">尺寸预设</string>
+    <string name="create_static_canvas">静态</string>
+    <string name="create_tab_common_presets">常用预设</string>
+    <string name="create_tab_custom_size">自定义尺寸</string>
+    <string name="selection_complete_sel">完成选区</string>
+    <string name="tool_select_polygon">多边形选择</string>
 </resources>

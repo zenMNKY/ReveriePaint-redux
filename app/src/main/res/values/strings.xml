@@ -5920,4 +5920,15 @@
     <string name="collab_infinite_hint">Draw beyond the initial frame. All members need a compatible version.</string>
     <string name="collab_host_canvas_not_ready">Canvas sync is incomplete. Rejoin after another member takes over, or restore a local backup.</string>
     <string name="collab_infinite_upgrade">Infinite canvas requires a newer version of the app</string>
+    <string name="create_anim_canvas">Animation Canvas (Timeline Mode)</string>
+    <string name="create_anim_canvas_title">Animation Canvas</string>
+    <string name="create_anim_tag">Anim</string>
+    <string name="create_expected_max_layers">Estimated Max Layers</string>
+    <string name="create_mode_preset_size">Size Presets</string>
+    <string name="create_static_canvas">Static</string>
+    <string name="create_tab_common_presets">Presets</string>
+    <string name="create_tab_custom_size">Custom</string>
+    <string name="selection_complete_sel">Done Selection</string>
+    <string name="tool_select_polygon">Polygonal Selection</string>
+    <string name="collab_beta_badge" translatable="false">Beta</string>
 </resources>

@@ -74,6 +74,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.components.SliderFineTunePopup
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import top.reverienook.revo.ui.RevoMotion

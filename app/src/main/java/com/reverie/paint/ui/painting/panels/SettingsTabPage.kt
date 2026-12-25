@@ -64,6 +64,7 @@ import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
+import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoRadioButton
@@ -579,9 +580,9 @@ internal fun SettingsTabPage(
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.showSelectionZebra,
-                                onChecked = { vm.updateShowSelectionZebra(it) },
+                                onCheckedChange = { vm.updateShowSelectionZebra(it) },
                             )
                         }
 

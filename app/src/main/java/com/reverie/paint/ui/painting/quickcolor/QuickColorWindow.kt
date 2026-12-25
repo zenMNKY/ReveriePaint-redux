@@ -262,7 +262,7 @@ fun QuickColorWindow(
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
         // 折叠态保持圆角方块 (fork 规则), 展开态沿用上游圆角令牌
-        if (isCollapsed) corners.shape(13.dp) else corners.panel
+        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
     }
 
     val parsedCurrentColor = remember(vm.brushColor) {
@@ -701,7 +701,6 @@ fun QuickColorWindow(
                                 // Tab 2: 色板 (色板分组 + 一键插槽保存)
                                 2 -> {
                                     QuickColorPalettesTab(
-                                        embedded = embedded,
                                         vm = vm,
                                         onColorSelected = { hex ->
                                             vm.updateBrushColor(hex)
@@ -922,11 +921,316 @@ private fun QuickColorSquareTab(
 }
 
 /**
+ * Tab 3: 精密滑块页面 (严格根据 vm.colorModel 适配标签与端点色彩)
+ */
+@Composable
+private fun QuickColorSlidersTab(
+    embedded: Boolean,
+    vm: PaintViewModel,
+    hue: Float,
+    sat: Float,
+    valB: Float,
+    onHsvChange: (Float, Float, Float) -> Unit,
+    onInteractionStart: () -> Unit,
+    onInteractionEnd: () -> Unit,
+) {
+    val vLabel = when (vm.colorModel) {
+        "hsl" -> "L"
+        "hsy" -> "Y'"
+        else -> "V"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp)),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // 色相滑块
+        CompactHsvSlider(
+            label = "H",
+            value = hue,
+            max = 360f,
+            colors = RainbowHueColors,
+            onInteractionStart = onInteractionStart,
+            onInteractionEnd = onInteractionEnd,
+            onValueChange = { onHsvChange(it, sat, valB) },
+            unitSuffix = "°",
+        )
+
+        // 饱和度滑块 (端点由当前模型换算)
+        CompactHsvSlider(
+            label = "S",
+            value = sat * 100f,
+            max = 100f,
+            colors = listOf(
+                Color(hsvModelToRgb(hue, 0f, valB, vm.colorModel)),
+                Color(hsvModelToRgb(hue, 1f, valB, vm.colorModel)),
+            ),
+            onInteractionStart = onInteractionStart,
+            onInteractionEnd = onInteractionEnd,
+            onValueChange = { onHsvChange(hue, it / 100f, valB) },
+            unitSuffix = "%",
+        )
+
+        // 明度/亮度/纯度滑块 (端点由当前模型换算)
+        CompactHsvSlider(
+            label = vLabel,
+            value = valB * 100f,
+            max = 100f,
+            colors = listOf(
+                Color(hsvModelToRgb(hue, sat, 0f, vm.colorModel)),
+                Color(hsvModelToRgb(hue, sat, 1f, vm.colorModel)),
+            ),
+            onInteractionStart = onInteractionStart,
+            onInteractionEnd = onInteractionEnd,
+            onValueChange = { onHsvChange(hue, sat, it / 100f) },
+            unitSuffix = "%",
+        )
+
+        Spacer(Modifier.weight(1f))
+
+        // HEX 色值展示
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(Theme.cornerShape(5.dp))
+                .background(Morandi.panelHi)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "HEX",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = Morandi.subText,
+            )
+            Text(
+                text = vm.brushColor.uppercase(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Morandi.text,
+            )
+        }
+    }
+}
+/**
+ * 底部导航 Tab 按钮 (对齐 ColorPanel 底栏规范: 莫兰迪平滑高亮切换)
+ */
+@Composable
+internal fun QuickColorBottomTabButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val bgAnim by animateColorAsState(
+        targetValue = if (selected) Morandi.accent.copy(alpha = 0.25f) else Color.Transparent,
+        animationSpec = Motion.enterSpring(),
+        label = "tabBgAnim"
+    )
+    val tintAnim by animateColorAsState(
+        targetValue = if (selected) Morandi.accent else Morandi.icon,
+        animationSpec = Motion.enterSpring(),
+        label = "tabTintAnim"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(44.dp, 26.dp)
+            .pressScale(interactionSource)
+            .clip(Theme.cornerShape(6.dp))
+            .background(bgAnim)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        icon(tintAnim)
+    }
+}
+
+/**
+ * Tab 1: 色方页面 (支持全颜色模型 GPU 渐变与像素缓冲池)
+ */
+@Composable
+private fun QuickColorSquareTab(
+    vm: PaintViewModel,
+    hue: Float,
+    sat: Float,
+    valB: Float,
+    onHue: (Float) -> Unit,
+    onSatVal: (Float, Float) -> Unit,
+    onInteractionStart: () -> Unit,
+    onInteractionEnd: () -> Unit,
+) {
+    val res = 80
+    var cachedBmp by remember { mutableStateOf<Bitmap?>(null) }
+    val pixelBuffer = remember { IntArray(res * res) }
+    var lastHueForBmp by remember { mutableFloatStateOf(-1f) }
+    var lastModelForBmp by remember { mutableStateOf("") }
+    var isDraggingSv by remember { mutableStateOf(false) }
+    val clipRoundPath = remember { Path() }
+
+    val compareProgress by animateFloatAsState(
+        targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        label = "quickSquareCompareProgress",
+    )
+    val previousColor = remember(vm.colorCompareBaseline) {
+        parseColorHexOrDefault(vm.colorCompareBaseline)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // 二维 SV 矩形取色区 (支持非线性颜色模型)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(142.dp),
+        ) {
+            val currentOnSatVal by rememberUpdatedState(onSatVal)
+            val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
+            val currentOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(vm.colorModel) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown().also { it.consume() }
+                            isDraggingSv = true
+                            currentOnInteractionStart()
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            try {
+                                val s = (down.position.x / w).coerceIn(0f, 1f)
+                                val v = (1f - down.position.y / h).coerceIn(0f, 1f)
+                                currentOnSatVal(s, v)
+
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull() ?: break
+                                    if (!change.pressed) break
+                                    val curS = (change.position.x / w).coerceIn(0f, 1f)
+                                    val curV = (1f - change.position.y / h).coerceIn(0f, 1f)
+                                    currentOnSatVal(curS, curV)
+                                    change.consume()
+                                }
+                            } finally {
+                                isDraggingSv = false
+                                currentOnInteractionEnd()
+                            }
+                        }
+                    },
+            ) {
+                val w = size.width
+                val h = size.height
+                val corner = 8.dp.toPx()
+                clipRoundPath.rewind()
+                clipRoundPath.addRoundRect(
+                    RoundRect(0f, 0f, w, h, CornerRadius(corner, corner))
+                )
+
+                clipPath(clipRoundPath) {
+                    if (vm.colorModel == "hsv") {
+                        // 标准 HSV: 硬件加速双重渐变
+                        val pureHueColor = hueToPureColor(hue)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.White, pureHueColor),
+                                startX = 0f,
+                                endX = w,
+                            ),
+                            size = size,
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black),
+                                startY = 0f,
+                                endY = h,
+                            ),
+                            size = size,
+                        )
+                    } else {
+                        // 非线性模型 (v-HSV, HSL, HSY'): 像素缓冲池绘制
+                        val bmp = cachedBmp ?: Bitmap.createBitmap(res, res, Bitmap.Config.ARGB_8888).also {
+                            cachedBmp = it
+                        }
+                        if (abs(lastHueForBmp - hue) > 0.8f || lastModelForBmp != vm.colorModel) {
+                            for (y in 0 until res) {
+                                val vy = 1.0f - (y / (res - 1.0f))
+                                for (x in 0 until res) {
+                                    val sx = x / (res - 1.0f)
+                                    pixelBuffer[y * res + x] = hsvModelToRgb(hue, sx, vy, vm.colorModel)
+                                }
+                            }
+                            bmp.setPixels(pixelBuffer, 0, res, 0, 0, res, res)
+                            lastHueForBmp = hue
+                            lastModelForBmp = vm.colorModel
+                        }
+                        drawImage(
+                            image = bmp.asImageBitmap(),
+                            dstSize = IntSize(w.toInt(), h.toInt()),
+                        )
+                    }
+                }
+
+                // 取色准星
+                val selX = sat * w
+                val selY = (1f - valB) * h
+                drawCircle(
+                    color = Color.White,
+                    radius = 6.dp.toPx(),
+                    center = Offset(selX, selY),
+                    style = Stroke(2.2.dp.toPx()),
+                )
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    radius = 4.dp.toPx(),
+                    center = Offset(selX, selY),
+                    style = Stroke(1.dp.toPx()),
+                )
+
+                if (compareProgress > 0.01f) {
+                    val liveColor = Color(hsvModelToRgb(hue, sat, valB, vm.colorModel))
+                    drawColorCompareBubble(
+                        reticleX = selX,
+                        reticleY = selY,
+                        currentColor = liveColor,
+                        previousColor = previousColor,
+                        progress = compareProgress,
+                        topOverflowAllowancePx = 38.dp.toPx(),
+                    )
+                }
+            }
+        }
+
+        // 彩虹色相滑块
+        CompactHsvSlider(
+            label = "H",
+            value = hue,
+            max = 360f,
+            colors = RainbowHueColors,
+            onInteractionStart = onInteractionStart,
+            onInteractionEnd = onInteractionEnd,
+            onValueChange = onHue,
+            unitSuffix = "°",
+        )
+    }
+}
+
+/**
  * Tab 2: 色板页面 (基于 PaletteGroupsList 统一构建)
  */
 @Composable
-private fun QuickColorPalettesTab(
-    embedded: Boolean,
+internal fun QuickColorPalettesTab(
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
 ) {
@@ -936,7 +1240,7 @@ private fun QuickColorPalettesTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp))
+            .height(182.dp)
             .verticalScroll(rememberScrollState()),
     ) {
         Spacer(Modifier.height(6.dp))
@@ -1001,7 +1305,6 @@ private fun QuickColorPalettesTab(
  */
 @Composable
 private fun QuickColorSlidersTab(
-    embedded: Boolean,
     vm: PaintViewModel,
     hue: Float,
     sat: Float,
@@ -1019,7 +1322,7 @@ private fun QuickColorSlidersTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp)),
+            .height(182.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // 色相滑块

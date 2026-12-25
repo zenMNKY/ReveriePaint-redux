@@ -18,7 +18,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.reverie.paint.model.FontGroup
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +62,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.showActionToast
+import top.reverienook.revo.ui.RevoTextButton
 
 /**
  * 字体选择器弹窗 (支持系统预设分类与外部 TTF/OTF 自定义字体导入、预览与管理)
@@ -376,8 +376,7 @@ fun FontPickerDialog(
                 )
             },
             confirmButton = {
-                ReTextButton(
-                    stringResource(R.string.common_confirm),
+                RevoTextButton(
                     onClick = {
                         if (text.isNotBlank()) {
                             if (editing == null) {
@@ -389,23 +388,28 @@ fun FontPickerDialog(
                             groupDialog = null
                         }
                     },
-                    textColor = Morandi.accent,
-                )
+                    contentColor = Morandi.accent,
+                ) {
+                    Text(stringResource(R.string.common_confirm))
+                }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (editing != null) {
-                        ReTextButton(
-                            stringResource(R.string.font_group_delete),
+                        RevoTextButton(
                             onClick = {
                                 groups = FontManager.deleteGroup(context, editing.id)
                                 if (activeGroupId == editing.id) activeGroupId = null
                                 groupDialog = null
                             },
-                            textColor = Morandi.accentHi,
-                        )
+                            contentColor = Morandi.accentHi,
+                        ) {
+                            Text(stringResource(R.string.font_group_delete))
+                        }
                     }
-                    ReTextButton(stringResource(R.string.common_cancel), { groupDialog = null }, textColor = Morandi.subText)
+                    RevoTextButton(onClick = { groupDialog = null }, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                 }
             },
         )
@@ -458,15 +462,18 @@ fun FontPickerDialog(
                             Text(g.name, color = Morandi.text, fontSize = 13.sp, maxLines = 1)
                         }
                     }
-                    ReTextButton(
-                        stringResource(R.string.font_group_new),
+                    RevoTextButton(
                         onClick = { groupDialog = GroupDialogState.Create },
-                        textColor = Morandi.accent,
-                    )
+                        contentColor = Morandi.accent,
+                    ) {
+                        Text(stringResource(R.string.font_group_new))
+                    }
                 }
             },
             confirmButton = {
-                ReTextButton(stringResource(R.string.common_confirm), { assignFont = null }, textColor = Morandi.accent)
+                RevoTextButton(onClick = { assignFont = null }, contentColor = Morandi.accent) {
+                    Text(stringResource(R.string.common_confirm))
+                }
             },
         )
     }

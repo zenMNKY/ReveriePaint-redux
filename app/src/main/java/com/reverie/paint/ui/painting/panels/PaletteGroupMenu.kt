@@ -40,11 +40,11 @@ import com.reverie.paint.core.PaintViewModel.ColorPaletteItem
 import com.reverie.paint.core.deletePalette
 import com.reverie.paint.core.duplicatePalette
 import com.reverie.paint.core.renamePalette
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
 
 /**
  * 色板组的「⋯」菜单 (导出色码 / 复制 / 重命名 / 删除) 及其重命名对话框。
@@ -77,11 +77,11 @@ internal fun PaletteGroupMenuButton(
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
 
-        ReDropdownMenu(
+        RevoDropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
         ) {
-            ReDropdownMenuItem(
+            RevoDropdownMenuItem(
                 text = stringResource(R.string.color_pal_export_code),
                 leadingIcon = { MenuIcon(R.drawable.ic_copy, Morandi.icon) },
                 onClick = {
@@ -91,7 +91,7 @@ internal fun PaletteGroupMenuButton(
                     Toast.makeText(context, resources.getString(R.string.color_pal_export_copied, palette.name), Toast.LENGTH_SHORT).show()
                 },
             )
-            ReDropdownMenuItem(
+            RevoDropdownMenuItem(
                 text = stringResource(R.string.color_pal_duplicate),
                 leadingIcon = { MenuIcon(R.drawable.ic_copy, Morandi.icon) },
                 onClick = {
@@ -100,7 +100,7 @@ internal fun PaletteGroupMenuButton(
                     Toast.makeText(context, resources.getString(R.string.color_pal_duplicated_toast), Toast.LENGTH_SHORT).show()
                 },
             )
-            ReDropdownMenuItem(
+            RevoDropdownMenuItem(
                 text = stringResource(R.string.color_pal_rename),
                 leadingIcon = { MenuIcon(R.drawable.ic_brush, Morandi.icon) },
                 onClick = {
@@ -109,7 +109,7 @@ internal fun PaletteGroupMenuButton(
                     menuOpen = false
                 },
             )
-            ReDropdownMenuItem(
+            RevoDropdownMenuItem(
                 text = stringResource(R.string.color_pal_delete),
                 isDestructive = true,
                 leadingIcon = { MenuIcon(R.drawable.ic_erase, Morandi.accentHi) },
@@ -153,19 +153,22 @@ internal fun PaletteGroupMenuButton(
                 )
             },
             confirmButton = {
-                ReTextButton(
-                    stringResource(R.string.common_confirm),
+                RevoTextButton(
                     onClick = {
                         if (renameText.isNotBlank()) {
                             vm.renamePalette(palette.id, renameText.trim())
                             showRename = false
                         }
                     },
-                    textColor = Morandi.accent,
-                )
+                    contentColor = Morandi.accent,
+                ) {
+                    Text(stringResource(R.string.common_confirm))
+                }
             },
             dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { showRename = false }, textColor = Morandi.subText)
+                RevoTextButton(onClick = { showRename = false }, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             },
         )
     }

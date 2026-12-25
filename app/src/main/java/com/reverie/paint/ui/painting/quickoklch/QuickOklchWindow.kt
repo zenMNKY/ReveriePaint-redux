@@ -97,6 +97,9 @@ import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
+import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
+import com.reverie.paint.ui.painting.quickcolor.QuickColorPalettesTab
+import com.reverie.paint.ui.painting.quickcolor.QuickColorBottomTabButton
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition

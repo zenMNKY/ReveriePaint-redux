@@ -264,6 +264,8 @@ class PaintViewModel : ViewModel() {
     var customBrushGroups by mutableStateOf<List<String>>(emptyList())
     /** 笔刷导入进度: Pair(当前处理数, 总数), 非导入状态时为 null */
     var brushImportProgress by mutableStateOf<Pair<Int, Int>?>(null)
+    /** 进度条当前在汇报的是 .bundle / .zip 解包 (条目数) 而非 .abr 预设数, 决定进度文案 */
+    var brushImportProgressIsArchive by mutableStateOf(false)
     internal val brushImportMutex = kotlinx.coroutines.sync.Mutex()
     internal var brushImportConfirmation by mutableStateOf<BrushImportConfirmation?>(null)
 
@@ -470,6 +472,8 @@ class PaintViewModel : ViewModel() {
 
     // Reference Tool Window State (常态固定显示参考窗口)
     var referenceWindowOpen by StudioWindowFlag(DockItem.REFERENCE)
+    /** 参考图窗口已最小化为一个小方块图标 (点击还原); 只在本次运行内有效 */
+    var referenceWindowMinimized by mutableStateOf(false)
     // 置中只发生在 referenceWindowOpen 的 false->true 边沿: 面板保持打开时
     // 进入工程/重新组合不重置位置。VM 级字段跨工程保留。
     var referenceWindowWasOpen = false

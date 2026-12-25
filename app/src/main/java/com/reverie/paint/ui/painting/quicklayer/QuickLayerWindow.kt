@@ -540,6 +540,7 @@ fun QuickLayerWindow(
                         }
 
                         // 居中极简拖动微指示胶囊
+                        val collapseSource = remember { MutableInteractionSource() }
                         if (!embedded) Box(
                             modifier = Modifier
                                 .width(36.dp)

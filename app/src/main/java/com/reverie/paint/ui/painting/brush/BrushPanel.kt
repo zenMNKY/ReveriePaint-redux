@@ -88,9 +88,13 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.DragPillHandle
+import com.reverie.paint.ui.components.PinButton
+import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -103,6 +107,9 @@ import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
+import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.topCenteredPillGrip
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -115,6 +122,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
 import com.reverie.paint.model.BrushReorderLogic
 import kotlinx.coroutines.delay
@@ -528,6 +537,15 @@ fun BrushPanel(
             delay(16)
         }
     }
+
+    var panelW by remember { mutableFloatStateOf(0f) }
+    var panelH by remember { mutableFloatStateOf(0f) }
+    var restX by remember { mutableFloatStateOf(0f) }
+    var restY by remember { mutableFloatStateOf(0f) }
+    var hasRestOrigin by remember { mutableStateOf(false) }
+    var isDraggingPanel by remember { mutableStateOf(false) }
+    val panelClampOut = remember { WindowOrigin() }
+    val pillGripRect = remember { FloatArray(4) }
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
