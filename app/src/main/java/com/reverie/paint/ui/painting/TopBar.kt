@@ -70,7 +70,7 @@ fun TopBar(
         androidx.compose.ui.graphics.RectangleShape
     } else if (isFloating) {
         RoundedCornerShape(corners.card)
-    } else if (vm.leftHandMode) {
+    } else if (!vm.topBarAtEnd) {
         RoundedCornerShape(bottomEnd = corners.lg)
     } else {
         RoundedCornerShape(bottomStart = corners.lg)

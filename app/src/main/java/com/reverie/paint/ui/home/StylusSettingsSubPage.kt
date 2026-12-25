@@ -179,6 +179,42 @@ internal fun StylusSettingsSubPage(
             onVolume = { showVolumeKeys = true },
         )
 
+        // 1. 全局压力曲线
+        SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
+        val curve = stringResource(R.string.stylus_curve_mapping)
+        val smoothing = stringResource(R.string.stylus_pressure_smoothing_title)
+        RevoSettingGroup {
+            searchItem(curve) { title ->
+                RevoSettingItem(
+                    title = title,
+                    icon = { Icon(Icons.Rounded.Timeline, null) },
+                    summary = stringResource(R.string.stylus_curve_mapping_desc),
+                    below = {
+                        CompactPressureCurveCard(
+                            points = vm.pressureControlPoints,
+                            presetIndex = vm.pressureCurvePreset,
+                            onSelectPreset = vm::updatePressureCurvePreset,
+                            onOpenEditDialog = { showPressureCurveDialog = true },
+                            onOpenHelpDialog = { showHelpDialog = true },
+                        )
+                    },
+                )
+            }
+            searchItem(smoothing) { title ->
+                RevoSettingSlider(
+                    title = title,
+                    icon = { Icon(Icons.Rounded.Timeline, null) },
+                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
+                    valueText = stringResource(
+                        R.string.theme_value_percent,
+                        (vm.pressureSmoothing * 100).roundToInt(),
+                    ),
+                    value = vm.pressureSmoothing,
+                    onValueChange = vm::updatePressureSmoothing,
+                )
+            }
+        }
+
         // 1. 触控与笔画预测
         SettingCategoryTitle(stringResource(R.string.stylus_category_touch_prediction))
         val pen = stringResource(R.string.settings_pen_mode)
@@ -362,42 +398,6 @@ internal fun StylusSettingsSubPage(
                         onValueChange = { vm.updateStylusAudioVolume(it) },
                     )
                 }
-            }
-        }
-
-        // 3. 全局压力曲线
-        SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
-        val curve = stringResource(R.string.stylus_curve_mapping)
-        val smoothing = stringResource(R.string.stylus_pressure_smoothing_title)
-        RevoSettingGroup {
-            searchItem(curve) { title ->
-                RevoSettingItem(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.Timeline, null) },
-                    summary = stringResource(R.string.stylus_curve_mapping_desc),
-                    below = {
-                        CompactPressureCurveCard(
-                            points = vm.pressureControlPoints,
-                            presetIndex = vm.pressureCurvePreset,
-                            onSelectPreset = vm::updatePressureCurvePreset,
-                            onOpenEditDialog = { showPressureCurveDialog = true },
-                            onOpenHelpDialog = { showHelpDialog = true },
-                        )
-                    },
-                )
-            }
-            searchItem(smoothing) { title ->
-                RevoSettingSlider(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.Timeline, null) },
-                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
-                    valueText = stringResource(
-                        R.string.theme_value_percent,
-                        (vm.pressureSmoothing * 100).roundToInt(),
-                    ),
-                    value = vm.pressureSmoothing,
-                    onValueChange = vm::updatePressureSmoothing,
-                )
             }
         }
     }

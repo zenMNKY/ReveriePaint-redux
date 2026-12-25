@@ -364,3 +364,37 @@ git push origin vX.Y.Z
 - 合并统一使用 `gh pr merge <编号> --merge` 保留贡献历史，不 squash 或 rebase，合并前确认 §2 的开发 CI 通过，若是 main 已有问题则先修复 main
 - 工作流、Actions 策略、分支保护和 Secrets 属于共享配置，修改前先说明影响并确认
 - 遇到 `pull_request_target` 的 `startup_failure`，先在 Actions 运行页查看实际原因，若受事件策略限制，检查 Settings → Actions → Policies 的允许列表是否覆盖该工作流的全部事件，包括 `issues` 等其他触发器
+
+## 15. Fork Customizations & Upstream Merge Policy
+
+This repository (the zenMNKY "redux" fork) is a fork of upstream ReveriePaint. **Upstream is the source of truth** for the engine, architecture and most of the UI; this fork layers a fixed set of UI/UX customizations on top. The registry in §15.2 is the contract of what must survive every upstream merge.
+
+### 15.1 Upstream merge policy (mandatory)
+
+- **Favour upstream while merging.** Resolve every conflict in favour of upstream (`git merge -X ours <upstream>` when upstream is the merged side, or take upstream's hunk), so the tree keeps compiling and follows upstream's refactors, renames and file splits. Taking upstream's side for a clashing file is acceptable; silently dropping a §15.2 item is not.
+- **Then restore the fork features.** Immediately after the merge, re-apply **every item in §15.2** ("restore after merge"). A merge is not finished until each listed customization is present **and wired** (the toggle exists, persists, and is consumed by the behaviour), not merely present as a leftover string.
+- **Do not rewrite upstream architecture to keep a customization.** Port the customization onto upstream's new structure (add parameters / new extension files, §5); preserve the fork's behaviour, not its old code shape.
+- **References for the restore:** the fork's customizations are exactly the commits upstream does not have (`git log <upstream-release-tag>..<fork-tip> --no-merges`); the pre-merge fork snapshot is branch `pre-upstream-merge-20261220` (`69009fde`). `git diff <upstream-release-tag> main` lists everything the fork currently adds on top of upstream — keep this diff intentional.
+- **Precedent / cautionary tale:** the upstream v1.15.0 merge silenced compile clashes with the "realign to upstream" commits (`1e1a9dba`, `0d1a6442`), which replaced fork-customized UI files with upstream's and dropped most of §15.2. They were later reverted (`a8bcf719`). Do not repeat this: if you must realign to compile, **then immediately re-apply §15.2**.
+
+### 15.2 Fork customization registry (restore after every upstream merge)
+
+| Area | Customization | Key identifiers / files |
+|---|---|---|
+| Layout | Top bar stays at the right edge in left-handed mode; top-bar-attached panels (Layers, Settings) follow it | `topBarRightInLeftHand`, `topBarAtEnd` — `PaintViewModelUiConfig.kt`, `LayoutSettingsSubPage.kt`, `TopBar.kt`, `LayerPanel.kt`, `SettingsPanel.kt`, `PaintingPage.kt` |
+| Selection | "Show Selection Zebra Bars" toggle (45° diagonal mask over the unselected area) | `showSelectionZebra`, `settings_show_zebra` — `SettingsTabPage.kt`, `CanvasOverlaySections.kt`, `PaintViewModelSettingsPersist.kt` |
+| Selection | Path selection tool (id `path`) **while keeping** the polygon selection tool | `Tool.PATH` — `PaintModels.kt`, `PaintingSelectionPanels.kt`, `CanvasTouchViewToolGesture.kt`, `ShapeState.kt`, `res/drawable/ic_path.xml`, `reverie_jni_selection.cpp` |
+| Brush Studio | Color tab leads with the Color Smudge group, above the colour source / jitter group | `BrushStudioTabsExtra.kt` |
+| Quick menu | Quick menu as a toolbar button (one-shot action, no "open" state) | `Tool.QUICK_MENU`, `quick_menu` — `ToolRail.kt`, `PaintingPage.kt`, `ShortcutCatalog.kt` |
+| Quick windows | Quick Layers minimise button + mini icon; quick colour / OKLCH window content & layout (collapsed square icon, centre-pill minimise) | `QuickLayerWindow.kt`, `QuickColorWindow.kt`, `QuickOklchWindow.kt`, `QuickActionWindow.kt`, `QuickBrushWindow.kt`, `PaintViewModelQuickWindows.kt`, `QuickWindowFitEffect.kt`, `FloatingWindowClamp.kt` |
+| Palettes | All palette tabs restored; no "selected swatch group" header/matrix row (unified swatch-group list); .aco/.ase import | `ColorPanel.kt`, `ColorComponents.kt`, `ColorPalettesPage.kt`, `PaletteGroups.kt`, `PaletteGroupMenu.kt`, `SwatchFileParser.kt`, `PaintViewModelPalette.kt` |
+| Brush panel | Hover name popups for brushes and groups; five compact view modes | `BrushPanel.kt`, `BrushPanelViewMode.kt`, `HoverNameTip.kt`, `BrushUiExtensions.kt`, `BrushPropertyPage.kt` |
+| Fonts | Font groups (create / rename / delete, assign, export & restore with backup) | `FontGroups.kt`, `FontManager.kt`, `FontPickerDialog.kt`, `LocalBackupEngine.kt` |
+| Stylus | Global pressure-curve section placed at the top of Stylus settings | `StylusSettingsSubPage.kt` |
+| Layers | Layer settings item order (Transfer Down above Merge Down; Fill with Foreground beside Selection from Layer) and layer-panel side/tweaks | `PaintViewModelLayers.kt`, `LayerDetailPanel.kt`, `LayerListView.kt`, `LayerRow.kt` |
+| Misc | Reference window minimise; quick-action mini/expanded states (gear is the last button); layer panel opens on the top-bar side | `ReferenceWindow.kt`, `QuickActionWindow.kt`, `LayerPanel.kt` |
+| Build / identity | Fork installs beside upstream (`applicationId com.reverie.paint.redux`) with a stable debug signing key | `app/build.gradle.kts`, `app/debug.keystore` |
+
+**Keep upstream, do not re-add:** hold-to-pan / hold-to-zoom on pen/tablet buttons is upstream's own feature (`heldTool`, `BrandHoldRow`, `temporaryTools` "pan"/"zoom", `physicalButtons`); the fork's older `CANVAS_PAN_HOLD` / `CANVAS_ZOOM_HOLD` variant is obsolete — keep upstream's implementation.
+
+**Acceptance check for each item:** the setting/button exists in the UI, is persisted to the fork's prefs, and is actually consumed by the rendering/behaviour code — not just defined.

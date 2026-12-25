@@ -321,6 +321,7 @@ private fun WorkspaceSettings(vm: PaintViewModel, onEnableFloating: () -> Unit, 
 private fun PaintingPreferences(vm: PaintViewModel) {
     val height = stringResource(R.string.settings_layer_row_height)
     val leftHand = stringResource(R.string.theme_left_hand_mode_title)
+    val topBarRight = stringResource(R.string.theme_top_bar_right_title)
     val mask = stringResource(R.string.theme_selection_mask_opacity_title)
     RevoSettingGroup {
         searchItem(height) { title ->
@@ -344,6 +345,17 @@ private fun PaintingPreferences(vm: PaintViewModel) {
                 summary = stringResource(R.string.theme_left_hand_mode_desc),
                 checked = vm.leftHandMode,
                 onCheckedChange = vm::updateLeftHandMode,
+            )
+        }
+        // 仅左手模式下可用: 其余时候置灰 (右手模式顶栏本来就在右侧)
+        searchItem(topBarRight) { title ->
+            RevoSettingSwitch(
+                title = title,
+                icon = { Icon(Icons.Rounded.AlignHorizontalRight, null) },
+                summary = stringResource(R.string.theme_top_bar_right_desc),
+                checked = vm.topBarRightInLeftHand,
+                enabled = vm.leftHandMode,
+                onCheckedChange = vm::updateTopBarRightInLeftHand,
             )
         }
         searchItem(mask) { title ->

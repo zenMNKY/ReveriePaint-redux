@@ -1035,6 +1035,24 @@ fun BrushPanel(
                                                         modifier = Modifier.width(196.dp),
                                                     ) {
                                                         RevoDropdownMenuItem(
+                                                            text = stringResource(R.string.brush_view_mode_grid),
+                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_grid) },
+                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
+                                                            onClick = {
+                                                                showViewModeMenu = false
+                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
+                                                            },
+                                                        )
+                                                        RevoDropdownMenuItem(
+                                                            text = stringResource(R.string.brush_view_mode_list),
+                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_menu) },
+                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
+                                                            onClick = {
+                                                                showViewModeMenu = false
+                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
+                                                            },
+                                                        )
+                                                        RevoDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_stroke_icon),
                                                             leadingIcon = {
                                                                 PaintingMenuIcon(R.drawable.ic_brush_quick)
@@ -1054,33 +1072,6 @@ fun BrushPanel(
                                                             onClick = {
                                                                 showViewModeMenu = false
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_NAME)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_two_col),
-                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_columns_2) },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.TWO_COLUMN,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.TWO_COLUMN)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_list),
-                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_menu) },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_grid),
-                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_grid) },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
                                                             },
                                                         )
                                                     }

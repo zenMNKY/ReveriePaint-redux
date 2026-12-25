@@ -261,8 +261,8 @@ fun QuickColorWindow(
 
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
-        // A fixed half-diameter keeps the outgoing rectangular panel from being clipped to an oval.
-        RoundedCornerShape(if (isCollapsed) 23.dp else corners.panel)
+        // 折叠态保持圆角方块 (fork 规则), 展开态沿用上游圆角令牌
+        if (isCollapsed) corners.shape(13.dp) else corners.panel
     }
 
     val parsedCurrentColor = remember(vm.brushColor) {

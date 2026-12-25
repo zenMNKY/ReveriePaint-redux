@@ -816,7 +816,8 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     val isSelectionTool = tool.group == ToolGroup.SELECTION
     val shouldShowZebra = isSelectionTool && !isTransform &&
         !vm.transformSession.transientSelectionPending &&
-        (vm.selectionOverlayBitmap != null || (vm.isInfiniteCanvas && vm.selectionOutlinePath != null) || isSelecting)
+        (vm.selectionOverlayBitmap != null || (vm.isInfiniteCanvas && vm.selectionOutlinePath != null) || isSelecting) &&
+        vm.showSelectionZebra
 
     val invScale = 1f / currentScale
     val rad = Math.toRadians(-rotationDeg.toDouble())

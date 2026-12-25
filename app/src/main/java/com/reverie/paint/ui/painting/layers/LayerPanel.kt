@@ -615,8 +615,9 @@ fun LayerPanel(
                 }
             }
         } else {
-            (if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd) to
-                (if (vm.leftHandMode) Modifier.padding(start = 8.dp, top = 44.dp) else Modifier.padding(end = 8.dp, top = 44.dp))
+            // 图层面板从顶栏弹出, 与顶栏同侧 (左手模式 + 「顶栏靠右」时仍在右侧)
+            (if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart) to
+                (if (vm.topBarAtEnd) Modifier.padding(end = 8.dp, top = 44.dp) else Modifier.padding(start = 8.dp, top = 44.dp))
         }
 
         Box(
