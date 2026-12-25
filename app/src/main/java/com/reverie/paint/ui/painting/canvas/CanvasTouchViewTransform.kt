@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.canvas
 
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
-import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.perf.FbGeomLog
@@ -50,7 +49,7 @@ internal fun CanvasTouchView.animateFitCanvas() {
             // 令牌失效 = 新手势或新动画已接管, 本帧整帧丢弃
             if (!transformWriterGuard.isActive(writerToken)) return@addUpdateListener
             val f = anim.animatedFraction
-            canvasZoom = startZoom + (1f - startZoom) * f
+            canvasZoom = (startZoom + (1f - startZoom) * f).coerceAtLeast(minimumCanvasZoom)
             canvasRotation = startRot + dRot * f
             canvasPanX = startPanX + (0f - startPanX) * f
             canvasPanY = startPanY + (0f - startPanY) * f
@@ -136,6 +135,7 @@ internal fun CanvasTouchView.settleRotationToSnap(pivotX: Float, pivotY: Float) 
 
 internal fun CanvasTouchView.dismissPickerOverlay() {
     if (isLongPressPickerActive || (tool != Tool.PICKER && pickerActive?.value == true)) {
+        layerSampler = null
         pickerActive?.value = false
         isLongPressPickerActive = false
         longPressPointerId = -1
@@ -153,15 +153,8 @@ internal fun CanvasTouchView.finishLongPressPicker(v: PaintViewModel) {
     lastSingleFingerTapDrewStroke = false
     longPressPointerId = -1
     pendingLongPressPointerId = -1
-    val curCol = pickerCurrentColor?.value
-    if (curCol != null && curCol.alpha > 0.05f) {
-        val r = (curCol.red * 255).toInt().coerceIn(0, 255)
-        val g = (curCol.green * 255).toInt().coerceIn(0, 255)
-        val b = (curCol.blue * 255).toInt().coerceIn(0, 255)
-        val hex = String.format("#%02X%02X%02X", r, g, b)
-        v.updateBrushColor(hex)
-        v.switchToBrushAfterLongPressPick()
-        v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
+    commitPickedColor(v, minAlpha = 0.05f) { sampled ->
+        if (sampled) v.switchToBrushAfterLongPressPick()
     }
     pickerActive?.value = false
     isLongPressPickerActive = false
@@ -264,4 +257,20 @@ internal fun CanvasTouchView.visibleBitmapBounds(out: IntArray) {
     out[1] = floor(minY).toInt()
     out[2] = ceil(maxX).toInt()
     out[3] = ceil(maxY).toInt()
+}
+
+/** 约束世界空间的视口中心。保留既有镜像、旋转和触摸锚点语义。 */
+internal fun CanvasTouchView.constrainInfiniteCenter() {
+    ensureViewTransform()
+    val cx = viewW / 2f
+    val cy = viewH / 2f
+    viewTransform.screenToBitmap(cx, cy, pointScratch)
+    val limit = InfiniteTileWindow.LIMIT.toFloat()
+    val x = pointScratch[0].coerceIn(-limit, limit)
+    val y = pointScratch[1].coerceIn(-limit, limit)
+    if (x == pointScratch[0] && y == pointScratch[1]) return
+    viewTransform.bitmapToScreen(x, y, pointScratch)
+    canvasPanX += cx - pointScratch[0]
+    canvasPanY += cy - pointScratch[1]
+    onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
 }

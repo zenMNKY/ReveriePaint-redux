@@ -26,6 +26,7 @@ import com.reverie.paint.core.plugin.JobScheduler
 import com.reverie.paint.core.plugin.netFingerprintOf
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.resetPluginViewHolds
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
@@ -883,6 +884,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
         "layers.mergeDown" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val generation = snap.layerMergeGeneration
+                ?: return PluginHostBridge.error("layer merge blocked during transform or layer edit")
             val index = args.optInt("index", -1)
             if (!indexValid(index)) return badIndex()
             if (index < 1) {
@@ -892,8 +895,10 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             if (!layerEditable(index) || !layerEditable(index - 1)) {
                 return notEditable()
             }
-            val ok = engineSync(notify = true) {
-                var merged = false
+            var merged = false
+            val ok = engineSync(afterMain = { if (merged) notifyLayerChanged() }) {
+                // A preview may have started since the main-thread snapshot. Never merge its temporary empty layer.
+                if (transformSession.previewGeneration != generation || isLayerBackendBusy()) return@engineSync false
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
                     merged = ReverieCoreBridge.mergeDown(index)
@@ -1917,6 +1922,7 @@ internal class PluginDispatchSnapshot(
     val pluginFilterSessionActive: Boolean,
     val filterAdjustActive: Boolean,
     val transformPreviewActive: Boolean,
+    val layerMergeGeneration: Int?,
     val scriptOrConsoleBusy: Boolean = false,
 )
 
@@ -1935,6 +1941,9 @@ internal fun PaintViewModel.capturePluginDispatchSnapshot(): PluginDispatchSnaps
         pluginFilterSessionActive = pluginFilterSession != null,
         filterAdjustActive = isFilterAdjustActive,
         transformPreviewActive = isHistoryBlockedByTransform,
+        layerMergeGeneration = transformSession.previewGeneration.takeUnless {
+            transformSession.blocksLayerMerge || isLayerBackendBusy()
+        },
         scriptOrConsoleBusy = pluginScriptBusy || pluginConsoleBusy,
     )
 
@@ -1966,7 +1975,8 @@ private fun PaintViewModel.applyPluginViewport(
             view.isInteracting || view.isTransformActive -> reject = "view busy"
             else -> {
                 val curZoom = view.canvasZoom
-                val nextZoom = (zoom ?: curZoom).coerceIn(0.02f, 128f)
+                val minimum = CanvasFit.minimumZoom(isInfiniteCanvas, view.canvasFitScale)
+                val nextZoom = (zoom ?: curZoom).coerceIn(minimum, 128f)
                 val nextRotation = rotationDeg ?: view.canvasRotation
                 if (panDocX != null && panDocY != null) {
                     val centered = view.panCenteringDocPoint(panDocX.toFloat(), panDocY.toFloat())

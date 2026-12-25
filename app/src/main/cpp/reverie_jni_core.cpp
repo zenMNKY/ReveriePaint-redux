@@ -222,6 +222,12 @@ Java_com_reverie_paint_core_ReverieCoreBridge_beginRenderTiles(JNIEnv *env, jobj
     }
     QRect rects[kMaxTileDirtyRects];
     const int n = core()->beginTileFrame(rects, cap);
+    constexpr int paperIndex = kMaxTileDirtyRects * 4;
+    if (len > paperIndex && core()->isInfiniteCanvas()) {
+        const jint paper = static_cast<jint>(core()->infinitePaperColor().rgba());
+        env->SetIntArrayRegion(outRects, paperIndex, 1, &paper);
+        if (env->ExceptionCheck()) return 0;
+    }
     if (n > 0) {
         jint vals[kMaxTileDirtyRects * 4];
         for (int i = 0; i < n; ++i) {
@@ -233,6 +239,71 @@ Java_com_reverie_paint_core_ReverieCoreBridge_beginRenderTiles(JNIEnv *env, jobj
         env->SetIntArrayRegion(outRects, 0, n * 4, vals);
     }
     return n;
+}
+
+static jboolean renderInfiniteBitmap(JNIEnv *env, jobject bitmap, jint x, jint y, jint sample, const QRect *local)
+{
+    AndroidBitmapInfo info{};
+    if (!bitmap || AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) return JNI_FALSE;
+    void *pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    auto *dst = static_cast<quint8 *>(pixels);
+    const int w = int(info.width), h = int(info.height);
+    const bool ok = local ? core()->renderInfiniteTileRegion(dst, w, h, x, y, sample, *local)
+                          : core()->renderInfiniteTileToBuffer(dst, w, h, x, y, sample);
+    return AndroidBitmap_unlockPixels(env, bitmap) == ANDROID_BITMAP_RESULT_SUCCESS && ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_renderInfiniteTileToBuffer(
+    JNIEnv *env, jobject, jobject bitmap, jint x, jint y, jint sample)
+{
+    return renderInfiniteBitmap(env, bitmap, x, y, sample, nullptr);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_renderInfiniteTileRegion(
+    JNIEnv *env, jobject, jobject bitmap, jint x, jint y, jint sample, jintArray region)
+{
+    if (!region || env->GetArrayLength(region) < 4) return JNI_FALSE;
+    jint v[4];
+    env->GetIntArrayRegion(region, 0, 4, v);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    for (int value : v) if (value < 0 || value > 1024) return JNI_FALSE;
+    const QRect local(v[0], v[1], v[2], v[3]);
+    return renderInfiniteBitmap(env, bitmap, x, y, sample, &local);
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_infiniteContentBounds(JNIEnv *env, jobject)
+{
+    const QRect r = core()->infiniteContentBounds();
+    if (r.isEmpty()) return nullptr;
+    const jint values[] = {r.x(), r.y(), r.width(), r.height()};
+    auto result = env->NewIntArray(4);
+    if (!result) return nullptr;
+    env->SetIntArrayRegion(result, 0, 4, values);
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_renderInfiniteStrip(
+    JNIEnv *env, jobject, jobject bitmap, jint x, jint y, jint w, jint h, jint outputHeight, jint top)
+{
+    AndroidBitmapInfo info{};
+    if (!bitmap || AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.width > 8192 || info.height > 64 ||
+        w <= 0 || h <= 0 || !core()->paintingBounds().contains(x, y) || w > 524288 || h > 524288) return JNI_FALSE;
+    void *pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    bool ok = false;
+    {
+        QImage strip(static_cast<quint8 *>(pixels), int(info.width), int(info.height), int(info.stride),
+                     QImage::Format_RGBA8888_Premultiplied);
+        ok = core()->renderInfiniteStrip(strip, QRect(x, y, w, h), QSize(int(info.width), outputHeight), top);
+    }
+    return AndroidBitmap_unlockPixels(env, bitmap) == ANDROID_BITMAP_RESULT_SUCCESS && ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL

@@ -278,6 +278,19 @@ data class CollabLayerDescriptor(
     val hasLocalSpecialContent: Boolean = false,
 )
 
+internal enum class CollabExitAction {
+    KEEP_LOCAL, CLOSE_PLACEHOLDER, SAVE_ALL, SAVE_OWN;
+
+    companion object {
+        fun resolve(roomDocument: Boolean, hasArtwork: Boolean, policy: CollabSavePolicy, kicked: Boolean) = when {
+            !roomDocument -> KEEP_LOCAL
+            !hasArtwork -> CLOSE_PLACEHOLDER
+            kicked || policy == CollabSavePolicy.OWN_ONLY -> SAVE_OWN
+            else -> SAVE_ALL
+        }
+    }
+}
+
 /** Magma 图层所有权与写入权限纯规则 */
 object CollabPermissionPolicy {
     /**
@@ -569,8 +582,13 @@ object CollabTopologyPolicy {
     fun electNextHost(peers: List<CollabPeer>, deadHostPeerId: String): CollabPeer? =
         peers
             .asSequence()
-            .filter { it.peerId != deadHostPeerId }
+            .filter { it.peerId != deadHostPeerId && it.signalingOnline }
             .minWithOrNull(compareBy<CollabPeer> { it.joinedAt }.thenBy { it.peerId })
+
+    // Signaling can restore a host identity after process death, but it carries no document pixels.
+    // A peer may start with a placeholder. A host must already have a canvas before native startup.
+    fun canStartDocumentSession(self: String, host: String, hasCanvas: Boolean): Boolean =
+        self.isNotBlank() && host.isNotBlank() && (self != host || hasCanvas)
 
     fun assignBadgeColorArgb(peerId: String): Int {
         if (peerId.isEmpty()) return BADGE_PALETTE[0]

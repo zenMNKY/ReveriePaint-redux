@@ -11,12 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -59,9 +56,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.TelemetryNoticeBar
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.dialog.SponsorPromptDialog
@@ -77,6 +77,7 @@ import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.util.*
+import top.reverienook.revo.ui.revoDialogSurface
 
 
 
@@ -90,6 +91,8 @@ fun HomePage(vm: PaintViewModel) {
     val hazeState = remember { HazeState() }
     val backdropHazeState = remember { HazeState() }
     val selectedHeroPath = vm.homeHeroProjectPath
+    val todayKey = rememberStudioDay()
+    val holiday = rememberHolidayScene(todayKey, vm.holidayEffectsEnabled)
 
     // Search and selection modes
     var isSearchActive by remember { mutableStateOf(false) }
@@ -460,7 +463,7 @@ fun HomePage(vm: PaintViewModel) {
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         ) {
             Box(
-                modifier = Modifier.reDialogSurface(
+                modifier = Modifier.revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.panel),
                     containerColor = colors.panel,
                 ),
@@ -579,6 +582,8 @@ fun HomePage(vm: PaintViewModel) {
                 StudioHomeContent(
                     vm = vm,
                     colors = colors,
+                    todayKey = todayKey,
+                    scene = holiday,
                     backdropHazeState = if (hasCustomBg) backdropHazeState else null,
                     selectedHeroPath = selectedHeroPath,
                     onSelectHeroPath = { vm.updateHomeHeroProjectPath(it) },
@@ -1388,11 +1393,13 @@ fun HomePage(vm: PaintViewModel) {
                                         }
                                     }
                                 }
-                                ReTopRightScrollIndicator(
-                                    gridState = activeGridState,
-                                    topPadding = topContentInset + 6.dp,
-                                    endPadding = 6.dp,
-                                )
+                                PaintRevoTheme {
+                                    RevoTopRightScrollIndicator(
+                                        gridState = activeGridState,
+                                        topPadding = topContentInset + 6.dp,
+                                        endPadding = 6.dp,
+                                    )
+                                }
                             }
                         }
                         }
@@ -1417,7 +1424,21 @@ fun HomePage(vm: PaintViewModel) {
             }
         }
 
+        val galleryHoliday = if (
+            !studioHomeVisible && selectedTab == 1 &&
+            currentFolder == null && !isSearchActive && !isSelectMode && draggingProject == null && !showBook3d
+        ) {
+            holiday
+        } else null
+        if (galleryHoliday != null && !showMoreMenu && !vm.isDraggingExternal) {
+            HolidaySnow(galleryHoliday, vm.holidaySnowEnabled, colors.isDarkTheme(), hasCustomBg)
+        }
         val inGallerySelectMode = isSelectMode && selectedTab == 1
+        val april = if (
+            vm.currentPage == Page.HOME && selectedTab != 2 && !inGallerySelectMode && !isSearchActive &&
+            !showMoreMenu && !showBook3d &&
+            !vm.isDraggingExternal && draggingProject == null
+        ) rememberAprilChase(vm, todayKey, holiday) else null
         val effectiveBarHaze = if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) hazeState else null
 
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
@@ -1438,6 +1459,7 @@ fun HomePage(vm: PaintViewModel) {
             val allSelected = displayProjects.isNotEmpty() && selectedProjects.size == displayProjects.size
             GalleryFloatingHeader(
                 vm = vm,
+                holiday = galleryHoliday,
                 colors = colors,
                 hazeState = effectiveBarHaze,
                 currentFolder = currentFolder,
@@ -1545,11 +1567,16 @@ fun HomePage(vm: PaintViewModel) {
                 HomeBottomBar(
                     colors = colors,
                     vm = vm,
+                    april = april,
                     selectedTab = selectedTab,
                     showHomeTab = studioHomeVisible,
                     hazeState = effectiveBarHaze,
                 )
             }
+        }
+
+        if (april != null && april.active) {
+            AprilChaseOverlay(april, colors, onCreate = vm::goCreate)
         }
 
         // Floating drag proxy preview card
@@ -1600,17 +1627,7 @@ fun HomePage(vm: PaintViewModel) {
         }
 
         if (vm.showWorkspaceSetupDialog) {
-            com.reverie.paint.ui.dialog.WorkspaceSetupDialog(
-                vm = vm,
-                onComplete = { enableStudioHome, enableShader, uiScale, fontScale ->
-                    vm.completeWorkspaceSetup(
-                        enableStudioHome = enableStudioHome,
-                        enableShader = enableShader,
-                        uiScale = uiScale,
-                        fontScale = fontScale,
-                    )
-                },
-            )
+            com.reverie.paint.ui.dialog.WorkspaceSetupDialog(vm, vm::completeWorkspaceSetup)
         }
     }
 }
@@ -1622,7 +1639,7 @@ private fun HomeDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    com.reverie.paint.ui.components.ReDropdownMenu(
+    RevoDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier,
@@ -1640,11 +1657,11 @@ private fun HomeDropdownMenuItem(
     textColor: Color? = null,
     iconColor: Color? = null,
 ) {
-    com.reverie.paint.ui.components.ReDropdownMenuItem(
+    RevoDropdownMenuItem(
         text = text,
         onClick = onClick,
         modifier = modifier,
-        icon = icon,
+        leadingIcon = { PaintingMenuIcon(icon) },
         isDestructive = isDestructive,
         textColor = textColor,
         iconColor = iconColor,

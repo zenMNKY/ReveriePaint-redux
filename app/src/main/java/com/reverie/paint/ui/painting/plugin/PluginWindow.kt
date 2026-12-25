@@ -7,7 +7,6 @@
  */
 package com.reverie.paint.ui.painting.plugin
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
@@ -48,20 +46,21 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginType
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 internal fun PluginWindow(
     vm: PaintViewModel,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.96f,
 ) {
@@ -70,7 +69,7 @@ internal fun PluginWindow(
     LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
 
     Column(
-        modifier = modifier
+        modifier = if (embedded) modifier.padding(8.dp) else modifier
             .offset {
                 // 位置只在布局阶段读: 拖拽每帧改位不触发整窗重组
                 IntOffset(
@@ -98,7 +97,7 @@ internal fun PluginWindow(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // 标题行即拖拽把手 (整窗夹取, 同倒计时窗)
-        Row(
+        if (!embedded) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(Unit) {
@@ -134,16 +133,16 @@ internal fun PluginWindow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_x,
-                desc = stringResource(R.string.common_close),
-                onTap = onClose,
+                description = stringResource(R.string.common_close),
+                onClick = onClose,
                 modifier = Modifier.size(22.dp),
                 iconSize = 13.dp,
             )
         }
 
-        HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
+        if (!embedded) HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
 
         val plugins = vm.installedPlugins.filter { !it.isBroken && it.enabled }
         if (plugins.isEmpty()) {
@@ -242,65 +241,62 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (manifest.type) {
-                PluginType.SCRIPT_JS -> ReTextButton(
-                    text = if (vm.pluginScriptBusy) {
-                        stringResource(R.string.plugin_script_running)
-                    } else {
-                        stringResource(R.string.plugin_script_run)
-                    },
+                PluginType.SCRIPT_JS -> RevoTextButton(
                     onClick = { vm.executePluginScript(plugin.id) },
                     enabled = !vm.pluginScriptBusy,
-                    fontSize = 11.5.sp,
-                )
-                PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> ReTextButton(
-                    text = stringResource(R.string.plugin_filters_entry),
+                ) {
+                    Text(
+                        if (vm.pluginScriptBusy) {
+                            stringResource(R.string.plugin_script_running)
+                        } else {
+                            stringResource(R.string.plugin_script_run)
+                        },
+                        fontSize = 11.5.sp,
+                    )
+                }
+                PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> RevoTextButton(
                     onClick = { vm.beginPluginFilter(plugin.id, intArrayOf(vm.currentLayerIndex)) },
                     enabled = vm.pluginFilterSession == null && vm.currentLayerIndex >= 0 && !vm.isFilterAdjustActive,
-                    fontSize = 11.5.sp,
-                )
+                ) {
+                    Text(stringResource(R.string.plugin_filters_entry), fontSize = 11.5.sp)
+                }
                 PluginType.RESOURCE_PACK -> {
                     if (manifest.palettePath != null) {
-                        ReTextButton(
-                            text = stringResource(R.string.plugin_palette_import),
-                            onClick = { vm.importPluginPalette(plugin.id) },
-                            fontSize = 11.5.sp,
-                        )
+                        RevoTextButton(onClick = { vm.importPluginPalette(plugin.id) }) {
+                            Text(stringResource(R.string.plugin_palette_import), fontSize = 11.5.sp)
+                        }
                     }
                     if (manifest.gradientPath != null) {
-                        ReTextButton(
-                            text = stringResource(R.string.plugin_gradient_import),
-                            onClick = { vm.importPluginGradients(plugin.id) },
-                            fontSize = 11.5.sp,
-                        )
+                        RevoTextButton(onClick = { vm.importPluginGradients(plugin.id) }) {
+                            Text(stringResource(R.string.plugin_gradient_import), fontSize = 11.5.sp)
+                        }
                     }
                     if (manifest.patternPath != null) {
-                        ReTextButton(
-                            text = stringResource(R.string.plugin_pattern_import),
-                            onClick = { vm.importPluginPatterns(plugin.id) },
-                            fontSize = 11.5.sp,
-                        )
+                        RevoTextButton(onClick = { vm.importPluginPatterns(plugin.id) }) {
+                            Text(stringResource(R.string.plugin_pattern_import), fontSize = 11.5.sp)
+                        }
                     }
                     if (manifest.brushes.isNotEmpty()) {
-                        ReTextButton(
-                            text = if (vm.pluginBrushImportBusy) {
-                                stringResource(R.string.plugin_brush_import_busy)
-                            } else {
-                                stringResource(R.string.plugin_brush_import)
-                            },
+                        RevoTextButton(
                             onClick = { vm.importPluginBrushes(plugin.id) },
                             enabled = !vm.pluginBrushImportBusy,
-                            fontSize = 11.5.sp,
-                        )
+                        ) {
+                            Text(
+                                if (vm.pluginBrushImportBusy) {
+                                    stringResource(R.string.plugin_brush_import_busy)
+                                } else {
+                                    stringResource(R.string.plugin_brush_import)
+                                },
+                                fontSize = 11.5.sp,
+                            )
+                        }
                     }
                 }
             }
             if (manifest.paramsPath != null) {
-                ReTextButton(
-                    text = stringResource(R.string.plugin_open_params),
-                    onClick = { vm.openPluginFormDialog(plugin.id) },
-                    fontSize = 11.5.sp,
-                    textColor = colors.subText,
-                )
+                RevoTextButton(onClick = { vm.openPluginFormDialog(plugin.id) }, contentColor = colors.subText) {
+                    Text(stringResource(R.string.plugin_open_params), fontSize = 11.5.sp)
+                }
             }
         }
     }

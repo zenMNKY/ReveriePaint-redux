@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.ProjectReferences
 import com.reverie.paint.model.ReferenceViewState
 import com.reverie.paint.model.captureEdgeAnchor
@@ -23,7 +24,7 @@ import java.io.File
 import java.util.UUID
 
 private fun PaintViewModel.referenceState() = ReferenceViewState(
-    open = referenceWindowOpen,
+    open = workspaceWindows.visible(DockItem.REFERENCE, studio = false),
     grayscale = referenceIsGrayscale,
     flipped = referenceIsFlipped,
     tab = referenceActiveTab,
@@ -43,7 +44,7 @@ internal fun PaintViewModel.projectReferenceBitmap(uri: Uri): Bitmap? =
 
 private fun PaintViewModel.applyReferenceState(state: ReferenceViewState) {
     val wasOpen = referenceWindowOpen
-    referenceWindowOpen = state.open
+    restoreLegacyWindow(DockItem.REFERENCE, state.open)
     // 参考窗口的画布页/吸色读整图 displayBitmap, 而瓦片路径下它只在面板开着时才拼出来:
     // 开面板时先排一帧, 免得开面板后到下一次渲染之间看到空白或旧画面。
     if (state.open && !wasOpen && displayTiles.published != null) {
@@ -102,7 +103,8 @@ internal fun PaintViewModel.persistProjectReferenceState(updateAnchor: Boolean =
         val hostW = floatingHostWidthPx
         val hostH = floatingHostHeightPx
         if (hostW > 0f && hostH > 0f) {
-            val density = appContext.resources.displayMetrics.density
+            // 参考窗使用全局界面缩放，保存边距时要与布局恢复时的 LocalDensity 一致。
+            val density = appContext.resources.displayMetrics.density * appUiScale
             val anchorW = if (referenceWindowCollapsed) {
                 46f * density
             } else {

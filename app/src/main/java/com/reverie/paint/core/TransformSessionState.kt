@@ -8,13 +8,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.PuppetPin
 
 /** 一次绘画会话的变换预览与选区历史。手势参数仍由画布的 [TransformState] 持有。 */
 internal class TransformSessionState {
     var previewBitmap by mutableStateOf<ImageBitmap?>(null)
+    // Signed document rectangle represented by the preview texture. Null for fixed-size canvases.
+    var previewArea by mutableStateOf<IntArray?>(null)
     var previewPending by mutableStateOf(false)
-    var previewGeneration = 0
+    @Volatile var previewGeneration = 0
         private set
     var lastBlockToastAtMs = 0L
     val blocksHistory get() = previewPending || previewBitmap != null
@@ -24,6 +27,40 @@ internal class TransformSessionState {
     var copyOnly by mutableStateOf(false)
     var selectionPending by mutableStateOf(false)
     var importPending by mutableStateOf(false)
+
+    // 原位粘贴的像素只存在于预览设备, 即便没有移动也需要提交。
+    fun needsAffineCommit(state: TransformState): Boolean =
+        clipboardBounds != null || copyOnly || state.rotation != 0f || state.scaleX != 1f ||
+            state.scaleY != 1f || state.tx != 0f || state.ty != 0f
+
+    // Selection/import handoff precedes the canvas effect that starts the native preview.
+    // While previewing, the layer's pixels can live only in the temporary transform device.
+    val blocksLayerMerge get() = selectionPending || importPending || blocksHistory
+
+    // The axis belongs to the document. Resetting the preview or switching transform modes
+    // must not replace the original axis with edits made in the guide panel.
+    private var guideAtStart: DrawingGuideConfig? = null
+
+    fun captureSymmetryAxis(guide: DrawingGuideConfig) {
+        if (guideAtStart == null) guideAtStart = guide
+    }
+
+    fun commitSymmetryAxis() {
+        guideAtStart = null
+    }
+
+    fun cancelSymmetryAxis(current: DrawingGuideConfig): DrawingGuideConfig {
+        val original = guideAtStart ?: return current
+        guideAtStart = null
+        if (original === current) return current
+        return current.copy(
+            symmetryCenterX = original.symmetryCenterX,
+            symmetryCenterY = original.symmetryCenterY,
+            symmetryRotationDeg = original.symmetryRotationDeg,
+            symmetryType = original.symmetryType,
+            symmetryRayCount = original.symmetryRayCount,
+        )
+    }
 
     var transientSelectionPending by mutableStateOf(false)
     var canUndoSelection by mutableStateOf(false)
@@ -45,6 +82,7 @@ internal class TransformSessionState {
     fun resetForDocument() {
         // 先停用 UI 手势，避免离开变换工具时将旧画布上的移动自动提交到新文档。
         documentResetHook?.invoke()
+        guideAtStart = null
         begin(copyOnly = false, selectionPending = false)
         clearPendingSolve()
         discardSelectionHistory()
@@ -83,6 +121,7 @@ internal class TransformSessionState {
     private fun clearPreview() {
         previewPending = false
         previewBitmap = null
+        previewArea = null
         clipboardBounds = null
     }
 

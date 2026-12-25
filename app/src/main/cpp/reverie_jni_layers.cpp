@@ -16,7 +16,9 @@
 #include <QByteArray>
 
 #include "ReverieCore.h"
+#include "VectorInk.h"
 
+#include <QScopeGuard>
 #include "reverie_jni_common.h"
 
 extern "C" {
@@ -170,6 +172,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setLayerLocked(JNIEnv *, jobject, jint index, jboolean locked)
 {
     core()->setLayerLocked(index, locked);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setReferenceLayer(JNIEnv *, jobject, jlong layerId, jboolean enabled)
+{
+    return core()->setReferenceLayer(quint64(layerId), enabled == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -437,14 +445,63 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setGroupPassThrough(JNIEnv *, jobj
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_addLayerWithType(JNIEnv *env, jobject, jstring name, jint type, jint fillColor)
+Java_com_reverie_paint_core_ReverieCoreBridge_previewVectorInk(
+    JNIEnv *env, jobject, jlong layer, jlong gesture, jfloatArray data, jint offset, jint count,
+    jfloat size, jint color, jint action, jfloat radius)
+{
+    if (!core() || !gesture) return JNI_FALSE;
+    constexpr int stride = reverie::ink::SampleStride;
+    constexpr int batch = 64;
+    try {
+        if (data && count > 0 && count <= batch && offset >= 0 && offset <= reverie::ink::MaxSamples - count &&
+            env->GetArrayLength(data) >= count * stride) {
+            float samples[batch * stride];
+            env->GetFloatArrayRegion(data, 0, count * stride, samples);
+            if (!env->ExceptionCheck() &&
+                core()->previewVectorInk(layer, gesture, samples, offset, count, size, quint32(color), action, radius)) {
+                return JNI_TRUE;
+            }
+        }
+    } catch (...) {
+        // Drop incomplete paint jobs and invalidate only this preview.
+    }
+    core()->cancelVectorPreview(gesture);
+    return JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_editVectorInk(
+    JNIEnv *env, jobject, jlong id, jlong gesture, jint action, jfloatArray xyz, jfloat size, jint color, jfloat radius)
+{
+    if (!core()) return JNI_FALSE;
+    const auto cleanup = qScopeGuard([gesture] { if (gesture) core()->cancelVectorPreview(gesture); });
+    if (!xyz || action < reverie::ink::Draw || action > reverie::ink::Erase) return JNI_FALSE;
+    const int index = core()->currentLayerIndex();
+    if (index < 0 || core()->layerId(index) != quint64(id)) return JNI_FALSE;
+    const int len = env->GetArrayLength(xyz);
+    constexpr int stride = reverie::ink::SampleStride;
+    if (len < stride || len % stride || len > stride * reverie::ink::MaxSamples) return JNI_FALSE;
+    try {
+        QVector<float> samples(len);
+        env->GetFloatArrayRegion(xyz, 0, len, samples.data());
+        if (env->ExceptionCheck()) return JNI_FALSE;
+        return core()->editVectorInk(index, action, samples.constData(), len / stride, size, quint32(color), radius, gesture);
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_addLayerWithType(
+    JNIEnv *env, jobject, jstring name, jint type, jint fillColor, jlong groupId, jboolean aboveGroup)
 {
     QString n;
     if (name) {
         const std::string utf8 = reverieJstringToStd(env, name);
         n = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
-    return core()->addLayerWithType(n, type, (quint32)fillColor);
+    return core()->addLayerWithType(n, type, static_cast<quint32>(fillColor),
+                                    {static_cast<quint64>(groupId), aboveGroup == JNI_TRUE});
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -524,7 +581,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_renderLayerCanvas(JNIEnv *env, job
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_createAdjustmentLayer(
     JNIEnv *env, jobject, jstring name, jint filterType,
-    jdouble p1, jdouble p2, jdouble p3, jdouble p4, jbyteArray lut)
+    jdouble p1, jdouble p2, jdouble p3, jdouble p4, jbyteArray lut, jlong groupId, jboolean aboveGroup)
 {
     if (!name) {
         return JNI_FALSE;
@@ -539,7 +596,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_createAdjustmentLayer(
     }
     const bool ok = core()->createAdjustmentLayer(
         QString::fromUtf8(nameUtf8.data(), static_cast<int>(nameUtf8.size())),
-        filterType, p1, p2, p3, p4, lutBytes);
+        filterType, p1, p2, p3, p4, lutBytes, {static_cast<quint64>(groupId), aboveGroup == JNI_TRUE});
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 

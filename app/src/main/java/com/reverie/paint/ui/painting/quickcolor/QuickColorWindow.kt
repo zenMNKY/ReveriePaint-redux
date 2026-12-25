@@ -7,8 +7,9 @@ package com.reverie.paint.ui.painting.quickcolor
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -24,7 +25,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +58,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -73,14 +76,15 @@ import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.DragPillHandle
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.OnFloatingPanelSettled
+import com.reverie.paint.ui.painting.floatingGripGestures
+import com.reverie.paint.ui.painting.PaintingRevoTheme
+import com.reverie.paint.ui.painting.panels.ColorPanelBottomTabs
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
 import com.reverie.paint.core.fitQuickColorInsideHost
@@ -93,16 +97,17 @@ import com.reverie.paint.ui.painting.panels.hsvModelToRgb
 import com.reverie.paint.ui.painting.panels.hueToPureColor
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.painting.panels.rgbToHsvModel
-import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoPanelTransition
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 悬浮快捷颜色面板 (QuickColorWindow - 紧凑高质感版)
@@ -112,8 +117,8 @@ import kotlin.math.roundToInt
  * 2. 灵动丝滑微动效:
  *    - 切页动效: 弹簧缩放与淡入淡出 (AnimatedContent + scaleIn/Out)
  *    - 前背景色交换: 180度卡片翻转弹簧微动效 (graphicsLayer rotationZ)
- *    - 底部 Tab 切换: 平滑色彩与高亮填充过渡 (animateColorAsState)
- *    - 全局触感微缩 (pressScale) 与容器弹性自适应 (animateContentSize)
+ *    - 底栏与主颜色面板共用可拖动的液态选中块
+ *    - 以顶部横条为锚点，在完整面板与悬浮色球之间弹性收放
  * 3. 颜色模型动态全局跟随:
  *    - 无论配置为 HSV, v-HSV, HSL 还是 HSY', 所有色环、色方与滑块均严格跟随并动态实时换算
  * 4. 4 大经典模式:
@@ -126,16 +131,17 @@ import kotlin.math.roundToInt
 fun QuickColorWindow(
     vm: PaintViewModel,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.94f,
     onClose: () -> Unit,
-) {
+) = PaintingRevoTheme(vm) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
 
-    val isCollapsed = vm.quickColorCollapsed
+    val isCollapsed = !embedded && vm.quickColorCollapsed
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
@@ -147,32 +153,62 @@ fun QuickColorWindow(
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
-    val marginPx = with(density) { 8.dp.toPx() }
-    val defaultW = with(density) { if (isCollapsed) 48.dp.toPx() else 212.dp.toPx() }
-    val defaultH = with(density) { if (isCollapsed) 48.dp.toPx() else 272.dp.toPx() }
+    val defaultW = with(density) { if (isCollapsed) 46.dp.toPx() else 212.dp.toPx() }
+    val defaultH = with(density) { if (isCollapsed) 46.dp.toPx() else 272.dp.toPx() }
 
-    LaunchedEffect(isCollapsed, windowSize) {
-        if (collapseTransition != null && windowSize != IntSize.Zero) {
-            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
-                kotlinx.coroutines.delay(220)
-            }
-            collapseTransition = null
-            vm.persistQuickColorState(updateAnchor = true)
-        }
+    DisposableEffect(vm) {
+        onDispose { vm.quickColorGrip.clear() }
+    }
+
+    OnFloatingPanelSettled(collapseTransition, windowSize) {
+        collapseTransition = null
+        vm.persistQuickColorState(updateAnchor = true)
+    }
+
+    fun measuredWidth() = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+    fun measuredHeight() = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+
+    fun ensurePosition() {
+        if (!isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) return
+        vm.quickColorWindowX = ((screenWidthPx - measuredWidth()) / 2f).coerceAtLeast(0f)
+        vm.quickColorWindowY = ((screenHeightPx - measuredHeight()) / 2f).coerceAtLeast(0f)
+    }
+
+    fun startDrag() {
+        isDragging = true
+        collapseTransition = null
+        ensurePosition()
+    }
+
+    fun drag(delta: Offset) {
+        vm.quickColorWindowX += delta.x
+        vm.quickColorWindowY += delta.y
+        vm.clampQuickWindowsToSafeArea(
+            vm.floatingHostWidthPx, vm.floatingHostHeightPx, density.density, persist = false,
+        )
+    }
+
+    fun endDrag() {
+        isDragging = false
+        vm.persistQuickColorState(updateAnchor = true)
+    }
+
+    // Both grips can be composed during a reversal. Only the target owns the hit area.
+    fun reportGrip(coords: LayoutCoordinates, collapsed: Boolean) {
+        if (collapsed != vm.quickColorCollapsed) return
+        val root = windowCoords?.takeIf { it.isAttached } ?: return
+        val pos = root.localPositionOf(coords, Offset.Zero)
+        vm.quickColorGrip.update(pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat())
     }
 
     fun toggleCollapsed(nextCollapsed: Boolean) {
-        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-        if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
-            vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
-            vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
-        }
+        if (nextCollapsed == vm.quickColorCollapsed) return
+        ensurePosition()
         collapseTransition = FloatingPillCollapseTransition(
             originX = vm.quickColorWindowX,
             originY = vm.quickColorWindowY,
-            oldW = curW,
-            oldH = curH,
+            oldW = measuredWidth(),
+            oldH = measuredHeight(),
         )
         vm.quickColorCollapsed = nextCollapsed
         vm.persistQuickColorState(updateAnchor = false)
@@ -225,17 +261,9 @@ fun QuickColorWindow(
 
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
-        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
+        // A fixed half-diameter keeps the outgoing rectangular panel from being clipped to an oval.
+        RoundedCornerShape(if (isCollapsed) 23.dp else corners.panel)
     }
-
-    // 折叠球在屏幕角落被点开 / 笔尖位置开窗时, 展开的整窗必须留在屏内 (规则见 QuickWindowFitInsideEffect)
-    QuickWindowFitInsideEffect(
-        isCollapsed = isCollapsed,
-        windowSize = windowSize,
-        fit = { vm.fitQuickColorInsideHost(screenWidthPx, screenHeightPx) },
-        persist = { vm.persistQuickColorState() },
-    )
-
 
     val parsedCurrentColor = remember(vm.brushColor) {
         try {
@@ -254,20 +282,18 @@ fun QuickColorWindow(
     }
 
     Column(
-        modifier = modifier
+        modifier = if (embedded) modifier else modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)
                 val x = if (!unpositioned) {
                     vm.quickColorWindowX.roundToInt()
                 } else {
-                    val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-                    ((screenWidthPx - curW) / 2f).coerceAtLeast(0f).roundToInt()
+                    ((screenWidthPx - measuredWidth()) / 2f).coerceAtLeast(0f).roundToInt()
                 }
                 val y = if (!unpositioned) {
                     vm.quickColorWindowY.roundToInt()
                 } else {
-                    val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-                    ((screenHeightPx - curH) / 2f).coerceAtLeast(0f).roundToInt()
+                    ((screenHeightPx - measuredHeight()) / 2f).coerceAtLeast(0f).roundToInt()
                 }
                 IntOffset(x, y)
             }
@@ -303,49 +329,36 @@ fun QuickColorWindow(
             .onGloballyPositioned { windowCoords = it },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (!isCollapsed) {
+        val handle: @Composable () -> Unit = {
             ExternalFloatingPillHandle(
                 panelWidthDp = 212f,
-                onDragStart = {
-                    isDragging = true
-                    collapseTransition = null
-                    if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
-                        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-                        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-                        vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
-                        vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
-                    }
-                },
-                onDrag = { dragAmount ->
-                    vm.quickColorWindowX += dragAmount.x
-                    vm.quickColorWindowY += dragAmount.y
-                    vm.clampQuickWindowsToSafeArea(
-                        vm.floatingHostWidthPx,
-                        vm.floatingHostHeightPx,
-                        density.density,
-                        persist = false,
-                    )
-                },
-                onDragEnd = {
-                    isDragging = false
-                    vm.persistQuickColorState(updateAnchor = true)
-                },
+                onDragStart = ::startDrag,
+                onDrag = ::drag,
+                onDragEnd = ::endDrag,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     toggleCollapsed(true)
                 },
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    val root = windowCoords ?: return@onGloballyPositioned
-                    val pos = root.localPositionOf(coords, Offset.Zero)
-                    vm.quickColorGrip.update(
-                        pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                    )
-                },
+                modifier = Modifier.onGloballyPositioned { reportGrip(it, collapsed = false) },
             )
         }
 
-        Box(
-            modifier = Modifier
+        if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            // AnimatedVisibility retains the outgoing grip for one layout even with ExitTransition.None.
+            if (!embedded && !isCollapsed) handle()
+        } else {
+            AnimatedVisibility(
+                visible = !embedded && !isCollapsed,
+                enter = fadeIn(Motion.enterSpring()) + expandIn(Motion.enterSpring(), expandFrom = Alignment.TopCenter),
+                exit = fadeOut(Motion.exitTween(120)) +
+                    shrinkOut(Motion.exitTween(120), shrinkTowards = Alignment.TopCenter),
+            ) { handle() }
+        }
+
+        // Keep one glass surface and one canvas exclusion area for the entire transition.
+        RevoPanelTransition(
+            collapsed = isCollapsed,
+            modifier = if (embedded) Modifier else Modifier
                 .reportUiSlot(vm, UiPanelSlot.QUICK_COLOR)
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -356,61 +369,30 @@ fun QuickColorWindow(
                     baseOpacity = opacity,
                     hazeState = hazeState,
                 )
-                .evadablePanelContent(vm, UiPanelSlot.QUICK_COLOR)
-                // 去掉 animateContentSize: 它与该面板的 haze/阴影图层叠加时, 过渡帧会渲染
-                // 成偏小的错误边界 (只露出顶部约 33% 宽 × 49% 高), 观感是"先露一小块再展开"。
-        ) {
-            if (isCollapsed) {
-                DisposableEffect(Unit) {
-                    onDispose { vm.quickColorGrip.clear() }
-                }
-                // ---- 折叠微缩态：高质感悬浮色球 ----
+                .evadablePanelContent(vm, UiPanelSlot.QUICK_COLOR),
+            collapsedContent = {
+                val label = stringResource(R.string.quick_color_window_title)
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .onGloballyPositioned { coords ->
-                            val root = windowCoords ?: return@onGloballyPositioned
-                            val pos = root.localPositionOf(coords, Offset.Zero)
-                            vm.quickColorGrip.update(
-                                pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                            )
-                        }
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    isDragging = true
-                                    collapseTransition = null
-                                    if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
-                                        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-                                        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-                                        vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
-                                        vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
-                                    }
-                                },
-                                onDragEnd = {
-                                    isDragging = false
-                                    vm.persistQuickColorState(updateAnchor = true)
-                                },
-                                onDragCancel = {
-                                    isDragging = false
-                                    vm.persistQuickColorState(updateAnchor = true)
-                                },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                vm.quickColorWindowX += dragAmount.x
-                                vm.quickColorWindowY += dragAmount.y
-                                vm.clampQuickWindowsToSafeArea(
-                                    vm.floatingHostWidthPx,
-                                    vm.floatingHostHeightPx,
-                                    density.density,
-                                    persist = false,
-                                )
+                        .onGloballyPositioned { reportGrip(it, collapsed = true) }
+                        .semantics {
+                            contentDescription = label
+                            onClick {
+                                toggleCollapsed(false)
+                                true
                             }
                         }
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            toggleCollapsed(false)
-                        },
+                        .floatingGripGestures(
+                            gestureKey = "quick_color_ball",
+                            onDragStart = ::startDrag,
+                            onDrag = ::drag,
+                            onDragEnd = ::endDrag,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                toggleCollapsed(false)
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -421,14 +403,12 @@ fun QuickColorWindow(
                             .border(1.5.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
                     )
                 }
-            } else {
-                DisposableEffect(Unit) {
-                    onDispose { vm.quickColorGrip.clear() }
-                }
+            },
+            content = {
                 // ---- 展开态：紧凑致密 ReveriePaint 颜色面板 ----
                 Column(
                     modifier = Modifier
-                        .width(212.dp)
+                        .then(if (embedded) Modifier.fillMaxSize() else Modifier.width(212.dp))
                         .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -545,7 +525,7 @@ fun QuickColorWindow(
                                                 swapPulseAnim.snapTo(1f)
                                                 swapPulseAnim.animateTo(
                                                     targetValue = 0f,
-                                                    animationSpec = androidx.compose.animation.core.tween(260),
+                                                    animationSpec = tween(260),
                                                 )
                                             }
                                             val targetHex = vm.brushSecondaryColor
@@ -619,18 +599,18 @@ fun QuickColorWindow(
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
-                                    ReDropdownMenu(
+                                    RevoDropdownMenu(
                                         expanded = quickColorSettingsOpen,
                                         onDismissRequest = { quickColorSettingsOpen = false },
                                     ) {
-                                        ReDropdownMenuItem(
+                                        RevoDropdownMenuItem(
                                             text = stringResource(R.string.quick_color_follow_stylus),
                                             selected = vm.quickColorFollowsStylus,
                                             onClick = {
                                                 vm.updateQuickColorFollowsStylus(!vm.quickColorFollowsStylus)
                                             },
                                         )
-                                        ReDropdownMenuItem(
+                                        RevoDropdownMenuItem(
                                             text = stringResource(R.string.quick_color_auto_hide_on_stroke),
                                             selected = vm.quickColorAutoHideOnStroke,
                                             onClick = {
@@ -640,7 +620,7 @@ fun QuickColorWindow(
                                     }
                                 }
 
-                                PanelCloseButton(onClose = onClose)
+                                if (!embedded || vm.quickColorEphemeral) PanelCloseButton(onClose = onClose)
                             }
                         }
 
@@ -650,7 +630,7 @@ fun QuickColorWindow(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(182.dp),
+                            .then(if (embedded) Modifier.weight(1f) else Modifier.height(182.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         AnimatedContent(
@@ -668,8 +648,8 @@ fun QuickColorWindow(
                                     val isHsvFixed = vm.colorWheelInnerShape != "SQUARE"
                                     val effectiveColorModel = if (isHsvFixed) "hsv" else vm.colorModel
                                     Box(
-                                        modifier = Modifier
-                                            .size(180.dp),
+                                        modifier = if (embedded) Modifier.aspectRatio(1f)
+                                        else Modifier.size(180.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         WheelPickerCanvas(
@@ -699,6 +679,7 @@ fun QuickColorWindow(
                                 // Tab 1: 经典色方 (支持全部非线性颜色模型的二维色域与彩虹色相滑块)
                                 1 -> {
                                     QuickColorSquareTab(
+                                        embedded = embedded,
                                         vm = vm,
                                         hue = hue,
                                         sat = sat,
@@ -720,6 +701,7 @@ fun QuickColorWindow(
                                 // Tab 2: 色板 (色板分组 + 一键插槽保存)
                                 2 -> {
                                     QuickColorPalettesTab(
+                                        embedded = embedded,
                                         vm = vm,
                                         onColorSelected = { hex ->
                                             vm.updateBrushColor(hex)
@@ -730,6 +712,7 @@ fun QuickColorWindow(
                                 // Tab 3: 精密滑块 (自适应当前模型标签与 RGB 滑块)
                                 else -> {
                                     QuickColorSlidersTab(
+                                        embedded = embedded,
                                         vm = vm,
                                         hue = hue,
                                         sat = sat,
@@ -750,125 +733,17 @@ fun QuickColorWindow(
 
                     Spacer(Modifier.height(5.dp))
 
-                    // 3. 底部导航栏 (ColorPanel 标准风格，Morandi.panelHi 紧凑底槽 + 平滑切换动效)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp)
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panelHi),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Tab 0: 色环
-                        QuickColorBottomTabButton(
-                            selected = vm.quickColorTab == 0,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickColorTab = 0
-                                vm.persistQuickColorState()
-                            },
-                        ) { tint ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_tabler_color_wheel),
-                                contentDescription = stringResource(R.string.color_tab_wheel),
-                                tint = tint,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-
-                        // Tab 1: 色方
-                        QuickColorBottomTabButton(
-                            selected = vm.quickColorTab == 1,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickColorTab = 1
-                                vm.persistQuickColorState()
-                            },
-                        ) { tint ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_tabler_color_square),
-                                contentDescription = stringResource(R.string.color_tab_square),
-                                tint = tint,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-
-                        // 色板页放在最右 (滑块之后); 标签编号不变 (2 = 色板, 3 = 滑块), 已保存的选中页不受影响
-                        // Tab 3: 滑块
-                        QuickColorBottomTabButton(
-                            selected = vm.quickColorTab == 3,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickColorTab = 3
-                                vm.persistQuickColorState()
-                            },
-                        ) { tint ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sliders),
-                                contentDescription = stringResource(R.string.color_tab_slider),
-                                tint = tint,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                        // Tab 2: 色板
-                        QuickColorBottomTabButton(
-                            selected = vm.quickColorTab == 2,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickColorTab = 2
-                                vm.persistQuickColorState()
-                            },
-                        ) { tint ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_grid),
-                                contentDescription = stringResource(R.string.color_tab_palette),
-                                tint = tint,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                    }
+                    ColorPanelBottomTabs(
+                        compact = true,
+                        selectedTab = vm.quickColorTab,
+                        onTabSelect = { tab ->
+                            vm.quickColorTab = tab
+                            vm.persistQuickColorState()
+                        },
+                    )
                 }
-            }
-        }
-    }
-}
-
-/**
- * 底部导航 Tab 按钮 (对齐 ColorPanel 底栏规范: 莫兰迪平滑高亮切换)
- */
-@Composable
-internal fun QuickColorBottomTabButton(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable (Color) -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bgAnim by animateColorAsState(
-        targetValue = if (selected) Morandi.accent.copy(alpha = 0.25f) else Color.Transparent,
-        animationSpec = Motion.enterSpring(),
-        label = "tabBgAnim"
-    )
-    val tintAnim by animateColorAsState(
-        targetValue = if (selected) Morandi.accent else Morandi.icon,
-        animationSpec = Motion.enterSpring(),
-        label = "tabTintAnim"
-    )
-
-    Box(
-        modifier = Modifier
-            .size(44.dp, 26.dp)
-            .pressScale(interactionSource)
-            .clip(Theme.cornerShape(6.dp))
-            .background(bgAnim)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        icon(tintAnim)
+            },
+        )
     }
 }
 
@@ -877,6 +752,7 @@ internal fun QuickColorBottomTabButton(
  */
 @Composable
 private fun QuickColorSquareTab(
+    embedded: Boolean,
     vm: PaintViewModel,
     hue: Float,
     sat: Float,
@@ -912,7 +788,7 @@ private fun QuickColorSquareTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(142.dp),
+                .then(if (embedded) Modifier.weight(1f) else Modifier.height(142.dp)),
         ) {
             val currentOnSatVal by rememberUpdatedState(onSatVal)
             val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
@@ -1049,7 +925,8 @@ private fun QuickColorSquareTab(
  * Tab 2: 色板页面 (基于 PaletteGroupsList 统一构建)
  */
 @Composable
-internal fun QuickColorPalettesTab(
+private fun QuickColorPalettesTab(
+    embedded: Boolean,
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
 ) {
@@ -1059,7 +936,7 @@ internal fun QuickColorPalettesTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(182.dp)
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp))
             .verticalScroll(rememberScrollState()),
     ) {
         Spacer(Modifier.height(6.dp))
@@ -1124,6 +1001,7 @@ internal fun QuickColorPalettesTab(
  */
 @Composable
 private fun QuickColorSlidersTab(
+    embedded: Boolean,
     vm: PaintViewModel,
     hue: Float,
     sat: Float,
@@ -1141,7 +1019,7 @@ private fun QuickColorSlidersTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(182.dp),
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp)),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // 色相滑块

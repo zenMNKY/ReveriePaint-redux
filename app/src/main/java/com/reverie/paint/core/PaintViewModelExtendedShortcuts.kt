@@ -12,14 +12,14 @@ internal fun PaintViewModel.executeExtendedShortcut(id: String) {
         "brush_rotate_left" -> updateBrushAngle((brushAngle + 345.0) % 360.0)
         "brush_rotate_right" -> updateBrushAngle((brushAngle + 15.0) % 360.0)
         "brush_rotate_reset" -> updateBrushAngle(0.0)
-        "brush_opacity_half" -> updateBrushOpacity(0.5)
-        "brush_opacity_full" -> updateBrushOpacity(1.0)
+        "brush_opacity_half" -> updateToolOpacity(0.5)
+        "brush_opacity_full" -> updateToolOpacity(1.0)
         "selection_erase" -> if (canEraseSelectedPixels()) eraseSelectedPixels() else unavailable()
         "selection_replace" -> updateSelectionMode(0)
         "selection_add" -> updateSelectionMode(1)
         "selection_sub" -> updateSelectionMode(2)
         "selection_intersect" -> updateSelectionMode(3)
-        "selection_sample" -> updateSelectionSampleLayers(if (selectionSampleLayers == 0) 1 else 0)
+        "selection_sample" -> updateSelectionSampleLayers(selectionSampling.next(referenceLayerId != 0L))
         "guide_show" -> toggleDrawingGuideLines()
         "guide_symmetry", "guide_perspective" -> {
             val mode = if (id == "guide_symmetry") GuideMode.SYMMETRY else GuideMode.PERSPECTIVE

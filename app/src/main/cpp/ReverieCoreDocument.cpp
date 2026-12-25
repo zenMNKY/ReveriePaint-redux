@@ -59,6 +59,10 @@ ReverieCore::ReverieCore()
 
 void ReverieCore::setupDocumentConnections(KisImageSP image)
 {
+    {
+        std::lock_guard<std::mutex> lock(m_layerMirrorMutex);
+        m_referenceLayerUuid.clear();
+    }
     m_pigmentMixing = false;
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
@@ -114,19 +118,20 @@ ReverieCore::~ReverieCore()
     puppetWarpClear();
     collabStopSession();
     // 插件 dab 会话持有事务与 painter, 必须先于文档释放
+    cancelVectorPreview();
     pluginStrokeCancel();
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
     }
     endStrokeBatch();
     discardStashedStrokePatch();
+    waitForDocumentTasks();
     {
         std::lock_guard<std::mutex> mirrorLock(m_layerMirrorMutex);
         m_layers.clear();
         m_layerMirrorRefs.clear();
     }
     m_canvasClipboard = nullptr;
-    waitForDocumentTasks();
     m_document.clear(); // KisImageSP releases the image
 }
 
@@ -136,10 +141,10 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
         return false;
     }
 
-    m_infiniteCanvas = infiniteCanvas;
-
     // 插件 dab 会话的事务绑定旧图像, 先回滚再换文档
+    cancelVectorPreview();
     pluginStrokeCancel();
+    setInfiniteCanvas(infiniteCanvas);
 
     // Release any previous document. KisImage destructor frees its owned undo store,
     // so m_undoStore must be reset to nullptr to prevent dangling pointer access.
@@ -175,6 +180,7 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     m_onionSuppressedPrev.clear();
     m_onionSkinLayerOverrides.clear();
     m_onionSkinActive = false;
+    m_onionSkinSuppressed = false;
     m_strokeParamsDragStarts.clear();
     m_backgroundColorDragging = false;
     endStrokeBatch();               // delete m_strokePainter
@@ -231,7 +237,8 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     if (!bg) {
         return false;
     }
-    bg->original()->fill(QRect(0, 0, width, height), bgKoColor);
+    // Infinite documents use the projection color. No raster allocation for empty paper.
+    if (!infiniteCanvas) bg->original()->fill(QRect(0, 0, width, height), bgKoColor);
     bg->original()->setDirty();
     bg->setUserLocked(true);
     bg->setAlphaLocked(true);
@@ -284,6 +291,7 @@ void ReverieCore::closeDocument()
     // them while their document is still alive, including an interrupted gesture.
     liquifyCancel();
     // 插件 dab 会话同理: 事务绑定旧图像, 必须在文档销毁前回滚
+    cancelVectorPreview();
     pluginStrokeCancel();
     cancelFillPreview();
     cancelSelectionPreview();
@@ -344,6 +352,7 @@ void ReverieCore::closeDocument()
     m_onionSuppressedPrev.clear();
     m_onionSkinLayerOverrides.clear();
     m_onionSkinActive = false;
+    m_onionSkinSuppressed = false;
 
     // Display pipeline: force full re-init on the next open (same as newDocument)
     m_renderBufW = -1;
@@ -526,25 +535,25 @@ void ReverieCore::setBackgroundColor(quint32 color, bool commit)
             m_backgroundColorDragStart = m_backgroundColor;
         }
         applyBackgroundColorInternal(qc);
-        dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
+        if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
         dev->setDirty();
     } else {
         QColor oldColor = m_backgroundColor;
         if (m_backgroundColorDragging) {
             m_backgroundColorDragging = false;
             oldColor = m_backgroundColorDragStart;
-            dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(oldColor, cs));
+            if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(oldColor, cs));
         }
         if (oldColor != qc) {
             beginUndoMacro(QStringLiteral("修改背景颜色"));
             KisTransaction txn(kundo2_i18n("Change Background Color"), dev);
-            dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
+            if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
             dev->setDirty();
             txn.commit(image->undoAdapter());
             pushUndoCommand(new SetBackgroundColorCommand(this, oldColor, qc));
             endUndoMacro();
         } else {
-            dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
+            if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
             dev->setDirty();
         }
         applyBackgroundColorInternal(qc);
@@ -572,6 +581,7 @@ void ReverieCore::fillBackground(const QString &colorName)
     KisPaintDeviceSP dev;
     for (int i = m_layers.size() - 1; i >= 0; --i) {
         if (!m_layers[i].isGroup && !m_layers[i].background && !m_layers[i].locked) {
+            if (m_layers[i].nodeType == NodeTypeVector) return;
             dev = layerPaintDeviceFor(m_layers[i]);
             break;
         }
@@ -803,6 +813,8 @@ void ReverieCore::syncLayersFromImage()
                     entry.nodeType = NodeTypeFill;
                 } else if (dynamic_cast<KisCloneLayer *>(l)) {
                     entry.nodeType = NodeTypeClone;
+                } else if (reverie::vectorInk(node.data())) {
+                    entry.nodeType = NodeTypeVector;
                 } else if (entry.isStrokeLayer) {
                     entry.nodeType = NodeTypeStroke;
                 } else if (reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool()) {
@@ -937,12 +949,9 @@ void ReverieCore::bumpLayerThumbGen(KisNode *node)
         KisNodeSP p = n->parent();
         n = p ? p.data() : nullptr;
     }
-    // 笔画落笔同样使帧缩略图失效 (帧块里显示的是该帧当前画面)。
-    //
-    // 精准失效: 落笔只改**当前图层的当前帧**, 作废全部帧是逐帧作画最大的
-    // 隐藏开销 (时间轴打开时每抬一笔就把所有缩略图重渲染一遍)。图层结构
-    // 变化 (索引会错位) 的整体失效已由 syncLayersFromImage 出口负责。
-    dirtyKeyframeThumb(m_currentLayer, animationCurrentTime());
+    // 笔画批次中这里只刷新图层。帧缩略图及克隆帧统一在收笔或取消时失效,
+    // 避免每批触摸采样都查询关键帧和构造克隆集合。
+    if (node && !m_strokeBatchOpen) invalidateCurrentFrameThumbs(node);
 }
 
 

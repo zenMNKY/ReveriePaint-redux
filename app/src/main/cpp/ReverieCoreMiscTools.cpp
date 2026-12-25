@@ -22,7 +22,7 @@
 void ReverieCore::cropCanvas(int x, int y, int w, int h)
 {
     KisImageSP image = m_document;
-    if (!image || w <= 0 || h <= 0) {
+    if (!image || w <= 0 || h <= 0 || hasVectorLayers()) {
         return;
     }
     // 结构性操作必须等 resizeImage 的异步 stroke 落地才能读新尺寸; 图像被撤销宏锁住
@@ -57,7 +57,7 @@ void ReverieCore::cropCanvas(int x, int y, int w, int h)
 void ReverieCore::scaleImage(int w, int h, int filterStrategyType)
 {
     KisImageSP image = m_document;
-    if (!image || w <= 0 || h <= 0) {
+    if (!image || w <= 0 || h <= 0 || hasVectorLayers()) {
         return;
     }
     // 同 cropCanvas: 锁住时 scaleImage 的 stroke 派发不了, 等待会卡死 -> 拒绝本次缩放。
@@ -116,11 +116,7 @@ void ReverieCore::stampBitmap(int x, int y, int bw, int bh, const void *rgbaPixe
         return;
     }
 
-    const int w = image->width();
-    const int h = image->height();
-    const QRect stampRect(x, y, bw, bh);
-    const QRect docRect(0, 0, w, h);
-    const QRect region = stampRect.intersected(docRect);
+    const QRect region = QRect(x, y, bw, bh).intersected(paintingBounds());
     if (region.isEmpty()) {
         return;
     }
@@ -169,7 +165,7 @@ void ReverieCore::stampBitmap(int x, int y, int bw, int bh, const void *rgbaPixe
     }
 
     device->writeBytes(dst.constData(), region.x(), region.y(), rw, rh);
-    device->setDirty();
+    device->setDirty(region);
     recompositeProjection();
     markDirty();
     finishPixelTransaction(txn);

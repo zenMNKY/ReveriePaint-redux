@@ -259,6 +259,8 @@
     <string name="gallery_empty_main_desc">Tap the \"+\" button below to create a canvas or import image</string>
     <string name="gallery_badge_stack">Stack</string>
     <string name="gallery_badge_autosave">Auto-save</string>
+    <string name="infinite_canvas_name">Infinite canvas</string>
+    <string name="create_initial_frame">Initial frame</string>
     <string name="gallery_badge_anim">Anim</string>
     <string name="gallery_time_just_now">Just now</string>
     <string name="gallery_status_autosave">Auto-saved draft</string>
@@ -365,9 +367,6 @@
     <string name="create_from_image">Create from Image</string>
     <string name="create_tab_system_presets">Presets</string>
     <string name="create_tab_my_presets">My Presets</string>
-    <string name="create_tab_common_presets">Presets</string>
-    <string name="create_tab_custom_size">Custom</string>
-    <string name="create_mode_preset_size">Size Presets</string>
     <string name="create_mode_templates">Templates</string>
     <string name="template_category_all">All</string>
     <string name="template_category_uncategorized">Uncategorized</string>
@@ -447,7 +446,6 @@
     <string name="create_preset_name_hint">Name this preset:</string>
     <string name="create_preset_delete_title">Delete Preset</string>
     <string name="create_preset_delete_confirm">Are you sure you want to delete custom preset \"%s\"?</string>
-    <string name="create_anim_canvas">Animation Canvas (Timeline Mode)</string>
     <string name="create_anim_canvas_desc">Automatically opens bottom timeline for frame-by-frame animation</string>
     <string name="create_fps_label">FPS</string>
     <string name="create_toast_image_failed">Failed to load image</string>
@@ -477,8 +475,6 @@
     <string name="create_swap_dimensions">Swap</string>
     <string name="create_size_and_res">Dimensions &amp; Resolution</string>
     <string name="create_adjust">Adjust</string>
-    <string name="create_static_canvas">Static</string>
-    <string name="create_anim_tag">Anim</string>
     <plurals name="create_max_layers_desc">
         <item quantity="one">Up to %d layer</item>
         <item quantity="other">Up to %d layers</item>
@@ -564,21 +560,21 @@
     <string name="settings_history_performance">History &amp; Performance</string>
     <string name="settings_render_schedule_mode">Render Scheduling Policy</string>
     <string name="settings_render_schedule_mode_sub">Adjust stroke composition rate and throttling window to balance responsiveness and thermal output</string>
-    <string name="settings_schedule_mode_perf">Performance (Default)</string>
+    <string name="settings_schedule_mode_perf">Performance</string>
     <string name="settings_schedule_mode_balanced">Balanced</string>
     <string name="settings_schedule_mode_saver">Power Saver</string>
-    <string name="settings_schedule_mode_perf_desc">No throttling limit, lowest latency, highest power consumption and heat</string>
+    <string name="settings_schedule_mode_perf_desc">The default mode runs uncapped for the lowest latency, using the most power and generating the most heat</string>
     <string name="settings_schedule_mode_balanced_desc">Smart smooth scheduling (up to 90fps), balanced fluidity and temperature</string>
     <string name="settings_schedule_mode_saver_desc">Capped render rate (up to 50-60fps) with higher batching, significantly reduces heat and battery drain</string>
     <string name="settings_max_undo_steps">Max Undo Steps</string>
-    <string name="settings_max_undo_steps_sub">Upper limit of undo history; higher values allow longer undo chains</string>
+    <string name="settings_max_undo_steps_sub">How many actions you can undo</string>
     <plurals name="settings_step_unit">
         <item quantity="one">%d step</item>
         <item quantity="other">%d steps</item>
     </plurals>
     <plurals name="settings_step_recommend">
-        <item quantity="one">%d step (Recommended)</item>
-        <item quantity="other">%d steps (Recommended)</item>
+        <item quantity="one">%d (recommended)</item>
+        <item quantity="other">%d (recommended)</item>
     </plurals>
     <string name="settings_minute_unit">%d min</string>
     <string name="settings_project_manage">Project Management</string>
@@ -750,7 +746,7 @@
     <string name="dialog_low_memory_desc">Available device memory is running low. Continuing a long session may cause save failures or process termination. Release caches and save your artwork now, or close background apps</string>
     <string name="dialog_low_memory_save_action">Free Cache &amp; Save</string>
     <string name="diagnostics_dialog_title">System Diagnostics &amp; Logs</string>
-    <string name="diagnostics_dialog_desc">Includes device info, memory state, action breadcrumbs, and sanitized process logcat</string>
+    <string name="diagnostics_dialog_desc">Includes device and memory info, recent app exits when available, actions and Logcat. Passwords and tokens are masked.</string>
     <string name="diagnostics_dialog_generating">Capturing and generating diagnostics log...</string>
     <string name="diagnostics_copy_btn">Copy Log</string>
     <string name="diagnostics_save_downloads_btn">Save to Downloads</string>
@@ -1200,6 +1196,7 @@
     <string name="anim_tab_media">Layers</string>
     <string name="anim_tab_camera">Camera</string>
     <string name="anim_toast_frame_created">Blank frame created at %1$d</string>
+    <string name="anim_toast_frame_duplicated">Duplicated to frame %1$d</string>
     <string name="anim_camera_current">Current lens</string>
     <string name="anim_camera_hint">Frames the export &amp; playback image; drawing view stays untouched</string>
     <string name="anim_camera_box_label">Export frame</string>
@@ -1332,6 +1329,18 @@
     <string name="export_failed">Export Failed</string>
     <string name="export_static_image">Static Image</string>
     <string name="export_animation_tab">Export Animation</string>
+    <string name="infinite_export_hint">Choose a valid PNG area or save the entire project as REVP.</string>
+    <string name="infinite_export_content">All artwork</string>
+    <string name="infinite_export_view">View</string>
+    <string name="infinite_export_custom">Custom</string>
+    <string name="infinite_export_pick">Select on canvas</string>
+    <string name="infinite_export_drag">Drag to select an area</string>
+    <string name="infinite_export_empty">No visible artwork. Choose View or Custom to export the background.</string>
+    <string name="infinite_export_no_view">The canvas is outside the view. Choose a custom area.</string>
+    <string name="infinite_export_limit">Use positive dimensions and keep the rectangle within ±%1$d px.</string>
+    <string name="infinite_export_bounds">Origin (%1$d, %2$d) · %3$d × %4$d px</string>
+    <string name="infinite_export_scaled">Scaled to fit the PNG limits of %1$d px per side and %2$d pixels in total.</string>
+    <string name="infinite_export_output">Output %1$d × %2$d px</string>
     <string name="export_select_format">Select Export Format</string>
     <string name="export_pixel_dimension">%1$d × %2$d px</string>
     <string name="export_has_layers">Contains layer data</string>
@@ -1421,8 +1430,8 @@
     <string name="canvas_action_resize">Resize</string>
     <string name="canvas_action_import_image">Import Image</string>
     <string name="canvas_action_stamp">Stamp Visible</string>
-    <string name="canvas_action_flip_h">Flip Horizontally</string>
-    <string name="canvas_action_flip_v">Flip Vertically</string>
+    <string name="canvas_action_flip_h">Flip Horizontal</string>
+    <string name="canvas_action_flip_v">Flip Vertical</string>
     <string name="canvas_action_filters">Filters</string>
 
     <!-- Painting: Settings Tab Page -->
@@ -1765,6 +1774,7 @@
     <string name="color_pal_expand">Expand palette</string>
     <string name="color_pal_collapse">Collapse palette</string>
     <string name="color_pal_from_camera">Extract from Camera</string>
+    <string name="color_pal_camera_unavailable">Camera unavailable. Try extracting colors from an image.</string>
     <string name="color_pal_empty_hint">No palettes yet, tap + above to create</string>
     <string name="color_pal_image_default_name">Image Palette</string>
     <string name="color_pal_camera_default_name">Camera Palette</string>
@@ -1824,6 +1834,20 @@
     <string name="layer_menu_section_actions">Actions</string>
     <string name="layer_type_fill">Fill Layer</string>
     <string name="layer_type_filter">Filter Layer</string>
+    <string name="layer_type_vector">Vector Layer</string>
+    <string name="layer_tag_vector_prefix">Vector · </string>
+    <string name="undo_action_vector_ink">Vector lines</string>
+    <string name="vector_ink_draw">Draw</string>
+    <string name="vector_ink_trim">Trim</string>
+    <string name="vector_ink_join">Join</string>
+    <string name="vector_ink_widen">Thicken</string>
+    <string name="vector_ink_narrow">Thin</string>
+    <string name="vector_ink_join_hint">Drag between two endpoints of the same color and opacity</string>
+    <string name="vector_ink_miss">No line here on this layer</string>
+    <string name="vector_ink_failed">Could not edit the vector layer</string>
+    <string name="vector_ink_rasterize">Rasterize this vector layer first in layer details</string>
+    <string name="vector_ink_rasterize_all">Rasterize the vector layers first to use this operation</string>
+    <string name="vector_ink_selection">Deselect before editing vector lines</string>
     <string name="layer_type_stroke">Stroke Layer</string>
     <string name="layer_stroke_layer">Stroke Layer</string>
     <string name="layer_stamp_visible">Stamp Visible</string>
@@ -1931,6 +1955,12 @@
     <string name="selection_undo_point">Undo Point</string>
     <string name="selection_discard">Discard</string>
     <string name="selection_current_layer">Current Layer</string>
+    <string name="layer_reference">Reference Layer</string>
+    <string name="fill_sample_reference_short">Ref</string>
+    <string name="layer_op_reference">Set as Reference Layer</string>
+    <string name="layer_reference_set">Fill tools now use “%1$s” as the reference layer</string>
+    <string name="layer_reference_required">Open a paint or vector layer’s settings and turn on Set as Reference Layer</string>
+    <string name="layer_reference_failed">Could not change the reference layer</string>
     <string name="selection_all_layers">All Layers</string>
     <string name="selection_tolerance">Tolerance</string>
     <string name="selection_close_gap">Gap</string>
@@ -3244,6 +3274,7 @@
     <string name="about_oss_desc_eigen">Linear algebra library used for geometry and matrix computation</string>
     <string name="about_oss_desc_libunibreak">Unicode line breaking algorithm implementation</string>
     <string name="about_oss_desc_libcxx">C++ standard library runtime</string>
+    <string name="about_oss_desc_revoui">Compose components for settings and navigation</string>
     <string name="about_oss_desc_compose">Android declarative UI toolkit used by the whole interface</string>
     <string name="about_oss_desc_androidx">Android platform extensions including Core, Lifecycle, Activity and Glance widgets</string>
     <string name="about_oss_desc_haze">Fast GPU glassmorphism and background blur for Compose</string>
@@ -3414,10 +3445,10 @@
     <string name="theme_monet_summary">Extract theme colors dynamically from system wallpaper and Material You</string>
     <string name="theme_monet_unsupported">Requires Android 12 or above</string>
     <string name="theme_category_accent">Primary Color</string>
-    <string name="theme_accent_palette_monet">Preset Tones (Managed by Monet)</string>
+    <string name="theme_accent_palette_monet">Accent color (wallpaper)</string>
     <string name="theme_accent_palette">Accent Palette</string>
-    <string name="theme_monet_override_hint">Choose a color below to use it instead of your wallpaper for the theme</string>
-    <string name="theme_accent_desc">Monet adapts your chosen color to light and dark modes for buttons, sliders and highlights</string>
+    <string name="theme_monet_override_hint">Choosing a preset or custom color turns off wallpaper colors</string>
+    <string name="theme_accent_desc">Presets adapt to light and dark modes. Custom colors stay as selected.</string>
     <string name="theme_category_canvas_bg">Canvas Workspace Background</string>
     <string name="theme_canvas_bg_title">Workspace Background</string>
     <string name="theme_canvas_bg_desc">Customize the workspace color surrounding the canvas in painting and replay</string>
@@ -3445,6 +3476,8 @@
     <string name="theme_home_bg_scale_fit">Fit Center</string>
     <string name="theme_home_bg_mask">Dim Mask Overlay</string>
     <string name="theme_home_bg_mask_desc">Overlay dark protection layer for contrast and legibility</string>
+    <string name="theme_value_percent">%1$d%%</string>
+    <string name="theme_value_dp">%1$d dp</string>
     <string name="theme_home_bg_import_success">Home background image imported</string>
     <string name="theme_home_bg_import_failed">Failed to import background image</string>
     <string name="theme_home_bg_cleared">Reset to default background</string>
@@ -3471,7 +3504,30 @@
     <string name="theme_top_bar_right_title">Top bar at right</string>
     <string name="theme_top_bar_right_desc">Keep the top bar at the right side of the screen in left-handed mode</string>
     <string name="theme_category_layout">Interface Layout</string>
-    <string name="theme_layout_docked">Default Docked Layout</string>
+    <string name="theme_layout_studio">Studio workspace</string>
+    <string name="theme_layout_studio_desc">Dock, group or float panels and toolbars on a tablet</string>
+    <string name="studio_lock">Lock layout</string>
+    <string name="studio_unlock">Unlock layout</string>
+    <string name="studio_rotate">Switch orientation</string>
+    <string name="studio_move">Move group</string>
+    <string name="studio_resize">Resize</string>
+    <string name="studio_tools">Tools</string>
+    <string name="studio_show_bar">Show %1$s</string>
+    <string name="studio_sliders">Sliders</string>
+    <string name="studio_actions">Actions</string>
+    <string name="studio_brushes">Brushes</string>
+    <string name="studio_join_tabs">Join tabs</string>
+    <string name="studio_reorder">Reorder tabs</string>
+    <string name="studio_float">Float</string>
+    <string name="studio_hide">Hide</string>
+    <string name="studio_reset">Restore default layout</string>
+    <string name="studio_import_error">Unable to load this layout</string>
+    <string name="studio_export_error">Unable to save layout</string>
+    <string name="studio_layout">Layout</string>
+    <string name="studio_dock_here">Drop here to dock</string>
+    <string name="studio_save_layout">Save current layout</string>
+    <string name="studio_recall_layout">Load saved layout</string>
+    <string name="theme_layout_docked">Docked Layout</string>
     <string name="theme_layout_docked_desc">Classic docked layout with tool rails and sliders anchored to screen edges</string>
     <string name="theme_layout_floating">Floating Mode</string>
     <string name="theme_layout_floating_desc">Best suited for large screens; may obstruct canvas on small screens</string>
@@ -3858,11 +3914,9 @@
     <string name="filter_param_scanline_intensity">Raster Intensity</string>
 
     <!-- Create Page Additional Strings -->
-    <string name="create_expected_max_layers">Estimated Max Layers</string>
     <string name="create_preset_default_title_format">Preset %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">Custom Preset · %s</string>
     <string name="create_pigment_mixing_hint">Mix paint when layering or smudging</string>
-    <string name="create_anim_canvas_title">Animation Canvas</string>
     <string name="create_anim_timeline_active">Timeline</string>
     <string name="create_anim_single_frame">Static Frame</string>
     <string name="create_save_preset_btn">Save Preset</string>
@@ -3942,6 +3996,14 @@
 
     <!-- External Brush Import -->
     <string name="brush_import_dialog_title_single">Import Brush</string>
+    <string name="brush_compatibility_title">Brush compatibility</string>
+    <string name="brush_compatibility_message">%1$s\n\nBrush engines differ. Pressure, texture and blending cannot be reproduced exactly.\n\nOnly import brushes you created or have permission to convert and use here. Do not redistribute them without permission.</string>
+    <string name="brush_compatibility_continue">Continue import</string>
+    <string name="brush_format_photoshop">Adobe Photoshop (.abr)</string>
+    <string name="brush_format_gimp">GIMP (.gbr)</string>
+    <string name="brush_format_gimp_pipe">GIMP (.gih)</string>
+    <string name="brush_format_png">PNG image · Brush tip only, source app unknown</string>
+    <string name="brush_format_zip">ZIP archive · Source app unknown, only Krita and MyPaint presets will be imported</string>
     <string name="brush_import_dialog_title_multiple">Import Brushes (%d)</string>
     <string name="brush_import_dialog_desc_single">Import brush preset or bundle to the brush library</string>
     <string name="brush_import_dialog_desc_multiple">Detected %d brush files, choose target group to import</string>
@@ -3992,6 +4054,11 @@
     <string name="sync_category_server">Server</string>
     <string name="sync_field_server">Server address</string>
     <string name="sync_field_server_placeholder">https://cloud.example.com/remote.php/dav/files/username</string>
+    <string name="sync_field_folder">WebDAV folder</string>
+    <string name="sync_summary_folder">Folder</string>
+    <string name="sync_field_folder_hint">ReveriePaint/Drawings</string>
+    <string name="sync_folder_help">Leave blank to use the server address as is. Connecting creates missing subfolders. Changing folders leaves existing files in place.</string>
+    <string name="sync_folder_invalid">Enter a folder relative to the server, without a URL, . or .. segments.</string>
     <string name="sync_field_username">Username</string>
     <string name="sync_field_username_placeholder">Login username</string>
     <string name="sync_field_password">Password / app password</string>
@@ -4058,6 +4125,21 @@
     <string name="sync_periodic_backup_summary">Back up automatically every 30 minutes while the app is open</string>
     <string name="sync_conflict_suffix"> (cloud)</string>
     <string name="sync_category_local_backup">Local Backup &amp; Restore</string>
+    <string name="backup_directory_title">Local backup folder</string>
+    <string name="backup_directory_hint">Choose a folder to reuse, or pick a file each time</string>
+    <string name="backup_directory_clear">Forget folder and turn off scheduling</string>
+    <string name="backup_schedule_title">Scheduled local backups</string>
+    <string name="backup_schedule_choose_first">Choose a folder first to enable daily or weekly backups</string>
+    <string name="backup_schedule_summary">Android schedules a new archive each time. Includes all categories except time-lapse. Older archives are kept.</string>
+    <string name="backup_schedule_off">Off</string>
+    <string name="backup_schedule_daily">Daily</string>
+    <string name="backup_schedule_weekly">Weekly</string>
+    <string name="backup_plan_updating">Updating backup settings…</string>
+    <string name="backup_plan_error">Could not update backups. Check folder access and try again.</string>
+    <string name="backup_schedule_last">Last scheduled backup · %1$s</string>
+    <string name="backup_schedule_failed">Scheduled backup failed. Check free space and reselect the folder if access was revoked.</string>
+    <string name="backup_export_destination">Save to %1$s</string>
+    <string name="backup_save_as">Choose another location…</string>
     <string name="backup_export_title">Create Local Backup</string>
     <string name="backup_export_summary">Export selected data into a standalone .revpbak archive</string>
     <string name="backup_restore_title">Restore from Local Backup</string>
@@ -4363,9 +4445,9 @@
     </plurals>
     <string name="auto_save_capacity_pill">Limit: %1$d</string>
     <string name="settings_auto_save_max_snapshots">Snapshot Retention Count</string>
-    <string name="settings_auto_save_max_snapshots_sub">Maximum number of snapshots to keep, oldest will be evicted when limit is reached</string>
+    <string name="settings_auto_save_max_snapshots_sub">When the limit is reached, each new snapshot replaces the oldest one</string>
     <string name="settings_snapshot_count_unit">%1$d</string>
-    <string name="settings_snapshot_count_default">%1$d (Default)</string>
+    <string name="settings_snapshot_count_default">%1$d (def.)</string>
     <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
     <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
     <string name="crash_recovery_badge">Auto-Backup Disaster Recovery</string>
@@ -4911,7 +4993,7 @@
     <string name="collab_title">Collab</string>
     <string name="collab_create_room">Host Room</string>
     <string name="collab_join_room">Join Room</string>
-    <string name="collab_beta_badge" translatable="false">Beta</string>
+    <string name="beta_badge" translatable="false">Beta</string>
     <string name="collab_room_code">Room Code</string>
     <string name="collab_room_code_hint">Enter 6-char room code</string>
     <string name="collab_nickname">Nickname</string>
@@ -4978,7 +5060,7 @@
     <string name="collab_room_expired_msg">Room reached its maximum lifetime and ended, start a new room to continue</string>
     <string name="collab_kcp_proxy">Enable KCP acceleration</string>
     <string name="collab_kcp_proxy_hint">Some mobile networks throttle UDP, disable to relay over TCP, applies on reconnect</string>
-    <string name="collab_kicked_msg">Removed from room by host</string>
+    <string name="collab_kicked_msg">You were removed and cannot rejoin this room</string>
     <string name="collab_rejected_msg">Host declined your join request</string>
     <string name="collab_host_migrated_msg">%1$s took over as host</string>
     <string name="collab_open_lobby">Collab</string>
@@ -5088,8 +5170,26 @@
     <string name="collab_pending_banner_more" translatable="false">+%1$d</string>
     <string name="collab_confirm_close_room_title">Close Collab Room?</string>
     <string name="collab_confirm_close_room_desc">All peers will be disconnected immediately. Unsaved canvas changes will not be saved automatically</string>
+    <string name="collab_vote_start">Vote to remove</string>
+    <string name="collab_vote_prompt">Remove %1$s?</string>
+    <string name="collab_vote_seconds">%1$d s</string>
+    <string name="collab_vote_yes">Yes</string>
+    <string name="collab_vote_no">No</string>
+    <string name="collab_vote_started">Vote to remove %1$s started. Your vote counts as yes</string>
+    <string name="collab_vote_active">Room management is paused during a vote</string>
+    <string name="collab_vote_cooldown">You can start one vote every 10 minutes</string>
+    <string name="collab_vote_unavailable">Voting is unavailable</string>
+    <string name="collab_vote_passed">Vote passed. %1$s was removed</string>
+    <string name="collab_vote_failed">Vote failed. %1$s was not removed</string>
+    <string name="collab_vote_host_replaced">Vote passed. %1$s replaces the removed host</string>
+    <string name="collab_removed">%1$s was removed</string>
+    <string name="collab_kick_failed">Removal failed. Check membership and host permissions</string>
+    <string name="collab_kicked_scope">Your layers only</string>
+    <string name="collab_kicked_detail">Only layers you owned before removal are kept. Shared layers, other members’ layers and the original background are excluded</string>
+    <string name="collab_prune_failed">Could not isolate your layers. Saving was stopped</string>
     <string name="collab_confirm_kick_title">Remove Member?</string>
-    <string name="collab_confirm_kick_desc">Remove "%1$s" from this room? They will need to rejoin to continue</string>
+    <string name="collab_confirm_kick_desc">Remove %1$s? They cannot rejoin this room. Their layers will become shared</string>
+    <string name="collab_handoff_unavailable">Choose an online member who has finished syncing the canvas</string>
     <string name="collab_confirm_handoff_title">Transfer Host Role?</string>
     <string name="collab_confirm_handoff_desc">"%1$s" will become host and gain approval, kick, and room-closing control</string>
     <string name="collab_confirm_discard_title">Exit Without Saving?</string>
@@ -5486,6 +5586,32 @@
     <string name="home_greeting_late_night">Still creating late, %s</string>
     <string name="home_default_artist_name">Artist</string>
     <string name="home_studio_subtitle">Ready to bring a new idea to life</string>
+    <string name="holiday_effects">Holiday surprises</string>
+    <string name="holiday_effects_summary">Show seasonal gifts, snow and playful surprises in the studio or gallery</string>
+    <string name="holiday_chase_start">Can you catch me?</string>
+    <string name="holiday_chase_caught">Caught! Happy April Fools’ Day!</string>
+    <string name="holiday_chase_replay">Chase the + again</string>
+    <string name="holiday_chase_skip">Give up</string>
+    <string name="holiday_snow">Falling snow</string>
+    <string name="holiday_palette">Palette</string>
+    <string name="holiday_paint_hint">Tap a pixel to paint or erase</string>
+    <string name="holiday_play">Open %s pixel art</string>
+    <string name="holiday_fir">Snow on the pines</string>
+    <string name="holiday_sparks">Midnight sparks</string>
+    <string name="holiday_lantern">Lanterns in bloom</string>
+    <string name="holiday_paws">Inky mischief</string>
+    <string name="holiday_moon">Moonlit osmanthus</string>
+    <string name="holiday_ghost">Boo in the mist</string>
+    <string name="holiday_open">View the %s palette</string>
+    <string name="holiday_collect">Save palette</string>
+    <string name="holiday_collect_brush">Save brush</string>
+    <string name="holiday_bundle">Save palette and brush</string>
+    <string name="holiday_envelope">Open red envelope</string>
+    <string name="holiday_saved">Saved to your palettes</string>
+    <string name="holiday_tip_saved">Saved to palettes and custom brushes</string>
+    <string name="holiday_failed">Could not save. Tap to retry.</string>
+    <string name="holiday_fireworks">Fireworks brush</string>
+    <string name="holiday_paw">Paw print stamp</string>
     <string name="home_streak_days_chip">%d day streak</string>
     <string name="home_today_duration_chip">Today %s</string>
     <string name="home_shader_cycle_desc">Switch backdrop shader</string>
@@ -5615,7 +5741,17 @@
     <string name="layout_app_font_scale_title">Font Size</string>
     <string name="layout_app_font_scale_desc">Independently scales text size across the app</string>
     <string name="workspace_setup_title">Welcome to ReveriePaint</string>
-    <string name="workspace_setup_subtitle">Tailor your starting workspace and display scale before diving in</string>
+    <string name="workspace_setup_subtitle">Choose a layout for your canvas</string>
+    <string name="workspace_setup_upgrade_title">Choose a canvas layout</string>
+    <string name="workspace_setup_upgrade_desc">Try the new Studio workspace or keep your current settings</string>
+    <string name="workspace_setup_keep">Keep current</string>
+    <string name="workspace_setup_apply">Apply</string>
+    <string name="workspace_setup_docked_hint">Tools stay along the edges</string>
+    <string name="workspace_setup_floating_hint">Move the bars over your canvas</string>
+    <string name="workspace_setup_studio_hint">Dock panels or group them into tabs</string>
+    <string name="workspace_setup_studio_guide">The tutorial uses the basic layout. Studio opens when you finish or skip it</string>
+    <string name="workspace_setup_size">Display size</string>
+    <string name="workspace_setup_ui_scale">Interface</string>
     <string name="workspace_setup_home_title">Studio Home</string>
     <string name="workspace_setup_home_desc_on">Shows recent canvas spotlight, creation rhythm, studio news, and widgets</string>
     <string name="workspace_setup_home_desc_off">Hides Studio Home and starts directly in Gallery with a minimal bottom bar</string>
@@ -5627,7 +5763,7 @@
     <string name="workspace_setup_preview_title">Live Scale Preview</string>
     <string name="workspace_setup_preview_body">Buttons, panels, and labels will use this proportion</string>
     <string name="workspace_setup_reset_scale">Reset</string>
-    <string name="workspace_setup_footer_hint">You can change any of these anytime in Settings</string>
+    <string name="workspace_setup_footer_hint">You can change these options in Settings</string>
     <string name="workspace_setup_confirm">Start Creating</string>
 
     <string name="quick_shape_bar_title">QuickShape: %s</string>
@@ -5778,6 +5914,10 @@
     <string name="comp_unavailable">Finish editing or playback and exit solo or collaboration mode to use layer comps.</string>
     <string name="comp_error">Could not process this layer comp</string>
     <string name="comp_model_warning">Rasterize 3D reference layers before previewing or exporting comps.</string>
-    <string name="tool_select_polygon">Polygonal Selection</string>
-    <string name="selection_complete_sel">Done Selection</string>
+    <string name="infinite_brush_limit">Infinite canvas supports brush sizes up to %1$d px</string>
+    <string name="infinite_canvas_title">Infinite canvas (Beta)</string>
+    <string name="create_infinite_hint">Pan in any direction to keep drawing</string>
+    <string name="collab_infinite_hint">Draw beyond the initial frame. All members need a compatible version.</string>
+    <string name="collab_host_canvas_not_ready">Canvas sync is incomplete. Rejoin after another member takes over, or restore a local backup.</string>
+    <string name="collab_infinite_upgrade">Infinite canvas requires a newer version of the app</string>
 </resources>

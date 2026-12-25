@@ -2,6 +2,71 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.17.0] - 2026-12-24
+
+### Features
+- **Infinite canvas (Beta)** — Choose the new preset to draw beyond the starting frame, alone or in a shared room, and find infinite projects by their gallery badge
+- **Room votes** — Members can vote to remove another member, including the host, and a new host takes over when needed
+- **Holiday surprises** — Look for seasonal gifts, Christmas snow and an April Fools’ chase on the home and gallery screens
+
+### Bug Fixes
+- **Room stability** — Reduced crashes when leaving a busy room, removing layers or undoing changes to layer groups
+- **Joining rooms** — Joining a room protects the local drawing until the shared canvas is ready, and only members who have finished syncing can take over as host
+- **Redo** — Fixed a crash when repeatedly redoing edits such as liquify strokes
+- **Animation** — Fixed lingering onion skins during playback, misplaced frame copies, missing pasted content and incorrect thumbnails
+- **Split screen** — Fixed gaps and misaligned strokes when a tablet changes display density in split screen
+- **Brush controls** — Fixed the eraser staying active after switching back to the brush in mirror mode and the three-finger preview lingering after release
+
+### Improvements
+- **Canvas display** — Fine lines and textures stay clearer when zoomed out, with less flicker while drawing and zooming
+- **Infinite projects** — Layer edits and fills work across the starting frame, and exports and thumbnails better reflect artwork outside it
+- **Stabilization** — Reduced trailing lines at pen lift while keeping high-strength smoothing effective, and extended brush stabilization to vector layers
+- **Fill opacity** — The paint bucket and gradient tools remember their own opacity independently of the brush, with the side slider following the active tool
+- **3D references** — Large models load in the background to keep the canvas responsive when reopening a project
+- **Layers and timeline** — New layers appear above collapsed groups or at the top of expanded groups, and the animation timeline can dock in the studio workspace
+- **Accent colors** — Custom colors keep their original shade, with text and icons adjusted for contrast
+
+## [v1.16.0] - 2026-12-22
+
+### Features
+- **Studio workspace for tablets** — Dock or float the canvas, panels and toolbars, group panels into tabs and save layouts to use again (by @LanRhyme in #353)
+- **Layout picker** — Preview layouts and adjust floating bars on first launch or after upgrading, with a one-time option to keep your current settings
+- **Vector layers** — Keep brush texture while trimming lines to intersections, joining endpoints, adjusting line width or moving selected strokes, then reopen the project to keep editing (by @LanRhyme in #350)
+- **Reference layers** — Set a paint or vector layer as the source for fills and use it when picking colors or selecting areas with the magic wand or similar color tool
+- **Scheduled backups** — Choose a local folder for daily or weekly backups that keep older copies and include all categories except time-lapse
+- **WebDAV folders** — Choose a sync folder on your server and create missing subfolders on connection without moving existing files
+
+### Bug Fixes
+- **Cut to new layer** — Merging now waits for you to confirm or cancel the transform so the cut pixels stay intact
+- **Symmetry axis** — Transforming artwork leaves the axis in place, confirming keeps manual axis adjustments and canceling restores the original position and angle
+- **Keyboard shortcuts** — Releasing one modifier or interrupting a drag now respects the keys still held down, preventing accidental strokes
+- **Collaborative drawing** — Undo and redo now restore layer order, groups and the contents of layers before a merge
+- **Reference panel** — The background follows the canvas setting and the top-left corner stays fixed when resizing from the bottom right (by @LanRhyme in #352)
+- **Tutorial** — Highlights now wait for the toolbar to settle before pointing out controls (by @LanRhyme in #352)
+
+### Improvements
+- **Docking controls** — Preview split and tab positions while dragging, hold Shift to pause snapping and let tools and sliders rearrange to fit available space (by @LanRhyme in #353)
+- **Canvas setup** — Presets and size controls adapt to the available width and keep your edits when you rotate the device (by @LanRhyme in #352)
+- **Drawing controls** — Settings, brush and layer panels share a consistent look, and the Quick Color bar supports dragging and animated collapse again (by @LanRhyme in #352)
+- **Brush imports** — Check the source format and possible differences in pressure, texture and blending before importing brushes from other apps
+- **Plugin files** — Plugins can open files beyond the previous size limit and retain the source file until Save As finishes
+
+## [v1.15.1] - 2026-12-20
+
+**v1.15.1 Hotfix** — This update addresses unexpected exits during long drawing sessions and freezes while adjusting brushes
+
+### Bug Fixes
+- **Drawing stability** — Fixed a crash that could occur after many strokes on some Android devices
+- **Brush controls** — Reduced freezes when resizing brushes and fixed a crash that could occur when a brush slider bounced back
+- **Complex brush tips** — A circular cursor replaces overly complex tip outlines to prevent crashes when switching brushes, without changing the stroke
+- **Selections** — Reduced memory use on large canvases and kept selection controls available if the preview cannot be drawn
+- **Gallery and palettes** — Fixed crashes when refreshing the gallery during a save or opening the camera when no camera app is available
+- **Tablet compatibility** — Switched to a safer stroke preview on the Lenovo TB-J607F running Android 12 and the SQ-SMARTH-Y3 running Android 13
+
+### Improvements
+- **Diagnostics** — On Android 11 and later, exported logs can show recent exit reasons and the last sampled drawing state when available
+- **Error reports** — Corrected crash times across time zones and improved how freezes with different causes are grouped
+
 ## [v1.15.0] - 2026-12-20
 
 ### Features

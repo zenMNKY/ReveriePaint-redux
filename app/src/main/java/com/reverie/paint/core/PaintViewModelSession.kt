@@ -63,6 +63,7 @@ internal fun PaintViewModel.dismissToolbarSqueezedWarning(forever: Boolean) {
 }
 
 internal fun PaintViewModel.enterCanvasAdjustMode(mode: com.reverie.paint.model.CanvasAdjustMode = com.reverie.paint.model.CanvasAdjustMode.CROP_EXPAND) {
+    if (!requireRasterLayers()) return
     val w = docWidth
     val h = docHeight
     canvasAdjustState = com.reverie.paint.model.CanvasAdjustState(
@@ -337,13 +338,17 @@ internal class DocumentTasks {
     val shortcutZoom = com.reverie.paint.model.ShortcutZoom()
     val autoSave = AutoSaveSession()
     val capture = TimelapseCaptureState()
+    val models3D = Model3DAssets()
     val interactiveSlots = java.util.concurrent.ConcurrentHashMap<Long, Interactive3DSlot>()
     var filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
 }
 
 internal fun PaintViewModel.resetDocumentTasks() {
+    cancelPendingCollabJoinForDocumentSwitch()
     val previous = documentTasks
     documentTasks = DocumentTasks()
+    collab.filteringExitLayers = false
+    syncReferenceSampling(0L)
     pigmentMixing = false
     previous.capture.pendingIdleCaptureRunnable?.let { mainHandler.removeCallbacks(it) }
     previous.capture.buffer.retire()

@@ -4,26 +4,25 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import com.reverie.paint.ui.components.PaintInputDialog
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +44,9 @@ import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.core.setDefaultPalette
 import com.reverie.paint.core.addColorToPalette
 import com.reverie.paint.core.createNewPalette
 import com.reverie.paint.core.deletePalette
@@ -57,6 +55,19 @@ import com.reverie.paint.core.importPaletteFromBitmap
 import com.reverie.paint.core.removeColorFromPalette
 import com.reverie.paint.core.renamePalette
 import com.reverie.paint.core.allPalettes
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
+
+internal inline fun launchPaletteSource(launch: () -> Unit): Boolean = try {
+    launch()
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
 
 /**
  * Tab 2: Palettes Page with:
@@ -70,10 +81,13 @@ fun PalettesPage(
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
     currentColorHex: String = vm.brushColor,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val importScope = rememberCoroutineScope()
+    val cameraUnavailable = stringResource(R.string.color_pal_camera_unavailable)
+    val importFailed = stringResource(R.string.color_pal_extract_failed)
 
     var showCreatePaletteDialog by remember { mutableStateOf(false) }
     var newPaletteName by remember { mutableStateOf("") }
@@ -145,7 +159,7 @@ fun PalettesPage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 340.dp)
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.heightIn(max = 340.dp))
             .padding(vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -192,41 +206,37 @@ fun PalettesPage(
                     )
                 }
 
-                ReDropdownMenu(
+                RevoDropdownMenu(
                     expanded = showTopPlusMenu,
                     onDismissRequest = { showTopPlusMenu = false },
                 ) {
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = stringResource(R.string.color_pal_create_title),
-                        icon = R.drawable.ic_folder_plus,
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_folder_plus) },
                         onClick = {
                             showTopPlusMenu = false
                             newPaletteName = ""
                             showCreatePaletteDialog = true
                         },
                     )
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = stringResource(R.string.color_pal_from_image),
-                        icon = R.drawable.ic_bookmark_plus,
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_bookmark_plus) },
                         onClick = {
                             showTopPlusMenu = false
-                            importPaletteImageLauncher.launch("image/*")
+                            if (!launchPaletteSource { importPaletteImageLauncher.launch("image/*") }) {
+                                Toast.makeText(context, importFailed, Toast.LENGTH_SHORT).show()
+                            }
                         },
                     )
-                    ReDropdownMenuItem(
-                        text = stringResource(R.string.color_pal_import_swatches),
-                        icon = R.drawable.ic_import,
-                        onClick = {
-                            showTopPlusMenu = false
-                            importSwatchFileLauncher.launch(arrayOf("*/*"))
-                        },
-                    )
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = stringResource(R.string.color_pal_from_camera),
-                        icon = R.drawable.ic_camera,
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_camera) },
                         onClick = {
                             showTopPlusMenu = false
-                            takeCameraPreviewLauncher.launch(null)
+                            if (!launchPaletteSource { takeCameraPreviewLauncher.launch(null) }) {
+                                Toast.makeText(context, cameraUnavailable, Toast.LENGTH_SHORT).show()
+                            }
                         },
                     )
                 }
@@ -260,26 +270,176 @@ fun PalettesPage(
                 }
             }
 
-            PaletteGroupsList(
-                vm = vm,
-                onColorSelect = onColorSelected,
-                selectedColor = currentColorHex,
-                headerActions = { palette -> PaletteGroupMenuButton(vm, palette) },
-                onColorLongPress = { palette, colorIdx ->
-                    vm.removeColorFromPalette(palette.id, colorIdx)
-                    Toast.makeText(context, context.getString(R.string.color_pal_removed_color), Toast.LENGTH_SHORT).show()
-                },
-                onEmptySlotClick = { palette ->
-                    vm.addColorToPalette(palette.id, currentColorHex)
-                    Toast.makeText(context, context.getString(R.string.color_pal_saved_cur_color), Toast.LENGTH_SHORT).show()
-                },
-            )
+            for (palette in vm.allPalettes) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Header: Palette Name + [默认] Badge + [⋯] menu
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = palette.name,
+                                color = Morandi.text,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+
+                            if (palette.id == vm.defaultPaletteId) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(Theme.cornerShape(3.dp))
+                                        .background(Morandi.accent.copy(alpha = 0.15f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.color_pal_default_tag),
+                                        color = Morandi.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable { activeMenuPalette = palette },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_dots_vertical),
+                                    contentDescription = stringResource(R.string.common_more),
+                                    tint = Morandi.subText,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+
+                            RevoDropdownMenu(
+                                expanded = activeMenuPalette?.id == palette.id,
+                                onDismissRequest = { activeMenuPalette = null }
+                            ) {
+                                if (palette.id != vm.defaultPaletteId) {
+                                    RevoDropdownMenuItem(
+                                        text = stringResource(R.string.color_pal_set_default),
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_bookmark_plus),
+                                                contentDescription = null,
+                                                tint = Morandi.accent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            vm.setDefaultPalette(palette.id)
+                                            activeMenuPalette = null
+                                            Toast.makeText(context, context.getString(R.string.color_pal_set_default_toast), Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
+                                RevoDropdownMenuItem(
+                                    text = stringResource(R.string.color_pal_export_code),
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_copy),
+                                            contentDescription = null,
+                                            tint = Morandi.icon,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        val hexList = palette.colors.joinToString(", ")
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("palette", hexList))
+                                        activeMenuPalette = null
+                                        Toast.makeText(context, context.getString(R.string.color_pal_export_copied, palette.name), Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                                RevoDropdownMenuItem(
+                                    text = stringResource(R.string.color_pal_duplicate),
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_copy),
+                                            contentDescription = null,
+                                            tint = Morandi.icon,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        vm.duplicatePalette(palette.id)
+                                        activeMenuPalette = null
+                                        Toast.makeText(context, context.getString(R.string.color_pal_duplicated_toast), Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                                RevoDropdownMenuItem(
+                                    text = stringResource(R.string.color_pal_rename),
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_brush),
+                                            contentDescription = null,
+                                            tint = Morandi.icon,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        renamePaletteText = palette.name
+                                        showRenameDialog = palette
+                                        activeMenuPalette = null
+                                    }
+                                )
+                                RevoDropdownMenuItem(
+                                    text = stringResource(R.string.color_pal_delete),
+                                    isDestructive = true,
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_erase),
+                                            contentDescription = null,
+                                            tint = Morandi.error,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        vm.deletePalette(palette.id)
+                                        activeMenuPalette = null
+                                        Toast.makeText(context, context.getString(R.string.color_pal_deleted_toast), Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Dynamic row count Grid with Compact Square Swatches & quick slot add
+                    SquarePaletteSwatchesGrid(
+                        colors = palette.colors,
+                        selectedColor = currentColorHex,
+                        onColorSelect = onColorSelected,
+                        onColorLongPress = { colorIdx ->
+                            vm.removeColorFromPalette(palette.id, colorIdx)
+                            Toast.makeText(context, context.getString(R.string.color_pal_removed_color), Toast.LENGTH_SHORT).show()
+                        },
+                        onEmptySlotClick = {
+                            vm.addColorToPalette(palette.id, currentColorHex)
+                            Toast.makeText(context, context.getString(R.string.color_pal_saved_cur_color), Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
         }
     }
 
     // Dialog: Add Current Color to Palette Picker
     if (showAddColorPalettePicker) {
-        ReDialogSurface(
+        RevoDialogSurface(
             onDismissRequest = { showAddColorPalettePicker = false },
             containerColor = Morandi.panel,
             maxWidth = 360.dp,
@@ -322,7 +482,9 @@ fun PalettesPage(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(stringResource(R.string.common_cancel), { showAddColorPalettePicker = false }, textColor = Morandi.subText)
+                RevoTextButton(onClick = { showAddColorPalettePicker = false }, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             }
         }
     }
@@ -330,10 +492,11 @@ fun PalettesPage(
     // Dialog: Create New Palette
     if (showCreatePaletteDialog) {
         TextInputGuard(vm)
-        ReDialogSurface(
+        PaintInputDialog(
             onDismissRequest = { showCreatePaletteDialog = false },
             containerColor = Morandi.panel,
             maxWidth = 360.dp,
+            scrollable = true,
         ) {
             Text(
                 text = stringResource(R.string.color_pal_create_title),
@@ -363,10 +526,11 @@ fun PalettesPage(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(stringResource(R.string.common_cancel), { showCreatePaletteDialog = false }, textColor = Morandi.subText)
+                RevoTextButton(onClick = { showCreatePaletteDialog = false }, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.color_pal_create_btn),
+                RevoTextButton(
                     onClick = {
                         if (newPaletteName.isNotBlank()) {
                             vm.createNewPalette(newPaletteName.trim(), listOf(currentColorHex))
@@ -374,34 +538,66 @@ fun PalettesPage(
                         }
                     },
                     primary = true,
-                    fontWeight = FontWeight.Bold,
-                )
+                ) {
+                    Text(stringResource(R.string.color_pal_create_btn), fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
-/** 单个色板文件的大小上限 (字节); .aco / .ase 通常只有几 KB, 8 MB 已远超正常范围 */
-private const val MAX_SWATCH_FILE_BYTES = 8 * 1024 * 1024
-
-/**
- * 读取并解析用户选择的 .aco / .ase 文件。读取失败、过大或解析不出任何颜色时返回 null。
- * 必须在 IO 线程调用。
- */
-private fun readSwatchFile(context: android.content.Context, uri: Uri): List<ImportedSwatchPalette>? {
-    return try {
-        val resolver = context.contentResolver
-        val fileName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        } ?: uri.lastPathSegment ?: "Swatches"
-        val bytes = resolver.openInputStream(uri)?.use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(16 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                out.write(buffer, 0, n)
-                if (out.size() > MAX_SWATCH_FILE_BYTES) return null
+    // Dialog: Rename Palette
+    if (showRenameDialog != null) {
+        TextInputGuard(vm)
+        val palToRename = showRenameDialog!!
+        PaintInputDialog(
+            onDismissRequest = { showRenameDialog = null },
+            containerColor = Morandi.panel,
+            maxWidth = 360.dp,
+            scrollable = true,
+        ) {
+            Text(
+                text = stringResource(R.string.color_pal_rename_title),
+                color = Morandi.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = renamePaletteText,
+                onValueChange = { renamePaletteText = it },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Morandi.text,
+                    unfocusedTextColor = Morandi.text,
+                    focusedBorderColor = Morandi.accent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = Morandi.panelHi,
+                    unfocusedContainerColor = Morandi.panelHi,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RevoTextButton(onClick = { showRenameDialog = null }, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+                RevoTextButton(
+                    onClick = {
+                        if (renamePaletteText.isNotBlank()) {
+                            vm.renamePalette(palToRename.id, renamePaletteText.trim())
+                            showRenameDialog = null
+                        }
+                    },
+                    primary = true,
+                ) {
+                    Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+                }
             }
             out.toByteArray()
         } ?: return null

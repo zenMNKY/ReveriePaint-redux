@@ -35,9 +35,11 @@ Java_com_reverie_paint_core_ReverieCoreBridge_drawPolygon(JNIEnv *env, jobject, 
 }
 
 JNIEXPORT void JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_gradientFill(JNIEnv *, jobject, jint x1, jint y1, jint x2, jint y2, jint type, jint repeat, jboolean reverse)
+Java_com_reverie_paint_core_ReverieCoreBridge_gradientFill(
+    JNIEnv *, jobject, jint x1, jint y1, jint x2, jint y2,
+    jint type, jint repeat, jboolean reverse, jfloat opacity)
 {
-    core()->gradientFill(x1, y1, x2, y2, type, repeat, reverse);
+    core()->gradientFill(x1, y1, x2, y2, type, repeat, reverse, opacity);
 }
 
 JNIEXPORT void JNICALL
@@ -311,19 +313,31 @@ Java_com_reverie_paint_core_ReverieCoreBridge_scaleImage(JNIEnv *, jobject, jint
 }
 
 JNIEXPORT void JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_floodFillAt(
-    JNIEnv *, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
-    jint expand, jint feather, jint closeGap)
+Java_com_reverie_paint_core_ReverieCoreBridge_setNextFillViewport(
+    JNIEnv *, jobject, jint x, jint y, jint width, jint height)
 {
-    core()->floodFillAt(x, y, tolerance, sampleMerged, expand, feather, closeGap);
+    if (width <= 0 || height <= 0 || width > 262144 || height > 262144 ||
+        x < -131072 || x >= 131072 || y < -131072 || y >= 131072) {
+        core()->setNextFillViewport({});
+        return;
+    }
+    core()->setNextFillViewport(QRect(x, y, width, height));
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_floodFillAt(
+    JNIEnv *, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
+    jint expand, jint feather, jint closeGap, jdouble opacity)
+{
+    core()->floodFillAt(x, y, tolerance, sampleLayers, expand, feather, closeGap, opacity);
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_beginFillPreview(
-    JNIEnv *, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
-    jint expand, jint feather, jint closeGap)
+    JNIEnv *, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
+    jint expand, jint feather, jint closeGap, jdouble opacity)
 {
-    return core()->beginFillPreview(x, y, tolerance, sampleMerged, expand, feather, closeGap)
+    return core()->beginFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap, opacity)
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -349,7 +363,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_cancelFillPreview(JNIEnv *, jobjec
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_encloseAndFill(
     JNIEnv *env, jobject, jintArray xs, jintArray ys, jint count,
-    jint tolerance, jboolean sampleMerged, jint expand, jint feather, jint closeGap,
+    jint tolerance, jint sampleLayers, jint expand, jint feather, jint closeGap,
     jint regionSelectionMethod, jint regionColorArgb, jboolean includeContourRegions, jboolean erase)
 {
     if (count < 3) return;
@@ -360,8 +374,14 @@ Java_com_reverie_paint_core_ReverieCoreBridge_encloseAndFill(
     for (int i = 0; i < count; ++i) pts.append(QPoint(px[i], py[i]));
     env->ReleaseIntArrayElements(xs, px, JNI_ABORT);
     env->ReleaseIntArrayElements(ys, py, JNI_ABORT);
-    core()->encloseAndFill(pts, tolerance, sampleMerged, expand, feather, closeGap,
+    core()->encloseAndFill(pts, tolerance, sampleLayers, expand, feather, closeGap,
                           regionSelectionMethod, quint32(regionColorArgb), includeContourRegions, erase);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pickLayerArgb(JNIEnv *, jobject, jint x, jint y, jint sampleLayers)
+{
+    return jint(core()->pickLayerArgb(x, y, sampleLayers));
 }
 
 JNIEXPORT jstring JNICALL
@@ -727,6 +747,27 @@ static inline void copyTransformPreviewToBitmap(const QImage &outImage, void *pi
     }
 }
 
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_transformPreviewArea(
+    JNIEnv *env, jobject, jintArray layers, jboolean clipboard)
+{
+    QVector<int> targets;
+    if (layers) {
+        const jsize n = env->GetArrayLength(layers);
+        if (n < 0 || n > core()->layerCount()) return nullptr;
+        targets.resize(n);
+        if (n > 0) env->GetIntArrayRegion(layers, 0, n, targets.data());
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    const auto area = core()->transformPreviewArea(targets, clipboard == JNI_TRUE);
+    if (area.isEmpty()) return nullptr;
+    jintArray result = env->NewIntArray(4);
+    if (!result) return nullptr;
+    const jint values[4] = {area.x(), area.y(), area.width(), area.height()};
+    env->SetIntArrayRegion(result, 0, 4, values);
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_startTransformPreview(JNIEnv *env, jobject, jobject bitmap)
 {
@@ -853,7 +894,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_cancelTransformPreview(JNIEnv *env
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_floodFillPatternAt(
-    JNIEnv *env, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
+    JNIEnv *env, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
     jint expand, jint feather, jint closeGap, jdouble opacity, jstring operation, jbyteArray data)
 {
     if (!data || !operation) return JNI_FALSE;
@@ -866,13 +907,13 @@ Java_com_reverie_paint_core_ReverieCoreBridge_floodFillPatternAt(
     // 取字符失败 (OOM) 时早退, 与原先 `if (!chars) return JNI_FALSE` 一致
     if (!reverieJstringToStdChecked(env, operation, opUtf8)) return JNI_FALSE;
     const QString op = QString::fromUtf8(opUtf8.data(), static_cast<int>(opUtf8.size()));
-    return core()->floodFillPatternAt(x, y, tolerance, sampleMerged, expand, feather, closeGap,
+    return core()->floodFillPatternAt(x, y, tolerance, sampleLayers, expand, feather, closeGap,
                                      opacity, op, png) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_beginPatternFillPreview(
-    JNIEnv *env, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
+    JNIEnv *env, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
     jint expand, jint feather, jint closeGap, jdouble opacity, jstring operation, jbyteArray data)
 {
     if (!data || !operation) return JNI_FALSE;
@@ -885,7 +926,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_beginPatternFillPreview(
     // 取字符失败 (OOM) 时早退, 与原先 `if (!chars) return JNI_FALSE` 一致
     if (!reverieJstringToStdChecked(env, operation, opUtf8)) return JNI_FALSE;
     const QString op = QString::fromUtf8(opUtf8.data(), static_cast<int>(opUtf8.size()));
-    return core()->beginPatternFillPreview(x, y, tolerance, sampleMerged, expand, feather, closeGap,
+    return core()->beginPatternFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap,
                                            opacity, op, png) ? JNI_TRUE : JNI_FALSE;
 }
 

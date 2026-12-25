@@ -297,6 +297,13 @@ add_library(reverie_core SHARED
     ReverieCoreWebpAnim.cpp
     ReverieCoreDocument.cpp
     ReverieCoreLayers.cpp
+    ReverieCoreReference.cpp
+    ReverieCoreVector.cpp
+    VectorInk.cpp
+    VectorInkRegion.cpp
+    VectorInkTexture.cpp
+    VectorInkCodec.cpp
+    ReverieCoreVectorBrush.cpp
     ReverieCoreLayerComps.cpp
     ReverieCoreLayerOps.cpp
     ReverieCoreFilters.cpp
@@ -319,6 +326,7 @@ add_library(reverie_core SHARED
     ReverieCoreMixingPalette.cpp
     ReverieCoreUndoStore.cpp
     ReverieCoreRender.cpp
+    ReverieCoreInfinite.cpp
     ReverieCoreTransform.cpp
     ReverieCorePuppet.cpp
     ReverieCoreMiscTools.cpp
@@ -332,6 +340,7 @@ add_library(reverie_core SHARED
     ReverieCorePanel.cpp
     ReverieCoreInstance.cpp
     ReverieCoreCollab.cpp
+    ReverieCoreCollabLayers.cpp
     ReverieCorePlugin.cpp
     ReverieCorePluginJs.cpp
     ReverieCorePluginWasm.cpp

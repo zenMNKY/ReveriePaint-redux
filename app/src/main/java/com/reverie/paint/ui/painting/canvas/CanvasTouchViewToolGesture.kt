@@ -384,6 +384,7 @@ internal fun CanvasTouchView.handleToolDown(
     eventTimeMs: Long = 0L,
 ) {
     val v = vm ?: return
+    vectorInk?.cancel()
     toolBlockedUntilUp = false
     // 落笔时按用户偏好收起「临时态」快捷调色盘(默认不收起, 见 quickColorAutoHideOnStroke)
     v.dismissEphemeralQuickColor()
@@ -426,6 +427,7 @@ internal fun CanvasTouchView.handleToolDown(
     val isPluginInking = t == Tool.PLUGIN && v.activePluginToolDraws
     val isInkingTool = isDrawingTool || isPluginInking
     if (v.isLayerBackendBusy() && (isInkingTool || tool == Tool.LIQUIFY)) {
+        if (v.currentLayerIsVector) toolBlockedUntilUp = true
         return
     }
     // 拆分等结构操作可能把当前层留在隐藏的分格蒙版/边框上，先改回内容层再落笔
@@ -434,6 +436,22 @@ internal fun CanvasTouchView.handleToolDown(
     }
     val activeLayer = v.layers.firstOrNull { it.index == v.currentLayerIndex }
 
+    if (activeLayer?.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR &&
+        (isInkingTool || t == Tool.LIQUIFY)
+    ) {
+        // Don't let a rejected contact start a late raster stroke on MOVE.
+        toolBlockedUntilUp = true
+        when {
+            v.isLayerEffectivelyLocked(v.currentLayerIndex) ->
+                v.showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+            v.isLayerEffectivelyHidden(v.currentLayerIndex) ->
+                v.showActionToast(R.string.canvas_toast_layer_hidden, R.drawable.ic_eye_off)
+            else -> beginVectorInk(
+                v, activeLayer, docPos, pressure, t, tiltX, tiltY, rotation, eventTimeMs,
+            )
+        }
+        return
+    }
     if (activeLayer?.isGroup == true && isInkingTool) {
         v.showActionToast(context.getString(R.string.canvas_toast_group_not_drawable), R.drawable.ic_folder)
         return
@@ -607,6 +625,7 @@ internal fun CanvasTouchView.handleToolDown(
             if (liquifyMode in 1..4) postOnAnimation(liquifyHoldRunnable)
         }
         Tool.PICKER -> {
+            layerSampler = null
             pickerActive?.value = true
             val refHex = v.brushColor
             pickerInitialColor?.value = parseColor(refHex)
@@ -1123,7 +1142,13 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
     if (draggingGuideHandleIndex != -1) {
         if (handleGuideHandleDrag(docPos)) return
     }
-    if (toolBlockedUntilUp) return
+    if (toolBlockedUntilUp) {
+        val gesture = vectorInk
+        if (gesture != null && gesture.active) {
+            moveVectorInk(gesture, v, event, pointerIndex, docPos, pressure, isStylus)
+        }
+        return
+    }
 
     when (StrokeDispatch.toolForMove(strokeStarted, strokeTool, effTool())) {
         Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> {
@@ -2072,6 +2097,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
     removeCallbacks(liquifyHoldRunnable)
 
     if (toolBlockedUntilUp) {
+        vectorInk?.finish(v, docPos, isCancel)
         toolBlockedUntilUp = false
         firstDocPos = Offset.Zero
         shapeEndDocPos = Offset.Zero
@@ -2501,17 +2527,15 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
         }
         Tool.PICKER -> {
             pickerActive?.value = false
-            val curCol = pickerCurrentColor?.value
-            val sampled = !isCancel && curCol != null && curCol.alpha > 0f
-            if (sampled) {
-                val r = (curCol.red * 255).toInt().coerceIn(0, 255)
-                val g = (curCol.green * 255).toInt().coerceIn(0, 255)
-                val b = (curCol.blue * 255).toInt().coerceIn(0, 255)
-                val hex = String.format("#%02X%02X%02X", r, g, b)
-                v.updateBrushColor(hex)
-                v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
+            val finishTool = heldContactTool != Tool.PICKER
+            if (isCancel) {
+                layerSampler = null
+                if (finishTool) v.finishPicker(false)
+            } else {
+                commitPickedColor(v, minAlpha = 0f) { sampled ->
+                    if (finishTool) v.finishPicker(sampled)
+                }
             }
-            if (heldContactTool != Tool.PICKER) v.finishPicker(sampled)
         }
         Tool.FILL -> {
             if (liveToleranceAdjusting) {

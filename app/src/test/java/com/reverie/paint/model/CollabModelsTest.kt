@@ -11,6 +11,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CollabModelsTest {
+    @Test
+    fun `a late room exit never prunes a local document or offers to save a placeholder`() {
+        for (policy in CollabSavePolicy.entries) {
+            for (kicked in listOf(false, true)) {
+                for (loaded in listOf(false, true)) {
+                    assertEquals(CollabExitAction.KEEP_LOCAL, CollabExitAction.resolve(false, loaded, policy, kicked))
+                }
+                assertEquals(CollabExitAction.CLOSE_PLACEHOLDER, CollabExitAction.resolve(true, false, policy, kicked))
+            }
+            assertEquals(CollabExitAction.SAVE_OWN, CollabExitAction.resolve(true, true, policy, kicked = true))
+        }
+        assertEquals(CollabExitAction.SAVE_ALL, CollabExitAction.resolve(true, true, CollabSavePolicy.ALL, false))
+        assertEquals(CollabExitAction.SAVE_OWN, CollabExitAction.resolve(true, true, CollabSavePolicy.OWN_ONLY, false))
+    }
+
+    @Test
+    fun `only a peer can start from an empty placeholder`() {
+        assertTrue(CollabTopologyPolicy.canStartDocumentSession("peer", "host", false))
+        assertTrue(CollabTopologyPolicy.canStartDocumentSession("host", "host", true))
+        assertFalse(CollabTopologyPolicy.canStartDocumentSession("host", "host", false))
+        assertFalse(CollabTopologyPolicy.canStartDocumentSession("host", "", false))
+    }
+
 
     @Test
     fun `房间码规范化去除空格和横线并剔除易混淆字符`() {
@@ -95,6 +118,8 @@ class CollabModelsTest {
         val elected = CollabTopologyPolicy.electNextHost(listOf(host, p2, p1, p1Tie), "host1")
         assertEquals("peer_0", elected?.peerId)
         assertNull(CollabTopologyPolicy.electNextHost(listOf(host), "host1"))
+        val offline = p1.copy(signalingOnline = false)
+        assertEquals(p2, CollabTopologyPolicy.electNextHost(listOf(host, offline, p2), "host1"))
     }
 
     @Test

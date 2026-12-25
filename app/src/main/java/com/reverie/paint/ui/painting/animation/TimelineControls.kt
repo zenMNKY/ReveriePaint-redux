@@ -58,17 +58,16 @@ import com.reverie.paint.core.animationToggleShiftTrace
 import com.reverie.paint.core.previousFrameReference
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.TimelineViewMode
-import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.withTimeoutOrNull
+import top.reverienook.revo.ui.RevoSegmentedBar
 
 /**
  * 时间轴底部常态控制条, 按宽度自适应两种形态:
- * - compact (竖屏窄屏): 单行 42dp —— 播放运输固定 | 帧操作+叠层+状态滚动 | 视图分段固定 | 设置固定
- * - 宽屏: 两行 60dp —— 第一行播放运输|帧操作|设置; 第二行视图分段|叠层|状态右对齐
- *
- * 两种形态下播放与视图切换都固定可见, 不随横向滚动隐藏; 竖屏不额外占用垂直空间。
+ * - 宽面板 (compact) 单行 42dp，帧操作、叠层和状态可滚动
+ * - 窄面板两行 68dp，第二行放视图切换、叠层和状态
+ * 两种形态下播放与视图切换都固定可见
  */
 @Composable
 internal fun TimelineControls(
@@ -77,7 +76,7 @@ internal fun TimelineControls(
     compact: Boolean = false,
     onToggleSettings: () -> Unit = { vm.anim.toolbarExpanded = !vm.anim.toolbarExpanded },
 ) {
-    val isFloating = vm.floatingUiConfig.enabled
+    val isFloating = !vm.studioQuickActive && vm.floatingUiConfig.enabled
     val pad = if (isFloating) 12.dp else 6.dp
 
     if (compact) {
@@ -134,7 +133,7 @@ internal fun TimelineControls(
                 GroupDivider()
                 OverlayGroup(vm)
                 Spacer(modifier = Modifier.weight(1f))
-                StatusText(vm, compact = false)
+                StatusText(vm, compact = vm.studioQuickActive)
             }
         }
     }
@@ -318,7 +317,7 @@ private fun ViewSegment(vm: PaintViewModel) {
         TimelineViewMode.XSHEET to R.string.anim_view_xsheet,
     )
     val selectedIdx = modes.indexOfFirst { it.first == vm.anim.timelineViewMode }.coerceAtLeast(0)
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = modes.size,
         selectedIndex = selectedIdx,
         onSelect = { idx -> modes.getOrNull(idx)?.let { vm.anim.timelineViewMode = it.first } },

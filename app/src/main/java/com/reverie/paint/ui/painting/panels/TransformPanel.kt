@@ -29,10 +29,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.liquidLean
-import com.reverie.paint.ui.components.liquidSheen
-import com.reverie.paint.ui.components.pressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.NudgeAcceleration
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.ui.theme.Morandi
@@ -63,6 +60,9 @@ import com.reverie.paint.model.TransformMode
 import com.reverie.paint.core.TransformState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.liquidLean
+import top.reverienook.revo.ui.pressScale
 
 /**
  * Professional Transform Tool Panel matching Krita & Huashijie Pro.
@@ -155,6 +155,9 @@ fun TransformPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 1. 变换模式下拉
+                val hasVectorTarget = remember(vm.layers, vm.currentLayerIndex, vm.selectedLayerIndices) {
+                    vm.editTargetLayers().any { vm.layers.getOrNull(it)?.nodeType == LayerNodeType.VECTOR }
+                }
                 val modeItems = if (vm.transformSession.copyOnly) {
                     listOf(
                         ToolDropdownItemData(TransformMode.STANDARD, R.drawable.ic_tf_standard, stringResource(R.string.transform_mode_standard)),
@@ -167,7 +170,9 @@ fun TransformPanel(
                         ToolDropdownItemData(TransformMode.PERSPECTIVE, R.drawable.ic_tf_perspective, stringResource(R.string.transform_mode_perspective)),
                         ToolDropdownItemData(TransformMode.DISTORT, R.drawable.ic_tf_distort, stringResource(R.string.transform_mode_distort)),
                         ToolDropdownItemData(TransformMode.PUPPET, R.drawable.ic_tf_puppet, stringResource(R.string.transform_mode_puppet)),
-                    )
+                    ).filterNot {
+                        hasVectorTarget && (it.value == TransformMode.DISTORT || it.value == TransformMode.PUPPET)
+                    }
                 }
                 ToolBubbleDropdown(
                     items = modeItems,

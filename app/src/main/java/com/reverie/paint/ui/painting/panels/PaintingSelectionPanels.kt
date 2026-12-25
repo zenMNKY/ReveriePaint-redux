@@ -78,10 +78,7 @@ internal fun PickerLayerSourceBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ToolBubbleDropdown(
-                    items = listOf(
-                        ToolDropdownItemData(0, R.drawable.ic_rect, stringResource(R.string.selection_current_layer)),
-                        ToolDropdownItemData(1, R.drawable.ic_layers, stringResource(R.string.selection_all_layers)),
-                    ),
+                    items = layerSampleOptions(),
                     selected = vm.pickerSampleLayers,
                     onSelect = { vm.updatePickerSampleLayers(it) },
                     active = true,
@@ -224,10 +221,7 @@ internal fun SelectionFloatPanel(
                             )
                         }
                         ToolBubbleDropdown(
-                            items = listOf(
-                                ToolDropdownItemData(0, R.drawable.ic_rect, stringResource(R.string.selection_current_layer)),
-                                ToolDropdownItemData(1, R.drawable.ic_layers, stringResource(R.string.selection_all_layers)),
-                            ),
+                            items = layerSampleOptions(),
                             selected = vm.selectionSampleLayers,
                             onSelect = { vm.updateSelectionSampleLayers(it) },
                             active = true,

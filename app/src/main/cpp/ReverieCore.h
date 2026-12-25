@@ -26,6 +26,8 @@
 #include <QMutex>
 #include <QSet>
 #include <QElapsedTimer>
+#include <functional>
+#include <memory>
 #include <mutex>
 
 #include <kis_types.h>
@@ -42,6 +44,7 @@
 class KisBrush;
 typedef QSharedPointer<KisBrush> KisBrushSP;
 class KisImage;
+class VectorBrushStroke;
 class KisPaintLayer;
 class PuppetWarpEngine;
 class KisPainter;
@@ -62,6 +65,7 @@ class KoStore;
 class ReverieCore;
 namespace reverie {
 class CollabRuntime;
+struct CollabLayerHistory;
 }
 int strokeStaticUnderlayStop(const ReverieCore &core);
 
@@ -94,8 +98,27 @@ public:
     // 缓存/预览事务)。幂等。g_core 是进程级单例, 回主页时必须调用, 否则旧
     // KisImage 一直驻留内存且下次打开时新旧文档共存推高峰值。
     void closeDocument();
+    // Logical guard only. Never allocate or iterate over the entire drawing domain.
+    QRect paintingBounds() const {
+        return m_infiniteCanvas ? QRect(-262144, -262144, 524288, 524288) : QRect(0, 0, m_docWidth, m_docHeight);
+    }
+    QColor infinitePaperColor() const;
+    QRegion infiniteLayerRegion(int first, int end) const;
+    QRect infiniteContentBounds();
+    QImage renderInfiniteDevice(KisPaintDeviceSP device, const QRect &source, const QSize &size);
+    QImage renderInfiniteComposite(int maxEdge, bool fallbackToFrame);
+    QImage renderInfiniteLayerThumb(int index, const QSize &size);
+    bool renderInfiniteStrip(QImage &strip, const QRect &source, const QSize &output, int top);
+    bool renderInfiniteTileToBuffer(quint8 *dst, int w, int h, int x, int y, int sample);
+    bool renderInfiniteTileRegion(quint8 *dst, int w, int h, int x, int y, int sample, const QRect &local);
+    void collectRemotePreviewRegion(QRegion &occupied) const;
     bool isInfiniteCanvas() const { return m_infiniteCanvas; }
-    void setInfiniteCanvas(bool infinite) { m_infiniteCanvas = infinite; }
+    static constexpr qreal infiniteBrushLimit = 1000.0;
+    void setInfiniteCanvas(bool infinite) {
+        m_infiniteCanvas = infinite;
+        if (infinite && m_brushSize > infiniteBrushLimit) setBrushSize(infiniteBrushLimit);
+        if (infinite && m_liquifyBrushSize > infiniteBrushLimit) m_liquifyBrushSize = infiniteBrushLimit;
+    }
     void fillBackground(const QString &colorName);
     void clearCanvas();
 
@@ -110,6 +133,12 @@ public:
     int copyLayer(int index);                            // returns new index
     int stampVisibleLayers();                            // returns new layer index
     bool clearLayer(int index);
+    bool editVectorInk(int index, int action, const float *samples, int count,
+                       float size, quint32 color, float radius, quint64 gestureId = 0);
+    bool previewVectorInk(quint64 layerId, quint64 gestureId, const float *samples, int offset, int count,
+                          float size, quint32 color, int action, float radius);
+    void cancelVectorPreview(quint64 gestureId = 0);
+    bool hasVectorLayers() const;
     // 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片): 与 clearLayer 的语义差异见实现
     void clearLayerToTransparent(int index);
     void setCurrentLayer(int index);
@@ -122,6 +151,12 @@ public:
     }
     QString layerUuid(int index) const;
     int layerIndexByUuid(const QString &uuid) const;
+    // Keep in sync with LayerSampling on the Kotlin side.
+    enum SampleLayers { SampleCurrent = 0, SampleAll = 1, SampleReference = 2 };
+    int referenceLayerIndex() const;
+    bool setReferenceLayer(quint64 layerId, bool enabled);
+    KisPaintDeviceSP samplingDevice(int sampleLayers, KisPaintDeviceSP current);
+    quint32 pickLayerArgb(int x, int y, int sampleLayers) const;
     QString layerOwnerPeerId(int index) const;
     void setLayerOwnerPeerId(int index, const QString &ownerPeerId);
     int layerCollabPermission(int index) const;
@@ -220,7 +255,7 @@ public:
     void compositeTransformPreview(KisPaintDeviceSP out, const QVector<int> &targetIndices, const QRect &r);
     void compositeTransformFilteredRange(KisPaintDeviceSP out, int startIdx, int endIdx,
                                          const QRect &r, const QSet<int> &targetSet);
-    void compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e, const QRect &r);
+    void compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e, const QRect &r, bool bake = false);
     KisPaintDeviceSP borrowScratchDevice(const QRect &r);
     void returnScratchDevice();
     void applyStrokeParamsInternal(int index, int size, quint32 color, int position, int opacity);
@@ -257,11 +292,17 @@ public:
         NodeTypeTransformMask = 12,
         NodeTypeSelectionMask = 13
     };
-    bool addLayerWithType(const QString &name, int type, quint32 fillColor = 0xFFFFFFFF);
+    // 仅手动新建时指定选中组。空值保留分格、脚本和协同回放原有的组底插入语义。
+    struct GroupInsertion {
+        quint64 groupId;
+        bool aboveGroup;
+    };
+    bool addLayerWithType(const QString &name, int type, quint32 fillColor = 0xFFFFFFFF,
+                          GroupInsertion insertion = {});
     // 非破坏性调整图层 (KisAdjustmentLayer, 滤镜 ID reverie-f<type>)
     bool createAdjustmentLayer(const QString &name, int filterType,
                                double p1 = 0.0, double p2 = 0.0, double p3 = 0.0, double p4 = 0.0,
-                               const QByteArray &lut = QByteArray());
+                               const QByteArray &lut = QByteArray(), GroupInsertion insertion = {});
     bool previewAdjustmentLayerConfig(int index, int filterType,
                                       double p1, double p2, double p3, double p4,
                                       const QByteArray &lut = QByteArray());
@@ -275,7 +316,7 @@ public:
     bool setFillLayerColor(int index, quint32 colorArgb);
     quint32 getFillLayerColor(int index) const;
     bool setFillLayerPattern(int index, const QByteArray &png);
-    bool floodFillPatternAt(int x, int y, int tolerance, bool sampleMerged, int expand,
+    bool floodFillPatternAt(int x, int y, int tolerance, int sampleLayers, int expand,
                             int feather, int closeGap, double opacity, const QString &compositeOp,
                             const QByteArray &png);
     // 描边图层属性与栅格化
@@ -466,7 +507,7 @@ public:
     // 隐藏开销。UI 侧经 takeDirtyKeyframeThumbs() 取走脏帧并只重渲染它们。
     void dirtyKeyframeThumb(int layerIndex, int time);
     /** 像素类提交 (落笔收尾/撤销/重做) 后失效当前帧缩略图, 保证时间轴及时刷新 */
-    void invalidateCurrentFrameThumbs();
+    void invalidateCurrentFrameThumbs(KisNode *changedNode = nullptr);
     // 取走并清空脏帧集合, 交替 [layer0, time0, layer1, time1, ...]。
     // 只能在 reverie-render 线程调用 (与所有写入方同线程串行)。
     QVector<int> takeDirtyKeyframeThumbs();
@@ -523,12 +564,13 @@ public:
     // Internal helpers used by file-scope selection functions
     KisPixelSelectionSP currentSelectionPixelSelection() const;
     void setSelection(KisSelectionSP sel);
+    void applyInfiniteSelection(KisSelectionSP next, int mode);
     // Export the selection mask (1 byte per pixel, 0/255) for the UI overlay
     QByteArray selectionMask() const;
 
     /** Selection mask downsampled to the viewport (ARGB 0xFFFFFFFF / 0
      *  per pixel), built on the render thread for the overlay. */
-    QVector<quint32> selectionOverlayScaled(int vw, int vh) const;
+    std::unique_ptr<quint32[]> trySelectionOverlayScaled(int vw, int vh) const;
 
     /** Vector outline polygons of the current selection for marching ants rendering. */
     QVector<qint32> selectionOutline() const;
@@ -611,11 +653,15 @@ public:
         int collabPermission = 0;     // 0=Shared, 1=OwnerOnly, 2=Locked
     };
 
+    // One-shot hint for unbounded bucket fills. Closed regions may extend beyond the viewport.
+    void setNextFillViewport(const QRect &viewport) { m_nextFillViewport = viewport; }
     // Fill the current layer's region (or whole layer) with the brush color
-    void floodFillAt(int x, int y, int tolerance = 16, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 0);
+    void floodFillAt(int x, int y, int tolerance = 16, int sampleLayers = SampleAll,
+                     int expand = 0, int feather = 0, int closeGap = 0, double opacity = 1.0);
     // Live tolerance preview session for flood fill (solid color & pattern)
-    bool beginFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap);
-    bool beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap,
+    bool beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap,
+                          double opacity = 1.0);
+    bool beginPatternFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap,
                                  double opacity, const QString &compositeOp, const QByteArray &png);
     void updateFillPreview(int tolerance);
     void commitFillPreview();
@@ -623,7 +669,7 @@ public:
     // Enclose and Fill: fills closed regions bounded by points (Krita KisEncloseAndFillPainter)
     void encloseAndFill(const QVector<QPoint> &points,
                         int tolerance = 16,
-                        bool sampleMerged = true,
+                        int sampleLayers = SampleAll,
                         int expand = 0,
                         int feather = 0,
                         int closeGap = 4,
@@ -640,7 +686,8 @@ public:
     bool shapeFilled() const { return m_shapeFilled; }
     // kind 0=line, 1=rect, 2=ellipse, 3=closed polygon, 4=polyline
     void drawPolygon(const QVector<QPoint> &points, bool closed);
-    void gradientFill(int x1, int y1, int x2, int y2, int type = 0, int repeat = 0, bool reverse = false);
+    void gradientFill(int x1, int y1, int x2, int y2, int type = 0, int repeat = 0, bool reverse = false,
+                      float opacity = 1.0f);
     void gradientFillV3(
         int x1, int y1, int x2, int y2,
         int type = 0, int repeat = 0, bool reverse = false,
@@ -653,10 +700,10 @@ public:
     // Magnetic lasso: edge-snapping path from 'from' to 'to' (Krita's
     // KisMagneticWorker logic, self-contained A* over a Sobel edge map)
     QVector<QPoint> magneticLasso(const QPoint &from, const QPoint &to, int radius);
-    void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
-    void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int smooth = 0);
+    void selectContiguousAt(int x, int y, int tolerance = 24, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
+    void selectSimilarAt(int x, int y, int tolerance = 24, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int smooth = 0);
     // Live tolerance preview session for magic wand & similar-color selection
-    bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
+    bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, int sampleLayers,
                                int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
     void updateSelectionPreview(int tolerance);
     void commitSelectionPreview();
@@ -704,6 +751,7 @@ public:
     void scaleImage(int w, int h, int filterStrategyType = 0);
     
     // Transform preview mechanism (extracts target pixels and hides them in C++)
+    QRect transformPreviewArea(const QVector<int> &layers, bool clipboard);
     bool startTransformPreview(const QVector<int> &layers, QImage* outImage, bool copyOnly = false);
     bool startClipboardTransformPreview(QImage *outImage, QVector<int> *outBounds);
     void cancelTransformPreview();
@@ -858,7 +906,9 @@ public:
      */
     void setLiquifyPreviewBaseRect(int x, int y, int w, int h);
 
-    void setLiquifyBrushSize(qreal size) { m_liquifyBrushSize = size; }
+    void setLiquifyBrushSize(qreal size) {
+        if (qIsFinite(size)) m_liquifyBrushSize = m_infiniteCanvas ? qMin(size, infiniteBrushLimit) : size;
+    }
     qreal liquifyBrushSize() const { return m_liquifyBrushSize; }
     void setLiquifyProfile(bool professional, qreal hardness) {
         if (m_liquifyTxnActive) return;
@@ -1200,6 +1250,10 @@ public:
     static bool loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image, KoStore *store, bool *bgVisible, bool *outHealed = nullptr);
     bool saveRevp(const QString &path, const QString &extraMetaJson = QString(),                  const QByteArray &recordingBlob = QByteArray());
     bool saveRevpAsync(const QString &path, const QString &extraMetaJson = QString(),                       const QByteArray &recordingBlob = QByteArray());
+    // With a snapshot completion callback, publish directly to the transport instead
+    // of replacing the user's save status or adding a transient file to the reuse cache.
+    bool saveRevpAsyncImpl(const QString &path, const QString &extraMetaJson,
+                           const QByteArray &recordingBlob, std::function<void(bool)> snapshotDone);
     QString lastSaveErrorJson() const;
 
     enum RevpStat {
@@ -1303,7 +1357,8 @@ public:
     void collabOnRemoteSignal(const QString &fromPeerId, const QString &payloadJson);
     void collabSyncOnReconnect(const QString &hostPeerId, const QString &iceServersJson, const QString &peersJson);
     void collabRetryPeer(const QString &peerId);
-    bool collabPruneNonOwnLayersForExit(const QString &selfPeerId);
+    bool collabApplyModeration(bool voting, const QString &removedPeerIds);
+    bool collabPruneNonOwnLayersForExit(const QString &selfPeerId, bool strict = false);
     void setProjectCollabMeta(bool isCollab, const QString &roomCode);
     bool isCollabProject() const { return m_isCollabProject; }
     QString collabProjectRoomCode() const { return m_collabRoomCode; }
@@ -1359,6 +1414,21 @@ public:
     void collabEmitLayerMoved(const QVector<KisNode *> &movedNodes);
 
 private:
+    // Native layer actions can nest inside a user macro (group selection, batch delete).
+    void collabBeginLayerEdit(bool macroOnly);
+    void collabEndLayerEdit();
+    class CollabLayerEdit {
+    public:
+        explicit CollabLayerEdit(ReverieCore &core) : m_core(core) {
+            if (m_core.m_collabActive) m_core.collabBeginLayerEdit(false);
+        }
+        ~CollabLayerEdit() { if (m_core.m_collabActive) m_core.collabEndLayerEdit(); }
+        CollabLayerEdit(const CollabLayerEdit &) = delete;
+        CollabLayerEdit &operator=(const CollabLayerEdit &) = delete;
+    private:
+        ReverieCore &m_core;
+    };
+    void collabEmitNodeAdded(int index);
     void collabAdjustProtectedInsertPosition(KisImageSP image, KisNodeSP &parent, KisNodeSP &above) const;
     void collabSyncAddedLayerPlacement(int idx, int addOpKind, const QString &layerName, int extraInt = 0);
     // 丢掉撤销栈的重做区, 让"引擎的历史状态"和"Kotlin 看到的重做可用性"一起失效。
@@ -1388,7 +1458,10 @@ private:
     KisPaintDeviceSP layerPaintDeviceFor(const LayerEntry &e) const;
     void collectTransformTargets(const QVector<int> &layers,
                                  QVector<KisPaintDeviceSP> &outDevices,
-                                 QVector<int> &outLayerIndices) const;
+                                 QVector<int> &outLayerIndices, bool includeVectors = false) const;
+    bool prepareVectorTransforms(const QVector<int> &indices, const QTransform &matrix, bool copyOnly,
+                                 QVector<KUndo2Command *> &children);
+    bool clearVectorRegion(const QVector<QPoint> &points);
     bool isLayerEditable(int index) const;   // background/locked check
     // Force a full synchronous recomposite of the root projection. Krita's
     // projection updates are driven by dirty-region propagation, which does
@@ -1429,6 +1502,7 @@ private:
     KisImageSP m_document;
     QVector<LayerEntry> m_layers;   // bottom -> top, tree traversal order
     QHash<QString, int> m_uuidToLayerIndex;
+    QString m_referenceLayerUuid;
     // m_layers 里存的是裸 KisNode*; 这份强引用保证"已被移出图层树、但 m_layers 还没重建"
     // 的节点在快照线程读取期间仍然活着 (线上 3bfafaf734: 主线程快照读 node->opacity()
     // 撞上核心线程删层 -> UAF)。syncLayersFromImage 重建 m_layers 时同步刷新。
@@ -1962,6 +2036,12 @@ private:
     // KisPaintDeviceSP 只是 shared pointer 拷贝, 不持有额外像素。
     KisPaintDeviceSP m_tileFrameProjection;
     void markBlendChanged(int index);  // blend-only change: targeted thumb invalidation
+    std::shared_ptr<VectorBrushStroke> m_vectorPreview;
+    std::shared_ptr<VectorBrushStroke> takeVectorPreview(quint64 gestureId);
+    KisPaintDeviceSP m_vectorTrimDisplay;
+    KisPaintDeviceSP displayLayerDeviceFor(const LayerEntry &e) const;
+    KisPaintLayer *attachVectorPreview();
+    void flipVectorLayer(int index, bool horizontal);
     void flipCanvasCommon(bool horizontal); // flipCanvasHorizontal/Vertical shared body
 
     QRect m_lastAsyncUpdateRect;
@@ -2145,12 +2225,17 @@ private:
     QVector<quint8> m_filterOrigBuffer;
     void ensureFilterBuffers(int width, int height);
 
+    QRect m_nextFillViewport;
+    bool prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDeviceSP target);
+    void applyInfiniteFill(int tolerance, KisPaintDeviceSP target);
     struct FillPreviewSession {
+        QRect fillWindow;
+        QRect openLimit;
+        QRect affected;
         bool active = false;
         bool isPattern = false;
         int x = 0;
         int y = 0;
-        bool sampleMerged = true;
         int expand = 0;
         int feather = 0;
         int closeGap = 0;
@@ -2168,7 +2253,6 @@ private:
         bool isSimilar = false;
         int x = 0;
         int y = 0;
-        bool sampleMerged = true;
         int expand = 0;
         int feather = 0;
         int closeGap = 4;
@@ -2199,6 +2283,7 @@ private:
     void *m_dirtyCtx = nullptr;
 
     friend class reverie::CollabRuntime;
+    friend struct reverie::CollabLayerHistory;
     reverie::CollabRuntime *m_collab = nullptr;
     bool m_collabActive = false;
     bool m_collabSuppressEmit = false;

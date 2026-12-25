@@ -11,7 +11,7 @@
 | [community/](./community/) | 面向用户与社区贡献者的公开说明（隐私政策、快捷键、EasyTier 茶绘中继节点部署） |
 | [plugin/](./plugin/) | `.revplugin` 插件系统架构、包与 Manifest 规范、全量 Host API 手册、脚本/UI 指南与 Shader/WASM/资源包教程 |
 | [architecture/](./architecture/) | 核心渲染管线优化、Krita 上游同步、遥测契约、回放校验、撤销覆盖与 3D 骨架标定 |
-| [canvas/](./canvas/) | [笔刷署名与打包导出](./canvas/BRUSH-BUNDLES.md)、[真实混色研究](./canvas/PIGMENT-MIXING.md)、笔刷混合与湿画笔实验、图层列表与特殊图层、液化质量、填充/滤镜研究、手势与界面交互规范 |
+| [canvas/](./canvas/) | [笔刷署名与打包导出](./canvas/BRUSH-BUNDLES.md)、[真实混色研究](./canvas/PIGMENT-MIXING.md)、[矢量图层与线稿清理](./canvas/VECTOR-INK.md)、[参考图层](./canvas/REFERENCE-LAYER.md)、笔刷混合与湿画笔实验、图层列表与特殊图层、液化质量、填充/滤镜研究、手势与界面交互规范 |
 | [animation/](./animation/) | 动画时间轴路线图、多轨道曝光、中割质量提升、洋葱皮关键帧与 SRT 分镜规范 |
 | [stylus/](./stylus/) | Vivo / Xiaomi 手写笔驱动适配、笔身旋转传感与笔尖偏移标定 |
 | [collab-sync/](./collab-sync/) | 多人协同茶绘方案、工程与手写笔设置原子备份恢复、参考图窗口 |
@@ -26,6 +26,8 @@
 - [隐私说明 (PRIVACY)](./community/PRIVACY.md)
 - [茶绘中继节点贡献指南 (中文)](./community/COLLAB-RELAY-CONTRIBUTE.md) · [English](./community/COLLAB-RELAY-CONTRIBUTE_EN.md)
 - [键盘快捷键参考](./community/SHORTCUTS.md)
+- [单人无限画布与茶绘入房同步](./collab-sync/INFINITE-CANVAS.md)
+- [WebDAV 同步目录与定期本地备份](./collab-sync/BACKUP-LOCATIONS.md)
 - [多语言与翻译贡献指南 (TRANSLATION)](./community/TRANSLATION.md)
 
 ### 插件开发与架构（`docs/plugin/`）
@@ -40,6 +42,7 @@
 
 ### 核心工程与重点事故索引
 - [绘画会话的状态归属与文档切换](./architecture/VIEWMODEL-STATE.md)
+- [平板专业工作区与画布停靠](./architecture/STUDIO-WORKSPACE.md)
 - [Krita 上游同步机制](./architecture/KRITA-SYNC.md) · [核心库拆分规划](./plans/CORE-SPLIT.md)
 - [渲染性能与双缓冲优化](./architecture/RENDER-OPTIMIZATION.md) · [遥测数据契约](./architecture/TELEMETRY.md) · [主页画室资讯架构](./architecture/HOME-NEWS.md)
 - [ARM64 工程保存失败与 Android 系统 zlib](./incidents/INCIDENT-ANDROID-ZLIB.md)

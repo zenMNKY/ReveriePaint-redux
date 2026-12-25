@@ -5,9 +5,11 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.core.brushstore.BrushDiagnostics
+import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.brushstore.ResourceStore
@@ -599,12 +601,13 @@ import kotlinx.coroutines.withContext
         viewModelScope.launch { onComplete(BrushStoreVm.reset(this@resetBrushPresetToDefault, presetId)) }
     }
 
-    /** Share a brush preset (.kpp or .bundle if it has custom tip) via system share sheet */
+    /** Only the outline cursor and explicit plugin queries need a polygonized tip. */
     internal fun PaintViewModel.fetchBrushOutlinePolygons(
         deliver: ((List<FloatArray>?) -> Unit)? = null,
     ) {
         // 原生 currentBrushOutline 与 loadBrushPreset 没有共用的锁，预设在渲染线程上整体换掉：
         // 轮廓查询也只能在渲染线程（同一个单线程队列，和加载天然串行）。结果再回主线程。
+        if (!BrushOutlineFetch.requested(cursorStyleMode, deliver != null)) return
         val render = renderHandler
         val postRender: ((() -> Unit) -> Unit)? = render?.let { h -> { op -> h.post { op() } } }
         BrushOutlineFetch.fetch(
@@ -613,7 +616,7 @@ import kotlinx.coroutines.withContext
             postMain = { op -> mainHandler.post { op() } },
             query = { ReverieCoreBridge.getCurrentBrushOutline() },
             apply = { polys ->
-                brushOutlinePolygons = polys
+                if (cursorStyleMode == 6) brushOutlinePolygons = polys
                 deliver?.invoke(polys)
             },
         )
@@ -749,6 +752,9 @@ import kotlinx.coroutines.withContext
     /** Krita saved{Mode}Size 语义: 把当前 size/opacity/flow 快照进
      *  (当前工具 × 当前预设) 的记忆, 让每个工具各自记住自己的数值。 */
     internal fun PaintViewModel.rememberToolParamSnapshot() {
+        // The highlighted preset can change before its parameters are loaded. Never copy the
+        // previous brush's suspended size into the next slot during that interval.
+        if (isInfiniteCanvas && (queuedPresetIndex != null || presetSelectDebounceJob?.isActive == true)) return
         val targetToolId = memoryToolId()
         val id = brushPresets.firstOrNull { it.index == brushPresetIndex }?.id ?: return
         val currentMap = toolBrushStates[targetToolId]
@@ -761,7 +767,8 @@ import kotlinx.coroutines.withContext
                     presetId = currentMap.presetId.ifBlank { id },
                     paramMemory = currentMap.paramMemory.toMutableMap().apply {
                         if (id.isNotBlank()) {
-                            put(id, listOf(brushSize, brushOpacity, brushFlow))
+                            val requested = canvasBrushSizeMemory.requested(brushSize)
+                            put(id, listOf(requested, brushOpacity, brushFlow))
                         }
                     }
                 )
@@ -778,14 +785,17 @@ import kotlinx.coroutines.withContext
     }
 
     internal fun PaintViewModel.updateBrushSize(v: Double, commit: Boolean = true) {
+        if (!v.isFinite()) return
+        if (commit && isInfiniteCanvas) flushPendingPresetSelect()
         val minL = brushMinSizeLimit.coerceAtLeast(0.5)
         val maxL = effectiveBrushMaxSize.coerceAtLeast(minL)
         val clamped = v.coerceIn(minL, maxL)
+        canvasBrushSizeMemory.clear()
         brushParams = brushParams.copy(size = clamped)
         if (commit) {
             rememberToolParamSnapshot()
         }
-        com.reverie.paint.core.brushstore.BrushApply.applyLive(com.reverie.paint.core.brushstore.ControlId.SIZE, clamped)
+        enqueueLiveBrushUpdate(com.reverie.paint.core.brushstore.ControlId.SIZE, clamped)
         com.reverie.paint.core.plugin.PluginEvents.postThrottled(
             "brush.sizeChanged",
             String.format(java.util.Locale.US, "%.2f", clamped),
@@ -867,11 +877,12 @@ import kotlinx.coroutines.withContext
 
 
     internal fun PaintViewModel.updateBrushOpacity(v: Double, commit: Boolean = true) {
+        if (!v.isFinite()) return
         brushParams = brushParams.copy(opacity = v)
         if (commit) {
             rememberToolParamSnapshot()
         }
-        com.reverie.paint.core.brushstore.BrushApply.applyLive(com.reverie.paint.core.brushstore.ControlId.OPACITY, v)
+        enqueueLiveBrushUpdate(com.reverie.paint.core.brushstore.ControlId.OPACITY, v)
         com.reverie.paint.core.plugin.PluginEvents.postThrottled(
             "brush.opacityChanged",
             String.format(java.util.Locale.US, "%.3f", v),
@@ -1172,30 +1183,53 @@ import kotlinx.coroutines.withContext
         select: Boolean = true,
         spacing: Double? = null,
     ): Boolean {
-        val dir = ResourceDirs.presets(appContext.filesDir)
-        if (!dir.exists()) dir.mkdirs()
-        // W-08：撞名加序号，不再覆盖已有（含内置）预设
-        val cleanName = com.reverie.paint.core.brushstore.BrushImportPipeline.uniqueCopyName(
-            name.trim().ifEmpty {
+        val created = createBrushPresetFiles(
+            dir = ResourceDirs.presets(appContext.filesDir),
+            name = name.trim().ifEmpty {
                 getString(R.string.brush_default_name_custom, (System.currentTimeMillis() % 10000).toString())
             },
-            com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(dir),
-        )
+            basePresetId = newBrushBaseId(basePresetIndex),
+            tipAsset = tipAsset,
+            paintOpId = paintOpId,
+            author = author,
+            authorLocked = authorLocked,
+            spacing = spacing,
+        ) ?: return false
+        assignCreatedBrush(created.id, group)
+        if (reload) reloadBrushPresets(selectName = if (select) created.name else null)
+        return true
+    }
 
-        // 默认基准预设选择 b)_Basic-5_Size_default，回退 Basic-1
+    internal fun PaintViewModel.newBrushBaseId(basePresetIndex: Int = -1): String? {
         val base = brushPresets.firstOrNull { it.index == basePresetIndex }
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" || it.name.contains("Basic-5_Size_default") }
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-1" || it.name.contains("Basic-1") }
             ?: brushPresets.firstOrNull()
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) {
-            return false
-        }
-        val baseId = com.reverie.paint.core.brushstore.BrushImportPipeline.resolveBaseId(base?.id)
-            ?: return false
-        val newId = com.reverie.paint.core.brushstore.BrushImportPipeline.create(
-            baseId, cleanName, dir, tipAsset, paintOpId, author, authorLocked, spacing,
-        ) ?: return false
+        return base?.id
+    }
 
+    /** Disk work only. Callers can run this off the main thread and publish the returned ID on success. */
+    internal fun createBrushPresetFiles(
+        dir: File,
+        name: String,
+        basePresetId: String?,
+        tipAsset: String,
+        author: String,
+        paintOpId: String = "defaultpaintop",
+        authorLocked: Boolean = false,
+        spacing: Double? = null,
+    ): BrushIdentity.Entry? {
+        if (BrushStoreBootstrap.readOnly) return null
+        if (!dir.exists()) dir.mkdirs()
+        val cleanName = BrushImportPipeline.uniqueCopyName(name, BrushImportPipeline.takenNames(dir))
+        val baseId = BrushImportPipeline.resolveBaseId(basePresetId) ?: return null
+        val newId = BrushImportPipeline.create(
+            baseId, cleanName, dir, tipAsset, paintOpId, author, authorLocked, spacing,
+        ) ?: return null
+        return BrushIdentity.entry(newId)
+    }
+
+    internal fun PaintViewModel.assignCreatedBrush(newId: String, group: String) {
         val targetGroup = canonicalBrushGroupId(group.trim()).ifBlank { BrushGroupIds.CUSTOM }
         userBrushGroups = userBrushGroups + (newId to targetGroup)
         if (!customBrushGroups.contains(targetGroup) && targetGroup !in BrushGroupIds.BUILT_IN &&
@@ -1204,8 +1238,6 @@ import kotlinx.coroutines.withContext
             customBrushGroups = customBrushGroups + targetGroup
         }
         saveBrushGroups()
-        if (reload) reloadBrushPresets(selectName = if (select) cleanName else null)
-        return true
     }
 
     data class BrushImportResult(
@@ -1350,31 +1382,13 @@ import kotlinx.coroutines.withContext
     }
 
     internal suspend fun PaintViewModel.importSingleBrushInternal(
-        uri: android.net.Uri,
+        file: BrushImportFile,
         targetGroup: String? = null,
     ): BrushImportResult {
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) {
-            return BrushImportResult(success = false)
-        }
+        if (BrushStoreBootstrap.readOnly) return BrushImportResult(success = false)
         return try {
             val resolver = appContext.contentResolver
-            // 同时取 DISPLAY_NAME 与 SIZE: 后者用于在读取前就挡住超大画笔包 (整包进内存)
-            val (queriedName, queriedSize) = runCatching {
-                resolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    if (cursor.moveToFirst()) {
-                        val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
-                        val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
-                        name to size
-                    } else {
-                        null to -1L
-                    }
-                }
-            }.getOrNull() ?: (null to -1L)
-            val filename = queriedName ?: uri.lastPathSegment?.substringAfterLast("/")
-                ?: "import_${System.currentTimeMillis()}"
-            val fileSize = queriedSize
+            val (uri, filename, fileSize) = file
 
             val presetDir = ResourceDirs.presets(appContext.filesDir)
             if (!presetDir.exists()) presetDir.mkdirs()
@@ -1385,7 +1399,8 @@ import kotlinx.coroutines.withContext
 
             val chosenGroup = targetGroup?.trim()?.takeIf { it.isNotEmpty() }
 
-            if (com.reverie.paint.core.brushstore.BrushImportPipeline.isPreset(filename)) {
+            val format = file.format
+            if (format == BrushFileFormat.PRESET) {
                 @Suppress("DEPRECATION")
                 if (fileSize > AbrParser.MAX_IMPORT_BYTES) {
                     notifyImportTooLarge()
@@ -1413,7 +1428,7 @@ import kotlinx.coroutines.withContext
                     saveBrushGroups()
                 }
                 BrushImportResult(success = true, presetName = presetName, groupName = group)
-            } else if (filename.endsWith(".abr", ignoreCase = true)) {
+            } else if (format == BrushFileFormat.PHOTOSHOP) {
                 val packBaseName = filename.substringBeforeLast(".").trim().ifBlank { "ABR" }
                 val targetGroupName = canonicalBrushGroupId(chosenGroup ?: packBaseName)
 
@@ -1577,7 +1592,9 @@ import kotlinx.coroutines.withContext
                     groupName = targetGroupName,
                     count = importedPresetNames.size,
                 )
-            } else if (filename.endsWith(".png", true) || filename.endsWith(".gbr", true) || filename.endsWith(".gih", true)) {
+            } else if (format == BrushFileFormat.PNG || format == BrushFileFormat.GIMP ||
+                format == BrushFileFormat.GIMP_PIPE
+            ) {
                 val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: return BrushImportResult(success = false)
                 val registered = com.reverie.paint.core.brushstore.BrushStoreBootstrap.resourceStore(appContext.filesDir).register(
@@ -1604,7 +1621,7 @@ import kotlinx.coroutines.withContext
                     )
                 }
                 BrushImportResult(success = created, presetName = presetName, groupName = group)
-            } else if (filename.endsWith(".bundle", true) || filename.endsWith(".zip", true)) {
+            } else if (format == BrushFileFormat.BUNDLE || format == BrushFileFormat.ZIP) {
                 val defaultGroupName = chosenGroup ?: filename.substringBeforeLast(".")
                     .removeSuffix(".bundle")
                     .removeSuffix(".zip")
@@ -1689,5 +1706,3 @@ import kotlinx.coroutines.withContext
         val hasLetter = trimmed.any { it.isLetter() }
         return if (hasLetter) trimmed else "${packBaseName}_$trimmed"
     }
-
-    /** 导入外部笔刷文件 (.kpp, .bundle, .gbr, .png, .abr, .zip) */

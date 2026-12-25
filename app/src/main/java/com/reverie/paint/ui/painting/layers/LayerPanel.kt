@@ -18,13 +18,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.Canvas
@@ -42,8 +42,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -107,7 +105,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -128,7 +125,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,7 +144,6 @@ import com.reverie.paint.R
 import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -157,6 +152,9 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.systemHoverIcon
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 
 private fun Boolean?.orFalse() = this ?: false
@@ -234,7 +232,8 @@ fun LayerPanel(
     /** 未钉住时是否处于无遮罩 (画布可落笔) 的滤镜调节页; 宿主据此决定是否挡真墨按住。 */
     onCanvasPassThroughChanged: (Boolean) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-) {
+    embedded: Boolean = false,
+) = PaintingRevoTheme(vm) {
     var view by remember(initialTargetFilters) {
         mutableStateOf<LayerView>(
             if (initialTargetFilters != null && initialTargetFilters.isNotEmpty()) {
@@ -295,7 +294,7 @@ fun LayerPanel(
             modifier = cardModifier,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (vm.panelPinningEnabled) {
+            if (!embedded && vm.panelPinningEnabled) {
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
                 val hostW = if (vm.floatingHostWidthPx > 0f) {
                     vm.floatingHostWidthPx
@@ -362,7 +361,7 @@ fun LayerPanel(
             }
 
             Column(
-                modifier = Modifier
+                modifier = if (embedded) Modifier.fillMaxSize() else Modifier
                     .systemHoverIcon(context)
                     .width(300.dp)
                     .heightIn(max = (LocalConfiguration.current.screenHeightDp * 3 / 4).dp)
@@ -441,7 +440,7 @@ fun LayerPanel(
                             vm = vm,
                             index = v.index,
                             onBack = {
-                                if (openedDirectlyToDetail) {
+                                if (openedDirectlyToDetail && !embedded) {
                                     openedDirectlyToDetail = false
                                     onClose()
                                 } else {
@@ -550,111 +549,114 @@ fun LayerPanel(
         }
     }
 
-    val isPinned = vm.panelPinningEnabled && vm.isLayerPanelPinned
-    val offsetX = if (vm.panelPinningEnabled) vm.layerPanelOffset.x else 0f
-    val offsetY = if (vm.panelPinningEnabled) vm.layerPanelOffset.y else 0f
-
-    if (panelW > 0f && panelH > 0f) {
-        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-    }
-    FloatingEdgeAnchorRebaseEffect(
-        enabled = vm.panelPinningEnabled,
-        isDragging = isDraggingPanel,
-        anchor = vm.layerPanelAnchors.active,
-        hostW = vm.floatingHostWidthPx,
-        hostH = vm.floatingHostHeightPx,
-        isLandscape = vm.isLandscapeMode,
-        restX = restX,
-        restY = restY,
-        hasRestOrigin = hasRestOrigin,
-        panelW = panelW,
-        panelH = panelH,
-        gripLeft = pillGripRect[0],
-        gripTop = pillGripRect[1],
-        gripW = pillGripRect[2],
-        gripH = pillGripRect[3],
-        keepInsidePx = 48f * density.density,
-        currentOffset = vm.layerPanelOffset,
-        out = panelClampOut,
-        onApplyOffset = { vm.setLayerPanelOffsetResolved(it) },
-    )
-
-    val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
-        val hostPos = vm.floatingUiConfig.topBarPosition
-        val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
-        when (hostPos.edge) {
-            com.reverie.paint.model.PanelEdge.TOP -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = 16.dp, top = mDp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.TopCenter to Modifier.padding(top = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.TopEnd to Modifier.padding(end = 16.dp, top = mDp)
-                }
-            }
-            com.reverie.paint.model.PanelEdge.BOTTOM -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.BottomStart to Modifier.padding(start = 16.dp, bottom = mDp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.BottomCenter to Modifier.padding(bottom = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = 16.dp, bottom = mDp)
-                }
-            }
-            com.reverie.paint.model.PanelEdge.LEFT -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = mDp, top = 16.dp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterStart to Modifier.padding(start = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomStart to Modifier.padding(start = mDp, bottom = 16.dp)
-                }
-            }
-            com.reverie.paint.model.PanelEdge.RIGHT -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.TopEnd to Modifier.padding(end = mDp, top = 16.dp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterEnd to Modifier.padding(end = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = mDp, bottom = 16.dp)
-                }
-            }
-        }
+    val isPinned = embedded || vm.panelPinningEnabled && vm.isLayerPanelPinned
+    if (embedded) {
+        cardContent(modifier.fillMaxSize())
     } else {
-        // 图层面板从顶栏弹出, 与顶栏同侧 (左手模式 + 「顶栏靠右」时仍在右侧)
-        (if (vm.topBarAtEnd) Alignment.TopEnd else Alignment.TopStart) to
-            (if (vm.topBarAtEnd) Modifier.padding(end = 8.dp, top = 44.dp) else Modifier.padding(start = 8.dp, top = 44.dp))
-    }
+        val offsetX = if (vm.panelPinningEnabled) vm.layerPanelOffset.x else 0f
+        val offsetY = if (vm.panelPinningEnabled) vm.layerPanelOffset.y else 0f
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        if (!isPinned && !isFilterAdjust) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Transparent)
-                    .noRippleClickable(onClose)
-                    .systemHoverIcon(context),
+        if (panelW > 0f && panelH > 0f) {
+            topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+        }
+        FloatingEdgeAnchorRebaseEffect(
+            enabled = vm.panelPinningEnabled,
+            isDragging = isDraggingPanel,
+            anchor = vm.layerPanelAnchors.active,
+            hostW = vm.floatingHostWidthPx,
+            hostH = vm.floatingHostHeightPx,
+            isLandscape = vm.isLandscapeMode,
+            restX = restX,
+            restY = restY,
+            hasRestOrigin = hasRestOrigin,
+            panelW = panelW,
+            panelH = panelH,
+            gripLeft = pillGripRect[0],
+            gripTop = pillGripRect[1],
+            gripW = pillGripRect[2],
+            gripH = pillGripRect[3],
+            keepInsidePx = 48f * density.density,
+            currentOffset = vm.layerPanelOffset,
+            out = panelClampOut,
+            onApplyOffset = { vm.setLayerPanelOffsetResolved(it) },
+        )
+
+        val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
+            val hostPos = vm.floatingUiConfig.topBarPosition
+            val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
+            when (hostPos.edge) {
+                com.reverie.paint.model.PanelEdge.TOP -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = 16.dp, top = mDp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.TopCenter to Modifier.padding(top = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.TopEnd to Modifier.padding(end = 16.dp, top = mDp)
+                    }
+                }
+                com.reverie.paint.model.PanelEdge.BOTTOM -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.BottomStart to Modifier.padding(start = 16.dp, bottom = mDp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.BottomCenter to Modifier.padding(bottom = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = 16.dp, bottom = mDp)
+                    }
+                }
+                com.reverie.paint.model.PanelEdge.LEFT -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = mDp, top = 16.dp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterStart to Modifier.padding(start = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomStart to Modifier.padding(start = mDp, bottom = 16.dp)
+                    }
+                }
+                com.reverie.paint.model.PanelEdge.RIGHT -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopEnd to Modifier.padding(end = mDp, top = 16.dp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterEnd to Modifier.padding(end = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = mDp, bottom = 16.dp)
+                    }
+                }
+            }
+        } else {
+            (if (vm.leftHandMode) Alignment.TopStart else Alignment.TopEnd) to
+                (if (vm.leftHandMode) Modifier.padding(start = 8.dp, top = 44.dp) else Modifier.padding(end = 8.dp, top = 44.dp))
+        }
+
+        Box(
+            modifier = modifier.fillMaxSize(),
+        ) {
+            if (!isPinned && !isFilterAdjust) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Transparent)
+                        .noRippleClickable(onClose)
+                        .systemHoverIcon(context),
+                )
+            }
+
+            cardContent(
+                Modifier
+                    .align(baseAlign)
+                    .then(basePaddingModifier)
+                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                    .onSizeChanged { size ->
+                        panelW = size.width.toFloat()
+                        panelH = size.height.toFloat()
+                    }
+                    .onGloballyPositioned { coords ->
+                        val rest = computeFloatingRestOrigin(
+                            coords.positionInRoot(),
+                            Offset(offsetX, offsetY),
+                        )
+                        restX = rest.x
+                        restY = rest.y
+                        hasRestOrigin = true
+                    }
+                    .then(
+                        if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_LAYER_PANEL)
+                        else if (isFilterAdjust) Modifier.reportUiSlot(vm, UiPanelSlot.LAYER_FILTER_ADJUST_CARD)
+                        else Modifier
+                    )
             )
         }
-
-        cardContent(
-            Modifier
-                .align(baseAlign)
-                .then(basePaddingModifier)
-                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                .onSizeChanged { size ->
-                    panelW = size.width.toFloat()
-                    panelH = size.height.toFloat()
-                }
-                .onGloballyPositioned { coords ->
-                    val rest = computeFloatingRestOrigin(
-                        coords.positionInRoot(),
-                        Offset(offsetX, offsetY),
-                    )
-                    restX = rest.x
-                    restY = rest.y
-                    hasRestOrigin = true
-                }
-                .then(
-                    if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_LAYER_PANEL)
-                    else if (isFilterAdjust) Modifier.reportUiSlot(vm, UiPanelSlot.LAYER_FILTER_ADJUST_CARD)
-                    else Modifier
-                )
-        )
     }
 
     if (showComps) {
@@ -796,166 +798,121 @@ private fun RenameDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(Morandi.scrim)
-                    .noRippleClickable(onDismiss),
-            contentAlignment = Alignment.Center,
+    val colors = RevoTheme.colors
+    PaintInputDialog(onDismissRequest = onDismiss, maxWidth = 320.dp, containerColor = colors.panel) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.layer_rename_dialog_title),
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "${textFieldValue.text.length}/40",
+                    color = if (textFieldValue.text.length >= 40) colors.accent else colors.subText,
+                    fontSize = 12.sp,
+                )
+            }
+
+            // 保留 TextFieldValue，以便打开时全选原名并支持键盘确认。
+            OutlinedTextField(
+                value = textFieldValue,
+                onValueChange = { newValue ->
+                    if (newValue.text.length <= 40) {
+                        textFieldValue = newValue
+                    }
+                },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.layer_rename_dialog_hint),
+                        color = colors.subText,
+                        fontSize = 14.sp,
+                    )
+                },
+                textStyle = TextStyle(fontSize = 14.sp, color = colors.text),
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = colors.text,
+                        unfocusedTextColor = colors.text,
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairline,
+                        focusedContainerColor = colors.panelHi,
+                        unfocusedContainerColor = colors.panelHi,
+                        cursorColor = colors.accent,
+                    ),
+                trailingIcon = {
+                    if (textFieldValue.text.isNotEmpty()) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.subText.copy(alpha = 0.15f))
+                                    .clickable {
+                                        textFieldValue = TextFieldValue("", TextRange.Zero)
+                                    },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_x),
+                                contentDescription = stringResource(R.string.common_cancel),
+                                tint = colors.text,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
+                },
+                keyboardOptions =
+                    KeyboardOptions(
+                        imeAction = ImeAction.Done,
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                    ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier =
                     Modifier
-                        .width(320.dp)
-                        .clip(Theme.cornerShape(16.dp))
-                        .background(Morandi.panel)
-                        .border(0.75.dp, Morandi.hairline, Theme.cornerShape(16.dp))
-                        .noRippleClickable { /* block click pass-through */ }
-                        .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.layer_rename_dialog_title),
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "${textFieldValue.text.length}/40",
-                        color = if (textFieldValue.text.length >= 40) Morandi.accent else Morandi.subText,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                OutlinedTextField(
-                    value = textFieldValue,
-                    onValueChange = { newValue ->
-                        if (newValue.text.length <= 40) {
-                            textFieldValue = newValue
-                        }
-                    },
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.layer_rename_dialog_hint),
-                            color = Morandi.subText,
-                            fontSize = 14.sp,
-                        )
-                    },
-                    textStyle = TextStyle(fontSize = 14.sp, color = Morandi.text),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Morandi.text,
-                            unfocusedTextColor = Morandi.text,
-                            focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Morandi.hairline,
-                            focusedContainerColor = Morandi.panelHi,
-                            unfocusedContainerColor = Morandi.panelHi,
-                            cursorColor = Morandi.accent,
-                        ),
-                    trailingIcon = {
-                        if (textFieldValue.text.isNotEmpty()) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(Morandi.subText.copy(alpha = 0.15f))
-                                        .clickable {
-                                            textFieldValue = TextFieldValue("", TextRange.Zero)
-                                        },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_x),
-                                    contentDescription = stringResource(R.string.common_cancel),
-                                    tint = Morandi.text,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
-                        }
-                    },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
-                        ),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown) {
-                                    when (event.key) {
-                                        Key.Enter, Key.NumPadEnter -> {
-                                            if (isValid) {
-                                                submit()
-                                                true
-                                            } else {
-                                                false
-                                            }
-                                        }
-                                        Key.Escape -> {
-                                            onDismiss()
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.Enter, Key.NumPadEnter -> {
+                                        if (isValid) {
+                                            submit()
                                             true
+                                        } else {
+                                            false
                                         }
-                                        else -> false
                                     }
-                                } else {
-                                    false
+                                    Key.Escape -> {
+                                        onDismiss()
+                                        true
+                                    }
+                                    else -> false
                                 }
-                            },
-                )
+                            } else {
+                                false
+                            }
+                        },
+            )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(Morandi.panelHi)
-                                .noRippleClickable(onDismiss)
-                                .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.common_cancel),
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(if (isValid) Morandi.accent else Morandi.accent.copy(alpha = 0.35f))
-                                .then(if (isValid) Modifier.noRippleClickable(submit) else Modifier)
-                                .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.common_confirm),
-                            color = if (isValid) Morandi.onAccent else Morandi.onAccent.copy(alpha = 0.5f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RevoTextButton(onClick = onDismiss, modifier = Modifier.weight(1f), contentColor = colors.subText) {
+                    Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
+                }
+                RevoTextButton(onClick = submit, modifier = Modifier.weight(1f), primary = true, enabled = isValid) {
+                    Text(stringResource(R.string.common_confirm), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

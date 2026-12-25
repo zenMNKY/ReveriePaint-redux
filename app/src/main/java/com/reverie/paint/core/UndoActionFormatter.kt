@@ -30,6 +30,7 @@ object UndoActionFormatter {
         if (rawAction.isNullOrBlank()) return null
         val trimmed = rawAction.trim()
         return when (trimmed) {
+            "Vector ink" -> context.getString(R.string.undo_action_vector_ink)
             "Stroke", "Symmetry Stroke" -> context.getString(R.string.undo_action_stroke)
             "Merge Down", "向下合并" -> context.getString(R.string.undo_action_merge_down)
             "合并图层组" -> context.getString(R.string.undo_action_merge_group)
@@ -49,6 +50,7 @@ object UndoActionFormatter {
             "Move", "Move Layers" -> context.getString(R.string.undo_action_move_layers)
             "Move Layers to Group" -> context.getString(R.string.undo_action_move_layers)
             "Copy Layer with Masks" -> context.getString(R.string.undo_action_copy_layer)
+            "Reference layer" -> context.getString(R.string.layer_reference)
             "Stamp" -> context.getString(R.string.undo_action_stamp)
             "Shape" -> context.getString(R.string.undo_action_shape)
             "Polygon" -> context.getString(R.string.undo_action_polygon)

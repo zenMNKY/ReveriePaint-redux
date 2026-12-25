@@ -14,6 +14,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.plugin.PluginGestureSuppressions
 import com.reverie.paint.model.*
+import com.reverie.paint.ui.painting.panels.sampleLayerIcon
+import com.reverie.paint.ui.painting.panels.sampleLayerLabel
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -42,6 +44,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         v.cancelLayerContentFlash()
     }
     if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        vectorInk?.cancel()
         removeCallbacks(stylusPostUpHoverGuardRunnable)
     }
     if (v.isQuickShapeEditing) {
@@ -52,15 +55,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         removeCallbacks(quickShapeHold)
         v.quickShapeCapture = null
     }
-    if (event.actionMasked == MotionEvent.ACTION_DOWN && editMenuGestureActive) {
-        removeCallbacks(continuousRedoRunnable)
-        editMenuGestureActive = false
-        isContinuousUndoing = false
-        isTransformActive = false
-        isPinchMotion = false
-        maxTouchPointers = 0
-    }
-
     // 空格键长按临时抓手平移 (Spacebar Hold-to-Pan)
     if (v.isSpacePanning) {
         when (event.actionMasked) {
@@ -234,6 +228,13 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 fingerIndices[fingerCount++] = i
             }
         }
+    }
+
+    if (vectorInk?.active == true && GenericStylusProtocol.interruptsStroke(
+            event.actionMasked, event.actionIndex, stylusPointerIndex, event.flags, Build.VERSION.SDK_INT,
+        )
+    ) {
+        vectorInk?.cancel()
     }
 
     // 软开关：若已开启“禁用画布触控”，拦截一切手指交互，专供手写笔与鼠标操作
@@ -666,7 +667,24 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
                 if (effTool() == Tool.ZOOM) {
                     if (isZoomToolDragging) {
-                        applyZoomToolDrag(screenPos, event.eventTime)
+                        val dx = screenPos.x - zoomToolStartPos.x
+                        val dy = screenPos.y - zoomToolStartPos.y
+                        val dist = kotlin.math.hypot(dx, dy)
+                        val slop = 8f * density
+                        if (dist >= slop) {
+                            val rawDelta = dx + dy
+                            val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
+                            val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
+                            val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(minimumCanvasZoom, 128f)
+                            val ratio = targetZoom / zoomToolStartCanvasZoom
+                            val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
+                            val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
+                            canvasZoom = targetZoom
+                            canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
+                            canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
+                            onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
+                            invalidate()
+                        }
                     }
                     return true
                 }
@@ -747,7 +765,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         val dist = kotlin.math.hypot(screenPos.x - zoomToolStartPos.x, screenPos.y - zoomToolStartPos.y)
                         val slop = 8f * density
                         if (elapsed < 300L && dist < slop) {
-                            val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(0.02f, 128f)
+                            val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(minimumCanvasZoom, 128f)
                             val ratio = targetZoom / zoomToolStartCanvasZoom
                             val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
                             val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
@@ -818,11 +836,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     isInteracting = true
 
     // ---- 长按吸色状态下的副手指点按交互 ----
-    // 单指长按激活吸色后，若另一只手指点击画布，切换吸取模式 (当前图层 <-> 全部图层)，不打断吸色与变换
+    // A second finger cycles the available sources without ending the pick.
     if (isLongPressPickerActive) {
         when (event.actionMasked) {
             MotionEvent.ACTION_POINTER_DOWN -> {
-                val newMode = if (v.pickerSampleLayers == 1) 0 else 1
+                val newMode = v.pickerSampling.next(v.referenceLayerId != 0L)
                 v.updatePickerSampleLayers(newMode)
                 val primaryIdx = if (longPressPointerId >= 0) event.findPointerIndex(longPressPointerId) else -1
                 val primaryPos = if (primaryIdx >= 0) {
@@ -834,9 +852,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 try {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 } catch (_: Throwable) {}
-                val modeName = if (newMode == 0) R.string.selection_current_layer else R.string.selection_all_layers
-                val modeIcon = if (newMode == 0) R.drawable.ic_rect else R.drawable.ic_layers
-                v.showActionToast(modeName, modeIcon)
+                v.showActionToast(sampleLayerLabel(newMode), sampleLayerIcon(newMode))
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -891,16 +907,15 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         clearTouchCursor(clearHover = true, triggerInvalidate = true)
         isPinchMotion = false
         editMenuPointersReleased = false
-        threeFingerSlideActive = false
-        threeFingerSlideAxis = 0
         val idx0 = fingerIndices[0]
         val idx1 = fingerIndices[1]
         val idx2 = fingerIndices[2]
         threeFingerSlideStartX = (event.getX(idx0) + event.getX(idx1) + event.getX(idx2)) / 3f
         threeFingerSlideStartY = (event.getY(idx0) + event.getY(idx1) + event.getY(idx2)) / 3f
         threeFingerSlideInitialSize = if (effTool() == Tool.LIQUIFY) v.liquifyBrushSize.toDouble() else v.brushSize
-        threeFingerSlideInitialOpacity = v.brushOpacity
-        lastHapticOpacityStep = (v.brushOpacity * 10).roundToInt()
+        threeFingerSlideToolId = v.currentToolId
+        threeFingerSlideInitialOpacity = v.toolOpacity
+        lastHapticOpacityStep = (threeFingerSlideInitialOpacity * 10).roundToInt()
         val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
         lastHapticSizeStep = (Math.log((v.brushSize / minL).coerceAtLeast(1.0)) / Math.log(1.25)).toInt()
 
@@ -942,7 +957,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             (editMenuPointersReleased && event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)
         ) {
             if (!editMenuSwipe.swiped) editMenuSwipe.reject()
-            if (numFingers > 3) {
+            if (numFingers > 3 && !editMenuPointersReleased) {
                 editMenuGestureActive = false
             }
         }
@@ -955,7 +970,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     editMenuSwipe.update(i, event.getX(index), event.getY(index))
                 }
             }
-            if (!editMenuPointersReleased && numFingers == 3) {
+            if (!editMenuPointersReleased && numFingers == 3 && stylusPointerIndex < 0) {
                 val pIdx0 = event.findPointerIndex(editMenuPointerIds[0])
                 val pIdx1 = event.findPointerIndex(editMenuPointerIds[1])
                 val pIdx2 = event.findPointerIndex(editMenuPointerIds[2])
@@ -963,23 +978,28 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val cx = (event.getX(pIdx0) + event.getX(pIdx1) + event.getX(pIdx2)) / 3f
                     val cy = (event.getY(pIdx0) + event.getY(pIdx1) + event.getY(pIdx2)) / 3f
                     val distMoved = hypot(cx - threeFingerSlideStartX, cy - threeFingerSlideStartY)
-                    if (v.brushSlideAdjustEnabled) {
+                    if (v.brushSlideAdjustEnabled && event.actionMasked == MotionEvent.ACTION_MOVE &&
+                        threeFingerSlideToolId == v.currentToolId
+                    ) {
                         val dx = cx - threeFingerSlideStartX
                         val dy = cy - threeFingerSlideStartY
-                        if (!threeFingerSlideActive && distMoved > 10f * density) {
-                            threeFingerSlideActive = true
-                            threeFingerSlideAxis = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) 2 else 1
+                        if (!threeFingerSlide.active && distMoved > 10f * density) {
+                            threeFingerSlide.begin(dx, dy, liquify = effTool() == Tool.LIQUIFY)
                             editMenuSwipe.reject()
                             removeCallbacks(threeFingerLongPressRunnable)
                             removeCallbacks(continuousRedoRunnable)
                             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         }
-                        if (threeFingerSlideActive) {
-                            if (threeFingerSlideAxis == 2) {
+                        if (threeFingerSlide.active) {
+                            if (threeFingerSlide.adjustment == ThreeFingerSlide.Adjustment.OPACITY) {
                                 // 水平滑动 -> 仅调节不透明度 (Horizontal slide -> Opacity only)
-                                val targetOpacity = (threeFingerSlideInitialOpacity + dx / (260f * density)).coerceIn(0.01, 1.0)
-                                v.updateBrushOpacity(targetOpacity, commit = false)
-                                v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
+                                val targetOpacity = (threeFingerSlideInitialOpacity + dx / (260f * density))
+                                    .coerceIn(0.01, 1.0)
+                                v.updateToolOpacity(targetOpacity, commit = false)
+                                v.triggerCanvasCirclePreview(
+                                    PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true,
+                                )
+                                threeFingerSlide.published(v.canvasCirclePreviewRevision)
                                 val percent = kotlin.math.round(targetOpacity * 100).toInt()
                                 v.showActionToast(R.string.toast_brush_opacity, R.drawable.ic_droplet, percent)
 
@@ -988,21 +1008,28 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                                     lastHapticOpacityStep = curStep
                                     performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                 }
-                            } else if (threeFingerSlideAxis == 1) {
+                            } else {
                                 // 垂直滑动 -> 调节笔刷/液化大小 (Vertical slide -> Size only, 向上增大/向下减小)
                                 val factor = Math.pow(2.0, (-dy / (90f * density)).toDouble())
-                                if (effTool() == Tool.LIQUIFY) {
-                                    val maxL = (maxOf(v.docWidth, v.docHeight).toDouble() * 0.5).coerceAtLeast(16.0)
+                                if (threeFingerSlide.adjustment == ThreeFingerSlide.Adjustment.LIQUIFY_SIZE) {
+                                    val maxL = if (v.isInfiniteCanvas) {
+                                        v.effectiveBrushMaxSize.coerceAtLeast(16.0)
+                                    } else {
+                                        (maxOf(v.docWidth, v.docHeight) * 0.5).coerceAtLeast(16.0)
+                                    }
                                     val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(8.0, maxL)
-                                    v.updateLiquifyBrushSize(targetSize.toFloat())
-                                    v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.LIQUIFY_SIZE, pinned = true)
+                                    v.updateLiquifyBrushSize(targetSize.toFloat(), pinnedPreview = true)
+                                    threeFingerSlide.published(v.canvasCirclePreviewRevision)
                                     v.showActionToast(R.string.toast_brush_size, R.drawable.ic_brush, "${targetSize.roundToInt()}")
                                 } else {
                                     val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
                                     val maxL = v.effectiveBrushMaxSize.coerceAtLeast(minL)
                                     val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(minL, maxL)
                                     v.updateBrushSize(targetSize, commit = false)
-                                    v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE, pinned = true)
+                                    v.triggerCanvasCirclePreview(
+                                        PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE, pinned = true,
+                                    )
+                                    threeFingerSlide.published(v.canvasCirclePreviewRevision)
                                     val formatted = if (targetSize < 10.0) {
                                         String.format(java.util.Locale.US, "%.1f", targetSize)
                                     } else {
@@ -1020,41 +1047,24 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         }
                     }
                 }
-                if (!threeFingerSlideActive) {
+                if (!threeFingerSlide.active) {
                     editMenuSwipe.evaluate(event.eventTime)
                 }
             }
         }
-        if (editMenuSwipe.moved || editMenuSwipe.rejected || threeFingerSlideActive || event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
+        if (editMenuSwipe.moved || editMenuSwipe.rejected || threeFingerSlide.active ||
+            event.actionMasked == MotionEvent.ACTION_POINTER_UP
+        ) {
             removeCallbacks(threeFingerLongPressRunnable)
             removeCallbacks(continuousRedoRunnable)
         }
         if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
             editMenuPointersReleased = true
-            if (threeFingerSlideActive) {
-                if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
-                    v.updateBrushSize(v.brushSize, commit = true)
-                } else if (threeFingerSlideAxis == 2) {
-                    v.updateBrushOpacity(v.brushOpacity, commit = true)
-                }
-                v.releaseCanvasCirclePreview()
-                threeFingerSlideActive = false
-                threeFingerSlideAxis = 0
-            }
         }
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             removeCallbacks(threeFingerLongPressRunnable)
             removeCallbacks(continuousRedoRunnable)
-            if (threeFingerSlideActive) {
-                if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
-                    v.updateBrushSize(v.brushSize, commit = true)
-                } else if (threeFingerSlideAxis == 2) {
-                    v.updateBrushOpacity(v.brushOpacity, commit = true)
-                }
-                v.releaseCanvasCirclePreview()
-                threeFingerSlideActive = false
-                threeFingerSlideAxis = 0
-            } else if (event.actionMasked == MotionEvent.ACTION_UP && !isContinuousUndoing) {
+            if (event.actionMasked == MotionEvent.ACTION_UP && !isContinuousUndoing) {
                 if (editMenuSwipe.swiped) {
                     val trigger = when (editMenuSwipe.swipeDirection) {
                         com.reverie.paint.model.SwipeDirection.DOWN -> com.reverie.paint.model.GestureTrigger.THREE_FINGER_SWIPE_DOWN
@@ -1323,8 +1333,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val vx = prevCentroid.x - (viewW / 2f + canvasPanX)
                     val vy = prevCentroid.y - (viewH / 2f + canvasPanY)
 
-                    val targetZoom = if (isLocked) canvasZoom else (canvasZoom * k).coerceIn(0.02f, 128f)
-                    val actualK = if (canvasZoom > 0.0001f) targetZoom / canvasZoom else 1f
+                    val targetZoom = if (isLocked) canvasZoom else (canvasZoom * k).coerceIn(minimumCanvasZoom, 128f)
+                    val actualK = if (canvasZoom > 0f) targetZoom / canvasZoom else 1f
 
                     val vRotX = actualK * (vx * cosR - vy * sinR)
                     val vRotY = actualK * (vx * sinR + vy * cosR)
@@ -1790,7 +1800,24 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
             if (isZoomTool) {
                 if (isZoomToolDragging) {
-                    applyZoomToolDrag(screenPos, event.eventTime)
+                    val dx = screenPos.x - zoomToolStartPos.x
+                    val dy = screenPos.y - zoomToolStartPos.y
+                    val dist = kotlin.math.hypot(dx, dy)
+                    val slop = 8f * density
+                    if (dist >= slop) {
+                        val rawDelta = dx + dy
+                        val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
+                        val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
+                        val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(minimumCanvasZoom, 128f)
+                        val ratio = targetZoom / zoomToolStartCanvasZoom
+                        val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
+                        val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
+                        canvasZoom = targetZoom
+                        canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
+                        canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
+                        onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
+                        invalidate()
+                    }
                 }
                 return true
             }
@@ -1853,7 +1880,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val dist = kotlin.math.hypot(screenPos.x - zoomToolStartPos.x, screenPos.y - zoomToolStartPos.y)
                     val slop = 8f * density
                     if (elapsed < 300L && dist < slop) {
-                        val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(0.02f, 128f)
+                        val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(minimumCanvasZoom, 128f)
                         val ratio = targetZoom / zoomToolStartCanvasZoom
                         val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
                         val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
@@ -1923,7 +1950,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 var drewStroke = false
                 if (wasDrawing) {
                     handleToolDown(downScreen, downDoc, 1f, isStylus = false, eventTimeMs = event.downTime)
-                    drewStroke = strokeStarted
+                    drewStroke = strokeStarted || vectorInk?.active == true
                     handleToolUp(event, downDoc, isCancel = false)
                 }
                 clearTouchCursor(clearHover = true)
@@ -1948,7 +1975,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 var drewStroke = false
                 if (wasDrawing) {
                     handleToolDown(pendingDownScreenPos, pendingDownDocPos, pendingDownPressure, isStylus = false, eventTimeMs = event.downTime)
-                    drewStroke = strokeStarted
+                    drewStroke = strokeStarted || vectorInk?.active == true
                     handleToolUp(event, pendingDownDocPos, isCancel = false)
                 }
                 clearTouchCursor(clearHover = true)
@@ -1967,7 +1994,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 return true
             }
 
-            val wasStroke = strokeStarted
+            val wasStroke = strokeStarted || vectorInk?.active == true
             if (!isSinglePointerPan) {
                 if (v.penOnlyMode) {
                     clearTouchCursor(clearHover = true)

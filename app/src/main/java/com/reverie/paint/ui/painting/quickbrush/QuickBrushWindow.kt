@@ -64,7 +64,6 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -81,6 +80,7 @@ import com.reverie.paint.core.fitQuickBrushInsideHost
 import com.reverie.paint.core.persistQuickBrushState
 import com.reverie.paint.core.reapplyQuickBrushAnchor
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
+import top.reverienook.revo.ui.pressScale
 
 private data class QuickBrushCollapseTransition(
     val originX: Float,
@@ -106,6 +106,7 @@ fun QuickBrushWindow(
     hazeState: HazeState? = null,
     opacity: Float = 0.94f,
     onClose: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -138,6 +139,36 @@ fun QuickBrushWindow(
     val uiScale = vm.quickBrushUiScale.coerceIn(0.7f, 1.35f)
     val favoritePresets = remember(vm.brushPresets, vm.favoriteBrushIds, vm.quickBrushOrder) {
         vm.getOrderedFavoriteBrushes()
+    }
+    if (embedded) {
+        com.reverie.paint.ui.painting.workspace.StudioQuickGrid(
+            count = favoritePresets.size, cell = (38f * uiScale).dp,
+            editLabel = stringResource(R.string.quick_brush_manage_title),
+            onEdit = { showManageDialog = true },
+            feedback = toastText,
+        ) { index ->
+            val preset = favoritePresets[index]
+            val group = brushCategoryDisplayName(preset.group.ifBlank { BrushGroupIds.FAVORITE })
+            QuickBrushItem(
+                preset = preset,
+                isSelected = vm.currentToolId == Tool.BRUSH.id && preset.index == vm.brushPresetIndex,
+                uiScale = uiScale,
+                onClick = {
+                    vm.applyTool(Tool.BRUSH.id)
+                    vm.selectBrushPreset(preset.index)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    toastText = preset.name
+                    toastRevision++
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    toastText = "$group · ${preset.name}"
+                    toastRevision++
+                },
+            )
+        }
+        if (showManageDialog) QuickBrushManageDialog(vm, onDismiss = { showManageDialog = false })
+        return
     }
 
     val configuration = LocalConfiguration.current

@@ -14,13 +14,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import com.reverie.paint.ui.components.ReDropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,22 +29,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.*
+import top.reverienook.revo.ui.RevoDropdownMenu
 
 /**
  * Tab 0: Color Wheel View with:
@@ -72,6 +67,7 @@ fun WheelColorPage(
     currentColorHex: String = vm.brushColor,
     compareBaselineHex: String = vm.colorCompareBaseline,
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
+    embedded: Boolean = false,
 ) {
     var showShapePopup by remember { mutableStateOf(false) }
     var showModelPopup by remember { mutableStateOf(false) }
@@ -90,11 +86,11 @@ fun WheelColorPage(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. Center Wheel Picker (205dp) with corner menus
+        // 1. Wheel and corner menus share all space above the sliders when docked
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(205.dp),
+                .then(if (embedded) Modifier.weight(1f) else Modifier.height(205.dp)),
             contentAlignment = Alignment.Center
         ) {
             WheelPickerCanvas(
@@ -133,7 +129,7 @@ fun WheelColorPage(
                     )
                 }
 
-                ReDropdownMenu(
+                RevoDropdownMenu(
                     expanded = showShapePopup,
                     onDismissRequest = { showShapePopup = false },
                     minWidth = 0.dp,
@@ -241,7 +237,7 @@ fun WheelColorPage(
                 }
 
                 if (!isHsvFixed) {
-                    ReDropdownMenu(
+                    RevoDropdownMenu(
                         expanded = showModelPopup,
                         onDismissRequest = { showModelPopup = false },
                         minWidth = 0.dp,
@@ -400,7 +396,7 @@ internal fun WheelPickerCanvas(
 
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val ringSize = size.height.toFloat()
+                    val ringSize = minOf(size.width, size.height).toFloat()
                     val strokeWidth = 16.dp.toPx()
                     val R = (ringSize - strokeWidth) / 2f
                     val innerR = R - strokeWidth / 2f - 4.dp.toPx()
@@ -518,7 +514,7 @@ internal fun WheelPickerCanvas(
     ) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val ringSize = size.height
+        val ringSize = size.minDimension
         val strokeWidth = 16.dp.toPx()
         val R = (ringSize - strokeWidth) / 2f
         val innerR = R - strokeWidth / 2f - 4.dp.toPx()

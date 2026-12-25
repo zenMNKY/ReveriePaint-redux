@@ -200,7 +200,8 @@ internal fun CanvasTouchView.drawLargeBitmapTiled(
             tile.sy + tile.height >= visT && tile.sy <= visB) {
             val tx = left + tile.sx
             val ty = top + tile.sy
-            canvas.drawBitmap(tile.bitmap, tx, ty, paint)
+            bitmapDrawRect.set(tx, ty, tx + tile.width, ty + tile.height)
+            canvas.drawBitmap(tile.bitmap, null, bitmapDrawRect, paint)
         }
     }
 }
@@ -219,10 +220,18 @@ internal fun CanvasTouchView.releaseLargeBitmapTiles() {
  * 视口外的瓦片连绘制命令都不发: 没被画过的位图不会被 HWUI 建纹理, 真正滚进视口时才上传;
  * 已上传又没被重写的瓦片则直接命中纹理缓存。
  */
-internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie.paint.core.PublishedTiles) {
-    val grid = tiles.grid
+internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: PublishedTiles, scale: Float, revision: Long) {
+    val grid = tiles.bufferGrid
     ensureViewTransform()
     visibleBitmapBounds(boundsScratch)
+    val window = tiles.window
+    if (window != null) {
+        vm?.requestInfiniteWindow(boundsScratch, canvasZoom * canvasFitScale)
+        boundsScratch[0] = window.localX(boundsScratch[0])
+        boundsScratch[1] = window.localY(boundsScratch[1])
+        boundsScratch[2] = window.localRight(boundsScratch[2])
+        boundsScratch[3] = window.localBottom(boundsScratch[3])
+    }
     if (tileDrawScratch.size < 2 * grid.tileCount) {
         tileDrawScratch = IntArray(2 * grid.tileCount)
     }
@@ -234,14 +243,52 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie
             boundsScratch[3],
             tileDrawScratch,
         )
-    if (n <= 0) return
-    val halfW = grid.width / 2f
-    val halfH = grid.height / 2f
+    val frame = tiles.windowFrame
+    if (frame != null && window != null) {
+        val background = frame.capture(tiles)
+        // 新的边缘瓦片还在引擎线程合成时，视口已随手势变化。只在旧窗口以外延伸本帧底色。
+        if (background ushr 24 != 0 && (boundsScratch[0] < 0 || boundsScratch[1] < 0 ||
+                boundsScratch[2] > grid.width || boundsScratch[3] > grid.height)
+        ) {
+            val l = window.left - tiles.grid.width / 2f
+            val t = window.top - tiles.grid.height / 2f
+            val r = l + grid.width * window.sample
+            val b = t + grid.height * window.sample
+            canvas.save()
+            if (Build.VERSION.SDK_INT >= 26) {
+                canvas.clipOutRect(l, t, r, b)
+            } else {
+                @Suppress("DEPRECATION")
+                canvas.clipRect(l, t, r, b, android.graphics.Region.Op.DIFFERENCE)
+            }
+            canvas.drawColor(background)
+            canvas.restore()
+        }
+    }
+    if (n <= 0) {
+        frame?.drawing?.fill(null)
+        return
+    }
+    val halfW = if (window == null) grid.width / 2f else 0f
+    val halfH = if (window == null) grid.height / 2f else 0f
+    if (window != null) {
+        canvas.save()
+        canvas.translate(window.left - tiles.grid.width / 2f, window.top - tiles.grid.height / 2f)
+        canvas.scale(window.sample.toFloat(), window.sample.toFloat())
+    }
+    // 无限画布远景的每个纹素已经合并 sample 个文档像素，按实际纹理比例过滤。
+    val motion = clampedTiles.motion
+    val hardware = Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && directBitmapPaint.isFilterBitmap
+    val width = tileSampleWidth(scale, window?.sample ?: 1, hardware, grid.border)
+    val defer = width != 1f && !clampedTiles.samplerFailed &&
+        motion.defer(realInk.pose, SystemClock.uptimeMillis(), revision)
+    if (defer && motion.redrawDelay > 0L) postInvalidateDelayed(motion.redrawDelay)
+    val sampleWidth = if (defer) 1f else width
     for (k in 0 until n) {
         val tx = tileDrawScratch[k * 2]
         val ty = tileDrawScratch[k * 2 + 1]
         val idx = grid.tileIndex(tx, ty)
-        val tile = tiles.tiles.get(idx) ?: continue
+        val tile = (if (frame != null) frame.drawing[idx] else tiles.tiles.get(idx)) ?: continue
         if (tile.isRecycled) continue
         // 交给 HWUI 之前登记: 之后渲染线程不再就地写这张位图 (见 PublishedTiles.drawnByView)。
         tiles.markDrawn(idx)
@@ -249,8 +296,13 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie
             canvas, grid, tx, ty, tile,
             grid.tileLeft(tx) - halfW,
             grid.tileTop(ty) - halfH,
-            directBitmapPaint.isFilterBitmap,
+            directBitmapPaint.isFilterBitmap, sampleWidth,
         )
+    }
+    if (window != null) {
+        canvas.restore()
+        frame?.drawing?.fill(null)
+        vm?.displayTiles?.let { it.windowDrawCount++ }
     }
 }
 
@@ -286,6 +338,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     val sceneW = tiles?.grid?.width ?: if (proxyPlayback) v.renderW else (bmp?.width ?: 0)
     val sceneH = tiles?.grid?.height ?: if (proxyPlayback) v.renderH else (bmp?.height ?: 0)
     if (sceneW > 0 && sceneH > 0) {
+        if (v.isInfiniteCanvas) constrainInfiniteCenter()
         val imgW = sceneW.toFloat()
         val imgH = sceneH.toFloat()
         val scale = (canvasZoom * canvasFitScale).coerceAtLeast(0.001f)
@@ -307,7 +360,8 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         }
 
         // 绘制真实画布像素
-        val filter = shouldFilterCanvasBitmap(scale, v.magnificationInterpolation)
+        val filter = (tiles?.window?.sample ?: 1) > 1 ||
+            shouldFilterCanvasBitmap(scale, v.magnificationInterpolation)
         directBitmapPaint.isFilterBitmap = filter
         directBitmapPaint.isAntiAlias = v.magnificationInterpolation
         realInk.interpolate = filter
@@ -315,7 +369,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             if (largeBitmapTiles != null) {
                 releaseLargeBitmapTiles()
             }
-            drawDisplayTiles(canvas, tiles)
+            drawDisplayTiles(canvas, tiles, scale, drawnRev)
             if (LandDiag.enabled && LandDiag.armed) {
                 LandDiag.holdDraw(true, v.displayTiles.generation, drawnRev, isInteracting)
             }
@@ -337,22 +391,19 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 canvas.drawBitmap(bmp, cameraFrameMatrix, directBitmapPaint)
                 canvas.restore()
 
-            } else if (proxyPlayback) {
-                if (largeBitmapTiles != null) {
-                    releaseLargeBitmapTiles()
-                }
-                proxyDrawRect.set(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
-                canvas.drawBitmap(bmp, null, proxyDrawRect, directBitmapPaint)
-            } else if (LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
+            } else if (!proxyPlayback && LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
                 drawLargeBitmapTiled(canvas, bmp, -imgW / 2f, -imgH / 2f, directBitmapPaint)
             } else {
                 if (largeBitmapTiles != null) {
                     releaseLargeBitmapTiles()
                 }
-                canvas.drawBitmap(bmp, -imgW / 2f, -imgH / 2f, directBitmapPaint)
+                // 缩放已由视口变换和代理帧尺寸决定，分屏时不能再按位图密度缩放。
+                bitmapDrawRect.set(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
+                canvas.drawBitmap(bmp, null, bitmapDrawRect, directBitmapPaint)
             }
             v.onLiquifyBitmapDrawn(bmp)
         }
+        vectorInk?.draw(canvas, imgW, imgH)
         val draft = v.quickShapeDraft
         val preview = draft?.pathPreview
         if (draft != null && preview != null && preview.visibleAt(v.tileRevision)) {
@@ -370,7 +421,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 val state = v.active3DLayers[layer.id] ?: continue
                 // 逐帧路径复用顶点缓冲; 形变结果自带骨架与关节世界坐标,
                 // 骨架覆盖层永远画在当前图层自己的骨架上 (旧实现命中缓存时不刷新 → 错位)
-                val deformed = v.getInteractiveDeformed(state)
+                val deformed = v.getInteractiveDeformed(state) ?: continue
                 canvas3DDrawer.draw(
                     canvas,
                     deformed.mesh,
@@ -458,7 +509,9 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         realInk.clearIfViewCaughtUp(drawnRev)
         // H-1: 装饰几何变了就 (防抖) 重建孔洞掩码 —— 只做引用/数值比较, 构建在后台线程。
         // 按住运笔时窗口不重画, 这里也不会跑。
-        if (!realInk.held && !localIsTouching && FrontBufferFeatureFlags.holeMode != FrontBufferHolePolicy.MODE_OFF) {
+        if (tiles?.window == null && !realInk.held && !localIsTouching &&
+            FrontBufferFeatureFlags.holeMode != FrontBufferHolePolicy.MODE_OFF
+        ) {
             // 视图动画 (适配复位 / 旋转吸附) 还在跑时按连续变化防抖; 否则静止后第一帧立即建。
             val settled = fitAnimator?.isRunning != true && snapAnimator?.isRunning != true
             realInk.pose?.let { pose ->
@@ -510,7 +563,8 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     // =========================================================================
     val hasSymmetry = v.drawingGuide.mode == GuideMode.SYMMETRY && v.drawingGuide.assistedDrawing
     val predTier = v.effectivePredictionTier
-    val drawSoftwareTail = RealInkHoldPolicy.shouldDrawSoftwarePredictionTail(
+    // 无限视口不按住真墨，低倍率下软件预测尾线会与降采样后的实际笔触交替出现。
+    val drawSoftwareTail = !v.isInfiniteCanvas && RealInkHoldPolicy.shouldDrawSoftwarePredictionTail(
         frontBufferPredictionEnabled = v.frontBufferPredictionEnabled,
         realInkHeld = realInk.held,
         stylusStrokePredictionEnabled = v.stylusStrokePredictionEnabled,
@@ -720,7 +774,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     drawHoleCursor(canvas)
 
     if (v.brushStudioOpen || v.moreSettingsOpen || overlayPanelsOpen) return
-    if (!hasLocalCursorPos) return
+    if (!hasLocalCursorPos || vectorInk?.showsEditCursor == true) return
     // 局部非空 Offset 为内联值类, 无堆分配
     val pos = Offset(localCursorX, localCursorY)
     val isEraser = effTool() == Tool.ERASER
@@ -1058,10 +1112,11 @@ internal fun CanvasTouchView.drawPixelGrid(canvas: Canvas, v: PaintViewModel, sc
     val gridAlpha = CanvasDecorGeometry.pixelGridAlpha(scale)
     ensureViewTransform()
     visibleBitmapBounds(boundsScratch)
-    val gx0 = boundsScratch[0].coerceIn(0, sceneW)
-    val gx1 = boundsScratch[2].coerceIn(0, sceneW)
-    val gy0 = boundsScratch[1].coerceIn(0, sceneH)
-    val gy1 = boundsScratch[3].coerceIn(0, sceneH)
+    val limit = if (v.isInfiniteCanvas) InfiniteTileWindow.LIMIT else 0
+    val gx0 = boundsScratch[0].coerceIn(-limit, maxOf(limit, sceneW))
+    val gx1 = boundsScratch[2].coerceIn(-limit, maxOf(limit, sceneW))
+    val gy0 = boundsScratch[1].coerceIn(-limit, maxOf(limit, sceneH))
+    val gy1 = boundsScratch[3].coerceIn(-limit, maxOf(limit, sceneH))
     if (gx1 <= gx0 || gy1 <= gy0) return
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

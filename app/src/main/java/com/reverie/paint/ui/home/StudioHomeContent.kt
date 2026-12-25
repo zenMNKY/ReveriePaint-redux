@@ -117,6 +117,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
@@ -163,7 +164,9 @@ import com.reverie.paint.model.StudioNewsFeed
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.WaveRect
-import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.create.MAX_CANVAS_SIZE
+import com.reverie.paint.ui.create.MIN_CANVAS_SIZE
+import com.reverie.paint.ui.create.getDeviceScreenResolution
 import com.reverie.paint.ui.dialog.ChangelogDialog
 import com.reverie.paint.ui.dialog.StudioNewsDialog
 import com.reverie.paint.ui.theme.AppColors
@@ -186,6 +189,8 @@ import java.util.zip.ZipFile
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoBadge
+import top.reverienook.revo.ui.pressScale
 
 private data class QuickCanvasPreset(
     val id: String,
@@ -193,10 +198,17 @@ private data class QuickCanvasPreset(
     val width: Int,
     val height: Int,
     val animation: Boolean = false,
+    val infinite: Boolean = false,
 )
 
-private val QUICK_CANVAS_PRESETS = listOf(
+private fun quickCanvasPresets(screenWidth: Int, screenHeight: Int) = listOf(
     QuickCanvasPreset("square", R.string.home_quick_preset_square, 2048, 2048),
+    QuickCanvasPreset(
+        "infinite", R.string.infinite_canvas_name,
+        screenWidth.coerceIn(MIN_CANVAS_SIZE, MAX_CANVAS_SIZE),
+        screenHeight.coerceIn(MIN_CANVAS_SIZE, MAX_CANVAS_SIZE),
+        infinite = true,
+    ),
     QuickCanvasPreset("a4", R.string.home_quick_preset_a4, 2480, 3508),
     QuickCanvasPreset("landscape", R.string.home_quick_preset_landscape, 2560, 1440),
     QuickCanvasPreset("phone", R.string.home_quick_preset_phone, 1440, 3200),
@@ -348,6 +360,8 @@ private fun rememberHeroArtworkPreview(project: Project?, maxEdge: Int): HeroPre
 internal fun StudioHomeContent(
     vm: PaintViewModel,
     colors: AppColors,
+    todayKey: String,
+    scene: HolidayScene?,
     backdropHazeState: HazeState?,
     selectedHeroPath: String?,
     onSelectHeroPath: (String?) -> Unit,
@@ -364,6 +378,7 @@ internal fun StudioHomeContent(
     val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale(context = context))
 
     var isEditingLayout by remember { mutableStateOf(false) }
+    val holiday = scene.takeUnless { isEditingLayout }
     var showChangelogDialog by remember { mutableStateOf(false) }
 
     // 自由拖拽状态
@@ -679,6 +694,9 @@ internal fun StudioHomeContent(
             )
 
             HomeCardId.CREATION_RHYTHM -> DelicateHeatmapCard(
+                vm = vm,
+                holiday = holiday,
+                todayKey = todayKey,
                 colors = colors,
                 hazeState = effectiveHaze,
                 stats = stats,
@@ -715,6 +733,7 @@ internal fun StudioHomeContent(
                             h = preset.height,
                             dpi = 300,
                             animation = preset.animation,
+                            infiniteCanvas = preset.infinite,
                         )
                     }
                 },
@@ -1009,10 +1028,17 @@ internal fun StudioHomeContent(
                                     else -> 560.dp
                                 },
                             )
-                            .animateContentSize(),
+                            .then(
+                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) Modifier
+                                else Modifier.animateContentSize(),
+                            ),
                         verticalArrangement = Arrangement.spacedBy(if (isPhone) 14.dp else 20.dp),
                     ) {
                         StudioGreetingHeader(
+                            todayKey = todayKey,
+                            holiday = holiday.takeUnless {
+                                HomeCardKey.Builtin(HomeCardId.CREATION_RHYTHM) in visibleCards
+                            },
                             vm = vm,
                             colors = colors,
                             stats = stats,
@@ -1162,6 +1188,10 @@ internal fun StudioHomeContent(
                     }
                 }
             }
+        }
+
+        if (holiday != null && draggingCardId == null && !vm.isDraggingExternal) {
+            HolidaySnow(holiday, vm.holidaySnowEnabled, colors.isDarkTheme(), backdropHazeState != null)
         }
 
         // 自由拖拽浮层代理：跨列跟随手指丝滑移动
@@ -1486,6 +1516,8 @@ internal fun StudioGlassSurface(
 
 @Composable
 private fun StudioGreetingHeader(
+    todayKey: String,
+    holiday: HolidayScene?,
     vm: PaintViewModel,
     colors: AppColors,
     stats: CreationStatsSummary,
@@ -1512,13 +1544,11 @@ private fun StudioGreetingHeader(
     }
     val greetingText = stringResource(greetingRes, displayName)
 
-    var todayKey by remember { mutableStateOf(CreationStatsManager.getTodayString()) }
     val todaySeconds = stats.dailyActivities[todayKey]?.durationSeconds ?: 0L
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000L)
             hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            todayKey = CreationStatsManager.getTodayString()
         }
     }
 
@@ -1546,13 +1576,17 @@ private fun StudioGreetingHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(5.dp))
-                Text(
-                    text = stringResource(R.string.home_studio_subtitle),
-                    color = colors.subText,
-                    fontSize = if (isPhone) 12.5.sp else 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (holiday == null) {
+                    Text(
+                        text = stringResource(R.string.home_studio_subtitle),
+                        color = colors.subText,
+                        fontSize = if (isPhone) 12.5.sp else 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    HolidayPalette(vm, colors, holiday, HolidayAnchor.GREETING, isPhone)
+                }
             }
 
             Spacer(Modifier.width(12.dp))
@@ -1866,7 +1900,7 @@ private fun EaselSpotlightCard(
                     }
                 }
 
-                if (heroProject.hasRecording || heroProject.isAnimation) {
+                if (heroProject.hasRecording || heroProject.isAnimation || heroProject.isInfiniteCanvas) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -1887,10 +1921,13 @@ private fun EaselSpotlightCard(
                                     .clickable { onReplayProject(heroProject) },
                             )
                         }
-                        if (heroProject.isAnimation) {
+                        if (heroProject.isInfiniteCanvas || heroProject.isAnimation) {
+                            val infinite = heroProject.isInfiniteCanvas
                             GalleryMicroBadge(
-                                text = stringResource(R.string.gallery_badge_anim),
-                                iconRes = null,
+                                text = stringResource(
+                                    if (infinite) R.string.infinite_canvas_name else R.string.gallery_badge_anim,
+                                ),
+                                iconRes = if (infinite) R.drawable.ic_infinity else null,
                                 containerColor = colors.panel.copy(alpha = 0.86f),
                                 contentColor = colors.accent,
                                 borderColor = colors.hairline,
@@ -1992,9 +2029,9 @@ private fun EaselSpotlightCard(
                                     Image(
                                         bitmap = thumb.asImageBitmap(),
                                         contentDescription = item.name,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = item.thumbnailScale,
                                         alpha = if (selected) 1f else 0.65f,
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier = Modifier.fillMaxSize(item.thumbnailFraction),
                                     )
                                 } else {
                                     Icon(
@@ -2182,6 +2219,9 @@ private fun DailyQuoteCard(
 
 @Composable
 private fun DelicateHeatmapCard(
+    vm: PaintViewModel,
+    holiday: HolidayScene?,
+    todayKey: String,
     colors: AppColors,
     hazeState: HazeState?,
     stats: CreationStatsSummary,
@@ -2191,12 +2231,14 @@ private fun DelicateHeatmapCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var playing by remember(holiday) { mutableStateOf(false) }
+    BackHandler(playing) { playing = false }
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
         shape = RoundedCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
-        onClick = onClick,
+        onClick = if (playing) null else onClick,
         modifier = modifier.fillMaxWidth(),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -2208,7 +2250,7 @@ private fun DelicateHeatmapCard(
                 ((gridAvailWidth + gapDp) / (cellDp + gapDp)).toInt().coerceIn(12, 24)
             }
             val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-            val gridWeeks = remember(weeksCount) {
+            val gridWeeks = remember(weeksCount, todayKey) {
                 val weeks = mutableListOf<List<String>>()
                 val cal = Calendar.getInstance()
                 cal.time = Date()
@@ -2230,18 +2272,43 @@ private fun DelicateHeatmapCard(
                 gridWeeks.flatten().count { date -> (stats.dailyActivities[date]?.level ?: 0) > 0 }
             }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // Measure the original grid even on the reverse side. Rounding each gap and row at
+            // fractional densities would otherwise move all following cards when opening the gift.
+            if (playing && holiday != null) {
+                HolidayPixelBoard(
+                    vm, holiday, colors, weeksCount,
+                    modifier = Modifier.matchParentSize(),
+                    onClose = { playing = false },
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val front = measurable.measure(constraints)
+                    layout(front.width, front.height) {
+                        if (!playing) front.placeRelative(0, 0)
+                    }
+                },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.home_heatmap_title),
-                        color = colors.text,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_heatmap_title),
+                            color = colors.text,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (holiday != null) {
+                            HolidayPixelGift(holiday, colors) { playing = true }
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -2393,18 +2460,23 @@ private fun QuickCanvasCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (preset in QUICK_CANVAS_PRESETS) {
+                val context = LocalContext.current
+                val presets = remember(LocalConfiguration.current) {
+                    val (width, height) = getDeviceScreenResolution(context)
+                    quickCanvasPresets(width, height)
+                }
+                for (preset in presets) {
                     QuickCanvasChip(
                         colors = colors,
                         label = stringResource(preset.labelRes),
                         onClick = { onLaunchPreset(preset) },
+                        beta = preset.infinite,
                         leading = {
-                            AspectRatioMiniPreview(
-                                width = preset.width,
-                                height = preset.height,
-                                isAnimation = preset.animation,
-                                colors = colors,
-                            )
+                            if (preset.infinite) {
+                                Icon(painterResource(R.drawable.ic_infinity), null, Modifier.size(16.dp), colors.accent)
+                            } else {
+                                AspectRatioMiniPreview(preset.width, preset.height, preset.animation, colors)
+                            }
                         },
                     )
                 }
@@ -2446,6 +2518,7 @@ private fun QuickCanvasChip(
     colors: AppColors,
     label: String,
     onClick: () -> Unit,
+    beta: Boolean = false,
     leading: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -2472,6 +2545,7 @@ private fun QuickCanvasChip(
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
+        if (beta) RevoBadge(text = stringResource(R.string.beta_badge), dense = true)
     }
 }
 

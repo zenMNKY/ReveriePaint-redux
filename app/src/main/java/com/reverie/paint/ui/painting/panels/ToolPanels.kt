@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 
 import androidx.compose.foundation.background
@@ -71,12 +72,6 @@ private fun getGradientBlendOptions(): List<ToolDropdownItemData<String>> = list
     ToolDropdownItemData("hard_light", R.drawable.ic_blend_hardlight, androidx.compose.ui.res.stringResource(R.string.brush_studio_blend_hard_light)),
     ToolDropdownItemData("dodge", R.drawable.ic_blend_dodge, androidx.compose.ui.res.stringResource(R.string.brush_studio_blend_dodge)),
     ToolDropdownItemData("burn", R.drawable.ic_blend_burn, androidx.compose.ui.res.stringResource(R.string.brush_studio_blend_burn)),
-)
-
-@Composable
-private fun getFillSampleOptions(): List<ToolDropdownItemData<Int>> = listOf(
-    ToolDropdownItemData(0, R.drawable.ic_rect, androidx.compose.ui.res.stringResource(R.string.selection_current_layer)),
-    ToolDropdownItemData(1, R.drawable.ic_layers, androidx.compose.ui.res.stringResource(R.string.selection_all_layers)),
 )
 
 @Composable
@@ -277,10 +272,11 @@ fun GradientPanel(
                     ToolFloatSlider(
                         modifier = Modifier.fillMaxWidth(),
                         label = androidx.compose.ui.res.stringResource(R.string.gradient_opacity),
-                        valueText = "${(state.opacity * 100).toInt()}%",
+                        valueText = "${(state.opacity * 100).roundToInt()}%",
                         range = 1f..100f,
                         value = (state.opacity * 100f).coerceIn(1f, 100f),
                         onValue = { state.opacity = it / 100f },
+                        onRelease = { vm.saveToolOptions() },
                         labelWidth = 56.dp,
                     )
                 }
@@ -312,7 +308,7 @@ fun FillPanel(
         onDismiss = { showPatterns = false },
         onUseColor = { vm.fillPattern = null },
     )
-    val fillSampleOptions = getFillSampleOptions()
+    val fillSampleOptions = layerSampleOptions()
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
         val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
@@ -335,7 +331,9 @@ fun FillPanel(
                 ToolBubbleDropdown(
                     items = fillSampleOptions,
                     selected = sampleLayers,
-                    labelOverride = if (sampleLayers == 0) androidx.compose.ui.res.stringResource(R.string.fill_sample_current_short) else androidx.compose.ui.res.stringResource(R.string.fill_sample_all_short),
+                    labelOverride = androidx.compose.ui.res.stringResource(
+                        sampleLayerLabel(sampleLayers, short = true),
+                    ),
                     onSelect = onSampleLayers,
                     active = true,
                 )
@@ -361,7 +359,7 @@ fun FillPanel(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 ) {
-                    if (vm.fillPattern != null) PatternFillProperties(vm)
+                    FillPaintProperties(vm)
                     ToolFloatSlider(
                         label = androidx.compose.ui.res.stringResource(R.string.fill_expand),
                         valueText = "${expand}px",

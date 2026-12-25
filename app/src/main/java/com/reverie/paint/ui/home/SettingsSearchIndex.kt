@@ -15,7 +15,7 @@ internal data class SettingsSearchEntry(
 )
 
 // 设置搜索索引: 新增设置项时在这里补一条, 否则搜不到
-internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
+internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSearchEntry> = listOf(
     // 通用
     e(R.string.settings_language, R.string.settings_language_sub, R.string.settings_category_basic, SettingsSubPage.GENERAL),
     e(R.string.layout_home_default_tab_title, R.string.layout_home_default_tab_desc, R.string.settings_category_basic, SettingsSubPage.GENERAL),
@@ -32,9 +32,6 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.settings_timelapse_max_frames, R.string.settings_timelapse_max_frames_sub, R.string.settings_category_timelapse, SettingsSubPage.GENERAL),
     e(R.string.settings_render_schedule_mode, null, R.string.settings_category_storage_perf, SettingsSubPage.GENERAL),
     e(R.string.settings_max_undo_steps, R.string.settings_max_undo_steps_sub, R.string.settings_category_storage_perf, SettingsSubPage.GENERAL),
-    e(R.string.reference_cache_title, null, R.string.reference_cache_title, SettingsSubPage.PRIVACY),
-    e(R.string.settings_telemetry_title, R.string.settings_telemetry_sub, R.string.settings_category_privacy, SettingsSubPage.PRIVACY),
-    e(R.string.settings_developer_options, R.string.settings_developer_options_sub, R.string.settings_category_advanced, SettingsSubPage.PRIVACY),
 
     // 主题
     e(R.string.theme_color_mode_title, R.string.theme_color_mode_summary, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
@@ -60,6 +57,10 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_blur_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_canvas_wave_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.settings_anim_speed_title, R.string.settings_anim_speed_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(
+        R.string.holiday_effects, R.string.holiday_effects_summary,
+        R.string.theme_category_effects, SettingsSubPage.THEME,
+    ),
     e(R.string.theme_home_shader_title, R.string.theme_home_shader_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_home_shader_follow_artwork_title, R.string.theme_home_shader_follow_artwork_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.layout_app_ui_scale_title, R.string.layout_app_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
@@ -72,6 +73,8 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_corner_scale_title, R.string.theme_corner_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_docked, R.string.theme_layout_docked_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_floating, R.string.theme_layout_floating_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
+    e(R.string.theme_layout_studio, R.string.theme_layout_studio_desc, R.string.theme_category_workspace_layout,
+        SettingsSubPage.LAYOUT),
     e(R.string.panel_dock_dialog_title, R.string.panel_dock_dialog_tip, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.panel_dock_scale_title, R.string.panel_dock_scale_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.panel_dock_reset, null, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
@@ -100,6 +103,30 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.stylus_curve_title, null, R.string.stylus_curve_title, SettingsSubPage.STYLUS),
     e(R.string.stylus_brand_devices, null, R.string.stylus_brand_devices, SettingsSubPage.STYLUS),
 
+    // 插件管理
+    e(
+        R.string.plugin_manager_entry,
+        R.string.plugin_manager_entry_desc,
+        R.string.plugin_manager_entry,
+        SettingsSubPage.PLUGINS,
+    ),
+
+    // 隐私与高级
+    e(R.string.reference_cache_title, null, R.string.reference_cache_title, SettingsSubPage.PRIVACY),
+    e(
+        R.string.settings_telemetry_title,
+        R.string.settings_telemetry_sub,
+        R.string.settings_category_privacy,
+        SettingsSubPage.PRIVACY,
+    ),
+    e(R.string.reference_cache_clear, null, R.string.reference_cache_title, SettingsSubPage.PRIVACY),
+    e(
+        R.string.settings_developer_options,
+        R.string.settings_developer_options_sub,
+        R.string.settings_category_advanced,
+        SettingsSubPage.PRIVACY,
+    ),
+
     // 作者
     e(R.string.author_switch_title, R.string.author_switch_summary, R.string.author_category_enable, SettingsSubPage.AUTHOR),
     e(R.string.author_category_info, null, R.string.author_category_info, SettingsSubPage.AUTHOR),
@@ -115,6 +142,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
 
     // 同步与备份
     e(R.string.sync_field_server, null, R.string.sync_category_server, SettingsSubPage.SYNC),
+    e(R.string.sync_field_folder, null, R.string.sync_category_server, SettingsSubPage.SYNC),
     e(R.string.sync_field_username, null, R.string.sync_category_server, SettingsSubPage.SYNC),
     e(R.string.sync_field_password, null, R.string.sync_category_server, SettingsSubPage.SYNC),
     e(R.string.sync_connect_entry, null, R.string.sync_category_server, SettingsSubPage.SYNC),
@@ -123,6 +151,8 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.sync_wifi_only, R.string.sync_wifi_only_summary, R.string.sync_category_backup, SettingsSubPage.SYNC),
     e(R.string.sync_on_exit, R.string.sync_on_exit_summary, R.string.sync_category_backup, SettingsSubPage.SYNC),
     e(R.string.sync_periodic_backup, R.string.sync_periodic_backup_summary, R.string.sync_category_backup, SettingsSubPage.SYNC),
+    e(R.string.backup_directory_title, null, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
+    e(R.string.backup_schedule_title, null, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
     e(R.string.backup_export_title, R.string.backup_export_summary, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
     e(R.string.backup_restore_title, R.string.backup_restore_summary, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
 
@@ -136,7 +166,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.settings_licenses, R.string.settings_licenses_sub, R.string.settings_group_app_system, SettingsSubPage.ABOUT),
     e(R.string.settings_disclaimer, R.string.settings_disclaimer_sub, R.string.settings_group_app_system, SettingsSubPage.ABOUT),
     e(R.string.settings_export_log, R.string.settings_export_log_sub, R.string.settings_group_app_system, SettingsSubPage.ABOUT),
-)
+).filter { telemetryConfigured || it.titleRes != R.string.settings_telemetry_title }
 
 private fun e(
     @StringRes titleRes: Int,

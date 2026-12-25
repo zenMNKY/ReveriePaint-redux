@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import com.reverie.paint.R
 import com.reverie.paint.model.LayerCollabPermission
+import com.reverie.paint.model.LayerGroupInsertion
 import com.reverie.paint.model.LayerMaskType
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.LayerOrderNode
@@ -16,6 +17,7 @@ import com.reverie.paint.model.SettledTilePolicy
 import com.reverie.paint.model.collectAttachedMaskIndices
 import com.reverie.paint.model.computeOptimisticMoveRelative
 import com.reverie.paint.model.computeOptimisticMoveToGroup
+import com.reverie.paint.model.layerGroupInsertion
 
 internal fun PaintViewModel.engineBusy(): Boolean =
     // pendingCoreOps 在笔画批次排队与每次引擎操作期间都 >0 (比 strokeBatchQueued
@@ -158,6 +160,26 @@ internal fun PaintViewModel.generateDefaultStrokeLayerName(): String =
 internal fun PaintViewModel.generateDefaultGroupName(): String =
     generateIndexedLayerName(R.string.layer_default_group, R.string.layer_default_group_indexed, "图层组", "Group")
 
+/** 主线程截取选中组的状态，避免排队时的切层或展开操作影响本次新建。 */
+internal fun PaintViewModel.newLayerInsertion(groupingIds: Set<Long> = emptySet()): LayerGroupInsertion {
+    val index = currentLayerIndex
+    val group = layers.getOrNull(index)?.takeIf { it.isGroup } ?: return LayerGroupInsertion()
+    return layerGroupInsertion(
+        groupId = group.id,
+        collapsed = isGroupCollapsed(group.id),
+        panelContainer = index == panelRootGroupIdx || index == panelCrossContainerIdx ||
+            panelIdForGroupRow(index) != null,
+        groupingIds = groupingIds,
+    )
+}
+
+/** 仅在引擎线程调用。直接在目标位置创建，避免二次移动打断剪切链或增加撤销步骤。 */
+internal fun LayerGroupInsertion.addLayer(
+    name: String,
+    type: Int = LayerNodeType.PAINT,
+    fillColor: Int = 0,
+): Boolean = ReverieCoreBridge.addLayerWithType(name, type, fillColor, groupId, aboveGroup)
+
 internal inline fun PaintViewModel.executeAddLayerSafely(
     wasInsidePanel: Boolean,
     action: () -> Unit,
@@ -192,23 +214,9 @@ internal inline fun PaintViewModel.executeAddLayerSafely(
 
 internal fun PaintViewModel.addLayer() {
     discardTransientTransformSelection()
-    clearLayerSelection()
     val defaultName = generateDefaultLayerName()
     Breadcrumbs.record("Layer", "Add layer: $defaultName")
-    val pids = currentPaintingPanelIds()
-    val wasInside = pids.isNotEmpty()
-    if (wasInside) {
-        collapsedPanelIds = collapsedPanelIds - pids
-    }
-    runCore(after = {
-        clearLayerSelection()
-        notifyLayerChanged()
-    }) {
-        executeAddLayerSafely(wasInside) {
-            ReverieCoreBridge.addLayer(defaultName)
-            initializeNewAnimationCel()
-        }
-    }
+    addLayerWithType(defaultName, LayerNodeType.PAINT)
 }
 
 internal fun PaintViewModel.importImageToNewLayer(
@@ -220,6 +228,9 @@ internal fun PaintViewModel.importImageToNewLayer(
     clearLayerSelection()
     val defaultImportName = getString(R.string.layer_default_import_image).ifBlank { "Imported Image" }
     val finalName = layerName.ifBlank { defaultImportName }
+    val insertion = newLayerInsertion()
+    var added = false
+    var stamped = false
     val pids = currentPaintingPanelIds()
     val wasInside = pids.isNotEmpty()
     if (wasInside) {
@@ -229,13 +240,14 @@ internal fun PaintViewModel.importImageToNewLayer(
         after = {
             if (documentTasks !== session) return@runCore
             clearLayerSelection()
-            notifyLayerChanged(pixelChanged = true)
-            onComplete()
+            notifyLayerChanged(pixelChanged = stamped, contentChanged = added)
+            if (stamped) onComplete() else showActionToast(R.string.canvas_toast_image_load_failed)
         },
     ) {
         try {
             executeAddLayerSafely(wasInside) {
-                ReverieCoreBridge.addLayer(finalName)
+                added = insertion.addLayer(finalName)
+                if (!added) return@runCore
                 initializeNewAnimationCel()
             }
             val placement = ImageImportHelper.calculateFitPlacement(
@@ -253,6 +265,7 @@ internal fun PaintViewModel.importImageToNewLayer(
             val stampBmp = ImageImportHelper.swapRedAndBlueForStamp(scaledBmp)
             try {
                 ReverieCoreBridge.stampBitmap(placement.x, placement.y, stampBmp)
+                stamped = true
             } finally {
                 stampBmp.recycle()
             }
@@ -559,17 +572,6 @@ internal fun PaintViewModel.toggleLayerVisible(i: Int) {
 
 internal fun PaintViewModel.layerName(i: Int) = ReverieCoreBridge.layerName(i)
 
-/** Sample the color at document-space (x, y) and set it as the brush color. */
-internal fun PaintViewModel.pickColor(
-    x: Float,
-    y: Float,
-    currentLayerOnly: Boolean = pickerCurrentLayerOnly,
-): String? {
-    val c = ReverieCoreBridge.pickColorAt(x.toInt(), y.toInt(), currentLayerOnly) ?: return null
-    updateBrushColor(c)
-    return c
-}
-
 internal fun PaintViewModel.layerVisible(i: Int) = ReverieCoreBridge.layerVisible(i)
 
 // ---- Full layer system ----
@@ -583,9 +585,11 @@ internal fun PaintViewModel.addGroupLayer() {
     }.toSet()
     clearLayerSelection()
     val groupName = generateDefaultGroupName()
+    val insertion = newLayerInsertion(selectedIds)
+    var added = false
     runLayerCore(after = {
         clearLayerSelection()
-        notifyLayerChanged()
+        notifyLayerChanged(contentChanged = added)
     }) {
         val allSelectedClipped = selectedIds.isNotEmpty() && (1 until ReverieCoreBridge.layerCount()).all { i ->
             ReverieCoreBridge.layerId(i) !in selectedIds || ReverieCoreBridge.layerClipped(i)
@@ -594,8 +598,8 @@ internal fun PaintViewModel.addGroupLayer() {
             ReverieCoreBridge.beginUndoMacro(groupName)
         }
         try {
-            val newGroupIndex = ReverieCoreBridge.addGroupLayer(groupName)
-            if (selectedIds.isNotEmpty() && newGroupIndex >= 0) {
+            added = insertion.addLayer(groupName, LayerNodeType.GROUP)
+            if (selectedIds.isNotEmpty() && added) {
                 val groupIdx = ReverieCoreBridge.currentLayerIndex()
                 if (!allSelectedClipped && ReverieCoreBridge.layerClipped(groupIdx)) {
                     ReverieCoreBridge.setLayerClipped(groupIdx, false)
@@ -662,6 +666,27 @@ internal fun PaintViewModel.copyLayer(i: Int) {
     }
 }
 
+internal fun PaintViewModel.isLayerEffectivelyLocked(index: Int): Boolean {
+    val layer = layers.getOrNull(index) ?: return true
+    if (layer.locked) return true
+    var depth = layer.depth
+    for (i in index - 1 downTo 0) {
+        if (depth == 0) break
+        val parent = layers[i]
+        if (parent.depth < depth) {
+            if (parent.locked) return true
+            depth = parent.depth
+        }
+    }
+    return false
+}
+
+private fun PaintViewModel.blockLockedVectorEdit(index: Int): Boolean {
+    if (layers.getOrNull(index)?.nodeType != LayerNodeType.VECTOR || !isLayerEffectivelyLocked(index)) return false
+    showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+    return true
+}
+
 internal fun PaintViewModel.clearLayer(i: Int) {
     val layer = layers.getOrNull(i) ?: return
     if (isHistoryBlockedByTransform || isQuickShapeEditing || isStrokeSessionActive ||
@@ -670,6 +695,7 @@ internal fun PaintViewModel.clearLayer(i: Int) {
         showActionToast(R.string.layer_toast_finish_edit_before_clear, R.drawable.ic_clear_layer)
         return
     }
+    if (blockLockedVectorEdit(i)) return
     if (layer.locked) {
         showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
         return
@@ -852,6 +878,7 @@ internal fun PaintViewModel.setLayerAlphaLocked(
     i: Int,
     locked: Boolean,
 ) {
+    if (!requireRasterLayer(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -929,6 +956,7 @@ internal fun PaintViewModel.setLayerAlphaInherited(
 }
 
 internal fun PaintViewModel.flipLayerHorizontal(i: Int) {
+    if (blockLockedVectorEdit(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -940,6 +968,7 @@ internal fun PaintViewModel.flipLayerHorizontal(i: Int) {
 }
 
 internal fun PaintViewModel.flipLayerVertical(i: Int) {
+    if (blockLockedVectorEdit(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -1015,6 +1044,7 @@ internal fun PaintViewModel.flipCanvasVerticalFull() {
 
 /** 用当前前景色填充整层 (区别于 floodFill 的角点连通区填充)。 */
 internal fun PaintViewModel.fillLayerForeground(i: Int) {
+    if (!requireRasterLayer(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -1310,6 +1340,8 @@ internal fun PaintViewModel.applyMask(layerIndex: Int) {
 
 internal fun PaintViewModel.rasterizeLayer(i: Int) {
     val layer = layers.getOrNull(i)
+    if (layer?.nodeType == LayerNodeType.ADJUSTMENT && !requireRasterLayers()) return
+    if (blockLockedVectorEdit(i)) return
     if (layer?.isGroup == true) {
         flattenGroup(i)
         return
@@ -1328,16 +1360,39 @@ internal fun PaintViewModel.rasterizeLayer(i: Int) {
     }
 }
 
-internal fun PaintViewModel.flattenGroup(i: Int) {
-    if (!ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) return
-    val parentGrp = collabEnclosingGroupIndex(i)
-    if (parentGrp >= 0 && !ensureCollabInsertIntoGroup(parentGrp)) return
-    val groupLayer = layers.getOrNull(i)
-    if (groupLayer != null && groupLayer.isGroup) {
-        setGroupCollapsed(groupLayer.id, collapsed = false)
+private fun PaintViewModel.canMergeLayers(): Boolean {
+    if (transformSession.blocksLayerMerge) {
+        showActionToast(R.string.toast_transform_blocks_undo, R.drawable.ic_tf_standard)
+        return false
     }
-    runLayerCore(after = ::notifyLayerChanged) {
-        ReverieCoreBridge.flattenGroup(i)
+    return !isLayerBackendBusy()
+}
+
+internal fun PaintViewModel.flattenGroup(i: Int, onResult: ((Boolean) -> Unit)? = null) {
+    if (!canMergeLayers() || !ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) {
+        onResult?.invoke(false)
+        return
+    }
+    val parentGrp = collabEnclosingGroupIndex(i)
+    if (parentGrp >= 0 && !ensureCollabInsertIntoGroup(parentGrp)) {
+        onResult?.invoke(false)
+        return
+    }
+    val groupLayer = layers.getOrNull(i)
+    if (groupLayer?.isGroup != true) {
+        onResult?.invoke(false)
+        return
+    }
+    discardTransientTransformSelection()
+    var ok = false
+    runLayerCore(after = {
+        if (ok) {
+            setGroupCollapsed(groupLayer.id, collapsed = false)
+            notifyLayerChanged()
+        }
+        onResult?.invoke(ok)
+    }) {
+        ok = ReverieCoreBridge.flattenGroup(i)
     }
 }
 
@@ -1358,7 +1413,6 @@ internal fun PaintViewModel.setGroupPassThrough(
 }
 
 internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
-    discardTransientTransformSelection()
     val upper = layers.getOrNull(i)
     if (upper == null || upper.isBackground || upper.locked || upper.nodeType == LayerNodeType.ADJUSTMENT) {
         if (upper?.locked == true) {
@@ -1368,15 +1422,10 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
         return
     }
     if (upper.isGroup) {
-        if (!ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) {
-            onResult?.invoke(false)
-            return
-        }
-        flattenGroup(i)
-        onResult?.invoke(true)
+        flattenGroup(i, onResult)
         return
     }
-    if (!ensureCollabLayerDeletable(i)) {
+    if (!canMergeLayers() || !ensureCollabLayerDeletable(i)) {
         onResult?.invoke(false)
         return
     }
@@ -1384,10 +1433,11 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
     while (ti > 0 && layers.getOrNull(ti)?.isGroup == true) {
         ti--
     }
-    if (collab.isActive && !ensureCollabLayerEditable(ti)) {
+    if (!requireRasterLayer(ti) || (collab.isActive && !ensureCollabLayerEditable(ti))) {
         onResult?.invoke(false)
         return
     }
+    discardTransientTransformSelection()
     var ok = false
     runLayerCore(after = {
         if (ok) {
@@ -1589,50 +1639,36 @@ internal fun PaintViewModel.clearSelection() {
 
 internal fun PaintViewModel.addLayerWithType(
     name: String = "",
-    type: Int = 0,
+    type: Int = LayerNodeType.PAINT,
     fillColor: Int = 0xFFFFFFFF.toInt(),
 ) {
     clearLayerSelection()
+    val insertion = newLayerInsertion()
     val pids = currentPaintingPanelIds()
     val wasInside = pids.isNotEmpty()
     if (wasInside) {
         collapsedPanelIds = collapsedPanelIds - pids
     }
+    var added = false
     runCore(after = {
         clearLayerSelection()
-        notifyLayerChanged()
+        notifyLayerChanged(contentChanged = added)
     }) {
         executeAddLayerSafely(wasInside) {
-            ReverieCoreBridge.addLayerWithType(name, type, fillColor)
-            if (type == 0) initializeNewAnimationCel()
+            added = insertion.addLayer(name, type, fillColor)
+            if (!added) return@runCore
+            if (type == LayerNodeType.PAINT) initializeNewAnimationCel()
         }
     }
 }
 
 internal fun PaintViewModel.addFillLayer(colorHex: String = brushColor) {
-    clearLayerSelection()
     val colorInt = try {
         android.graphics.Color.parseColor(colorHex)
     } catch (_: Exception) {
         0xFFFFFFFF.toInt()
     }
-    val fillLayerName = generateDefaultFillLayerName()
-    val pids = currentPaintingPanelIds()
-    val wasInside = pids.isNotEmpty()
-    if (wasInside) {
-        collapsedPanelIds = collapsedPanelIds - pids
-    }
-    // type=2 仍创建预填色颜料层，由引擎保存显式类型标记
-    runCore(
-        after = {
-            clearLayerSelection()
-            notifyLayerChanged()
-        },
-    ) {
-        executeAddLayerSafely(wasInside) {
-            ReverieCoreBridge.addLayerWithType(fillLayerName, 2, colorInt)
-        }
-    }
+    addLayerWithType(generateDefaultFillLayerName(), LayerNodeType.FILL, colorInt)
 }
 
 internal fun PaintViewModel.addFilterLayer(onOpenFilters: (Int) -> Unit) {
@@ -1663,21 +1699,7 @@ internal fun PaintViewModel.addStrokeLayer() {
         showActionToast(R.string.collab_layer_type_unsupported, R.drawable.ic_lock)
         return
     }
-    clearLayerSelection()
-    val strokeLayerName = generateDefaultStrokeLayerName()
-    val pids = currentPaintingPanelIds()
-    val wasInside = pids.isNotEmpty()
-    if (wasInside) {
-        collapsedPanelIds = collapsedPanelIds - pids
-    }
-    runCore(after = {
-        clearLayerSelection()
-        notifyLayerChanged()
-    }) {
-        executeAddLayerSafely(wasInside) {
-            ReverieCoreBridge.addLayerWithType(strokeLayerName, 6, 0)
-        }
-    }
+    addLayerWithType(generateDefaultStrokeLayerName(), LayerNodeType.STROKE, 0)
 }
 
 internal fun PaintViewModel.updateLayerStrokeParams(

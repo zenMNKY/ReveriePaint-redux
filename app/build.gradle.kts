@@ -12,7 +12,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.10"
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // AGP 9.x has built-in Kotlin support - no org.jetbrains.kotlin.android plugin needed
@@ -200,8 +200,8 @@ android {
         }
         minSdk = 23
         targetSdk = 33
-        versionCode = 86
-        versionName = "1.15.0"
+        versionCode = 89
+        versionName = "1.17.0"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")
@@ -421,12 +421,14 @@ if (usePrebuiltJni) {
 }
 
 dependencies {
+    implementation(project(":workspace-core"))
     implementation(files("libs/Qt6Android.jar"))
     implementation(platform("androidx.compose:compose-bom:2026.05.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("io.github.reverienook:revo-ui:0.1.0")
     implementation("com.materialkolor:material-color-utilities:4.1.1")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.12.4")
@@ -450,6 +452,10 @@ dependencies {
     // 桌面小组件 (Jetpack Glance 声明式组件与 Material 3 动态取色)
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+    implementation("androidx.work:work-runtime") {
+        version { strictly("2.11.2") }
+        because("WorkManager 2.12 requires API 24, while ReveriePaint supports API 23")
+    }
 
     testImplementation("junit:junit:4.13.2")
     // android.jar 的 org.json 在 JVM 单测里是桩实现，brushstore 的 JSON 读写需要真实现

@@ -25,15 +25,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,7 +43,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,11 +57,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,7 +78,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -99,7 +89,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -114,19 +103,17 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.transferDown
 import com.reverie.paint.core.*
 import com.reverie.paint.model.layersHiddenByHiddenGroup
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.noRippleClickable
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -663,15 +650,15 @@ internal fun LayerListView(
                         active = showNewLayerMenu,
                         onClick = { showNewLayerMenu = true },
                     )
-                    ReDropdownMenu(
+                    RevoDropdownMenu(
                         expanded = showNewLayerMenu,
                         onDismissRequest = { showNewLayerMenu = false },
                         modifier = Modifier.width(190.dp),
                     ) {
                         if (!vm.collab.isActive) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.layer_comps),
-                                icon = R.drawable.ic_layerstack,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_layerstack) },
                                 onClick = {
                                     showNewLayerMenu = false
                                     onOpenComps()
@@ -687,9 +674,9 @@ internal fun LayerListView(
                             letterSpacing = 0.5.sp,
                             modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_type_fill),
-                            icon = R.drawable.ic_fill,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_fill) },
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -701,18 +688,26 @@ internal fun LayerListView(
                             },
                         )
                         if (!vm.collab.isActive) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
+                                text = stringResource(R.string.layer_type_vector),
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_shape_bezier) },
+                                onClick = {
+                                    showNewLayerMenu = false
+                                    vm.addVectorLayer()
+                                },
+                            )
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.layer_type_filter),
-                                icon = R.drawable.ic_image_adjust,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_image_adjust) },
                                 onClick = {
                                     showNewLayerMenu = false
                                     vm.clearLayerSelection()
                                     onOpenCreateFilter()
                                 },
                             )
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.layer_type_stroke),
-                                icon = R.drawable.ic_shape_stroke,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_shape_stroke) },
                                 onClick = {
                                     showNewLayerMenu = false
                                     val now = System.currentTimeMillis()
@@ -723,9 +718,9 @@ internal fun LayerListView(
                                     }
                                 },
                             )
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.layer_new_3d_reference),
-                                icon = R.drawable.ic_cube,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_cube) },
                                 onClick = {
                                     showNewLayerMenu = false
                                     vm.clearLayerSelection()
@@ -757,9 +752,9 @@ internal fun LayerListView(
                         val isBg = curLayer?.isBackground == true
                         val isFilter = curLayer?.nodeType == 3
 
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_op_add_mask),
-                            icon = R.drawable.ic_mask_add,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_mask_add) },
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -772,9 +767,9 @@ internal fun LayerListView(
                             },
                         )
                         if (!vm.collab.isActive) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.layer_op_add_selection_mask),
-                                icon = R.drawable.ic_select,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_select) },
                                 onClick = {
                                     showNewLayerMenu = false
                                     val now = System.currentTimeMillis()
@@ -812,9 +807,9 @@ internal fun LayerListView(
                             letterSpacing = 0.5.sp,
                             modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp),
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_stamp_visible),
-                            icon = R.drawable.ic_stamp_visible,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_stamp_visible) },
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -825,9 +820,9 @@ internal fun LayerListView(
                                 }
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.canvas_action_import_image),
-                            icon = R.drawable.ic_image,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_image) },
                             onClick = {
                                 showNewLayerMenu = false
                                 importImageLauncher.launch("image/*")
@@ -877,14 +872,16 @@ internal fun LayerListView(
                         }
                     },
                 )
-                val isTextLayer = selLayer != null && vm.activeTextLayers.containsKey(selLayer.id)
+                val canLockAlpha = !isBg && !isFilter && selLayer != null &&
+                    selLayer.nodeType != com.reverie.paint.model.LayerNodeType.VECTOR &&
+                    !vm.activeTextLayers.containsKey(selLayer.id) && canModifyProps
                 TopIcon(
                     resId = R.drawable.ic_alpha_lock,
                     desc = stringResource(R.string.layer_op_alpha_lock),
                     active = selLayer?.alphaLocked == true,
-                    enabled = !isBg && !isFilter && !isTextLayer && canModifyProps,
+                    enabled = canLockAlpha,
                     onClick = {
-                        if (selectedIndex >= 0 && !isBg && !isFilter && !isTextLayer) {
+                        if (selectedIndex >= 0 && canLockAlpha) {
                             vm.setLayerAlphaLocked(selectedIndex, !(selLayer?.alphaLocked == true))
                         }
                     },
@@ -1016,11 +1013,15 @@ internal fun LayerListView(
                                         } else if (curLayer.nodeType == 3) {
                                             vm.showActionToast(R.string.layer_toast_filter_cannot_merge, com.reverie.paint.R.drawable.ic_image_adjust)
                                         } else if (curLayer.isGroup) {
-                                            if (vm.ensureCollabLayerDeletable(curIdx) && vm.ensureCollabLayerTypeSupported(curIdx)) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                vm.flattenGroup(curIdx)
-                                                vm.clearLayerSelection()
-                                                vm.showActionToast(R.string.layer_toast_group_flattened, com.reverie.paint.R.drawable.ic_merge_down)
+                                            vm.flattenGroup(curIdx) { ok ->
+                                                if (ok) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    vm.clearLayerSelection()
+                                                    vm.showActionToast(
+                                                        R.string.layer_toast_group_flattened,
+                                                        R.drawable.ic_merge_down,
+                                                    )
+                                                }
                                             }
                                         } else {
                                             var ti = curIdx - 1
@@ -1035,9 +1036,9 @@ internal fun LayerListView(
                                             } else if (lowerLayer.nodeType == 3) {
                                                 vm.showActionToast(R.string.layer_toast_filter_cannot_merge, com.reverie.paint.R.drawable.ic_image_adjust)
                                             } else {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 vm.mergeDown(curIdx) { ok ->
                                                     if (ok) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         vm.clearLayerSelection()
                                                         vm.showActionToast(R.string.layer_toast_pinch_merged, com.reverie.paint.R.drawable.ic_merge_down)
                                                     }
@@ -1376,7 +1377,7 @@ internal fun LayerListView(
                 }
             }
 
-            ReTopRightScrollIndicator(
+            RevoTopRightScrollIndicator(
                 listState = listState,
                 topPadding = 6.dp,
                 endPadding = 4.dp,

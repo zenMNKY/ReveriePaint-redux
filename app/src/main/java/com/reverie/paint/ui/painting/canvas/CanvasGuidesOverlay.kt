@@ -22,6 +22,7 @@ import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.CompositionGuideGeometry
 import com.reverie.paint.model.FisheyeGuideGeometryCache
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.DrawingGuideHandleGeometry
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.PERSPECTIVE_RAY_COUNT_MAX
@@ -31,6 +32,7 @@ import com.reverie.paint.model.Perspective3DMath
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.Point3D
 import com.reverie.paint.model.SymmetryType
+import com.reverie.paint.model.Tool
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.PI
@@ -605,7 +607,9 @@ private fun DrawScope.drawDrawingGuidesImpl(
                                 }
                             }
 
-                            if (vm.drawingGuidePanelOpen) {
+                            // Leave the document-space axis visible without covering the transform pivot.
+                            val transforming = vm.currentToolId == Tool.TRANSFORM.id
+                            if (vm.drawingGuidePanelOpen && !transforming) {
                                 // 1. 中心平移控制柄
                                 drawCircle(Morandi.accent.copy(alpha = 0.35f), radius = 12.dp.toPx() / currentScale, center = Offset(cx, cy))
                                 drawCircle(Morandi.accent, radius = 6.dp.toPx() / currentScale, center = Offset(cx, cy))
@@ -623,7 +627,7 @@ private fun DrawScope.drawDrawingGuidesImpl(
                                 drawCircle(Morandi.accent, radius = 7.dp.toPx() / currentScale, center = rotCenter)
                                 drawCircle(Color.White, radius = 3.5.dp.toPx() / currentScale, center = rotCenter)
                                 drawCircle(Morandi.accent, radius = 1.5.dp.toPx() / currentScale, center = rotCenter)
-                            } else {
+                            } else if (!transforming) {
                                 drawCircle(Morandi.accent, radius = 4.dp.toPx() / currentScale, center = Offset(cx, cy))
                             }
                         }
@@ -640,7 +644,7 @@ internal fun DrawScope.drawColorLoupe(
     pickerCurrentColor: Color,
     animProgress: Float = 1f,
     modePulseProgress: Float = 0f,
-    sampleLayersMode: Int = 1,
+    sampleLayersMode: Int = LayerSampling.ALL,
     modeLabel: String = "",
     loupeTextPaint: android.graphics.Paint? = null,
     loupeStyle: EyedropperLoupeStyle = EyedropperLoupeStyle.CENTERED,
@@ -878,8 +882,8 @@ internal fun DrawScope.drawColorLoupe(
             val iconY = badgeCenter.y
             val iconW = 9.dp.toPx()
             val iconH = 6.dp.toPx()
-            if (sampleLayersMode == 0) {
-                // 单图层 (当前图层)
+            if (sampleLayersMode != LayerSampling.ALL) {
+                // Single layer (current or reference)
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.9f * alpha),
                     topLeft = Offset(iconX - iconW / 2, iconY - iconH / 2),

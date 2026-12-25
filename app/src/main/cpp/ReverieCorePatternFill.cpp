@@ -140,10 +140,16 @@ bool ReverieCore::setFillLayerPattern(int index, const QByteArray &png)
     return true;
 }
 
-bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMerged,
+bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, int sampleLayers,
                                     int expand, int feather, int closeGap, double opacity,
                                     const QString &compositeOp, const QByteArray &png)
 {
+    if (m_infiniteCanvas) {
+        if (!beginPatternFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap,
+                                     opacity, compositeOp, png)) return false;
+        commitFillPreview();
+        return true;
+    }
     if (!m_document || !m_document->bounds().contains(x, y) || !std::isfinite(opacity)) return false;
     if (m_currentLayer < 0 || m_currentLayer >= m_layers.size()) return false;
     if (!collabCanEditLayerIndex(m_currentLayer)) return false;
@@ -155,6 +161,8 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
     if (image.isNull()) return false;
     ensureRgbU8DifferenceHook();
     KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(m_currentLayer);
+    KisPaintDeviceSP srcDev = samplingDevice(sampleLayers, target);
+    if (!srcDev) return false;
     KisTransaction transaction(kundo2_i18n("Pattern Fill"), target);
     KisFillPainter painter(target);
     painter.setWidth(m_document->width());
@@ -175,8 +183,6 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
                                 ((compositeOp == "difference") ? COMPOSITE_DIFF : compositeOp);
     painter.setCompositeOpId(effectiveOp);
     painter.setPattern(KoPatternSP(new KoPattern(image, "Pattern", "pattern.png")));
-    KisPaintDeviceSP srcDev = sampleMerged ? mergedProjectionDevice() : target;
-    if (!srcDev) return false;
     painter.fillPattern(x, y, srcDev);
     target->setDirty();
     pushUndoCommand(transaction.endAndTake());
@@ -186,11 +192,11 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
     return true;
 }
 
-bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged,
+bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, int sampleLayers,
                                           int expand, int feather, int closeGap, double opacity,
                                           const QString &compositeOp, const QByteArray &png)
 {
-    if (!m_document || !m_document->bounds().contains(x, y) || !std::isfinite(opacity)) return false;
+    if (!m_document || !paintingBounds().contains(x, y) || !std::isfinite(opacity)) return false;
     if (m_currentLayer < 0 || m_currentLayer >= m_layers.size()) return false;
     if (!collabCanEditLayerIndex(m_currentLayer)) return false;
     const auto node = m_layers[m_currentLayer].node;
@@ -199,26 +205,26 @@ bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, bool samp
     if (!target) return false;
     const QImage image = decodePattern(png);
     if (image.isNull()) return false;
-    KisPaintDeviceSP srcDev = sampleMerged ? mergedProjectionDevice() : target;
-    if (!srcDev) return false;
-
     ensureRgbU8DifferenceHook();
-    if (m_fillPreview.active) {
-        cancelFillPreview();
+    if (m_fillPreview.active) cancelFillPreview();
+    if (m_infiniteCanvas) {
+        if (!prepareInfiniteFill(x, y, sampleLayers, target)) return false;
+    } else {
+        KisPaintDeviceSP srcDev = samplingDevice(sampleLayers, target);
+        if (!srcDev) return false;
+        m_fillPreview.srcSnapshot = new KisPaintDevice(*srcDev);
     }
 
     m_fillPreview.active = true;
     m_fillPreview.isPattern = true;
     m_fillPreview.x = x;
     m_fillPreview.y = y;
-    m_fillPreview.sampleMerged = sampleMerged;
     m_fillPreview.expand = expand;
     m_fillPreview.feather = feather;
     m_fillPreview.closeGap = closeGap;
     m_fillPreview.opacity = opacity;
     m_fillPreview.compositeOp = compositeOp;
     m_fillPreview.patternImg = image;
-    m_fillPreview.srcSnapshot = new KisPaintDevice(*srcDev);
     m_fillPreview.collabBefore = collabSnapshotLayerBefore(m_currentLayer);
 
     updateFillPreview(tolerance);

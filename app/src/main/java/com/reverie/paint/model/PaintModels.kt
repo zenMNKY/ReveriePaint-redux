@@ -148,6 +148,11 @@ object LayerMaskType {
     const val SELECTION = 3
 }
 
+// Matches reverie::ink::Action.
+enum class VectorInkMode(val id: Int) {
+    DRAW(0), TRIM(1), JOIN(2), WIDEN(3), NARROW(4), ERASE(5)
+}
+
 /** 图层节点类型定义 (对齐 ReverieCore::NodeType) */
 object LayerNodeType {
     const val PAINT = 0
@@ -203,7 +208,21 @@ data class Project(
     /** Whether this artwork originated from / participated in P2P collaborative painting */
     val isCollab: Boolean = false,
     val collabRoomCode: String = "",
-)
+    val isInfiniteCanvas: Boolean = false,
+) {
+    /** Infinite preview pixels describe the ink, while width and height describe the initial frame. */
+    internal val fitsPreview: Boolean
+        get() = if (isFolder) items.firstOrNull()?.isInfiniteCanvas == true else isInfiniteCanvas
+
+    internal fun previewAspect(previewWidth: Int?, previewHeight: Int?, fallback: Float = 1f): Float {
+        if (fitsPreview) {
+            if (previewWidth == null || previewHeight == null) return fallback
+            if (previewWidth <= 0 || previewHeight <= 0) return fallback
+            return previewWidth.toFloat() / previewHeight
+        }
+        return if (width > 0 && height > 0) width.toFloat() / height else fallback
+    }
+}
 
 /** A canvas size preset for the create page */
 data class CanvasPreset(

@@ -88,17 +88,18 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressScale
 
 internal fun AppColors.isDarkTheme(): Boolean = panel.luminance() < 0.5f
 
@@ -303,6 +304,7 @@ internal fun GalleryFloatingHeader(
     onSelectCardSize: (String) -> Unit,
     onToggleShowCardMeta: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    holiday: HolidayScene? = null,
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
     val horizontalPad = 16.dp
@@ -487,12 +489,16 @@ internal fun GalleryFloatingHeader(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_reverie_logo),
-                                            contentDescription = null,
-                                            tint = colors.accent,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                        if (holiday != null) {
+                                            HolidayPalette(vm, colors, holiday, HolidayAnchor.GALLERY)
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_reverie_logo),
+                                                contentDescription = null,
+                                                tint = colors.accent,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
                                         Text(
                                             text = stringResource(R.string.gallery_title),
                                             color = colors.text,
@@ -643,29 +649,29 @@ internal fun GalleryFloatingHeader(
                                                 onClick = { onToggleMoreMenu(true) },
                                             )
 
-                                            ReDropdownMenu(
+                                            RevoDropdownMenu(
                                                 expanded = showMoreMenu,
                                                 onDismissRequest = { onToggleMoreMenu(false) },
                                             ) {
-                                                ReDropdownMenuItem(
+                                                RevoDropdownMenuItem(
                                                     text = stringResource(R.string.common_import),
-                                                    icon = R.drawable.ic_import,
+                                                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_import) },
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onImportClick()
                                                     },
                                                 )
-                                                ReDropdownMenuItem(
+                                                RevoDropdownMenuItem(
                                                     text = stringResource(R.string.gallery_select),
-                                                    icon = R.drawable.ic_circle_check,
+                                                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_circle_check) },
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onEnterSelectMode()
                                                     },
                                                 )
-                                                ReDropdownMenuItem(
+                                                RevoDropdownMenuItem(
                                                     text = stringResource(R.string.gallery_new_stack),
-                                                    icon = R.drawable.ic_folder_plus,
+                                                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_folder_plus) },
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onNewStackClick()
@@ -688,9 +694,9 @@ internal fun GalleryFloatingHeader(
                                                     onSelectSize = onSelectCardSize,
                                                 )
 
-                                                ReDropdownMenuItem(
+                                                RevoDropdownMenuItem(
                                                     text = stringResource(R.string.gallery_show_card_meta),
-                                                    icon = R.drawable.ic_info_circle,
+                                                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_info_circle) },
                                                     selected = vm.galleryShowCardMeta,
                                                     onClick = { onToggleShowCardMeta(!vm.galleryShowCardMeta) },
                                                 )
@@ -732,17 +738,17 @@ internal fun GalleryFloatingHeader(
 
                                                 GalleryMenuDivider(colors)
 
-                                                ReDropdownMenuItem(
+                                                RevoDropdownMenuItem(
                                                     text = stringResource(R.string.auto_save_history_title),
-                                                    icon = R.drawable.ic_clock,
+                                                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_clock) },
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onAutoSaveHistoryClick()
                                                     },
                                                 )
-                                                ReDropdownMenuItem(
+                                                RevoDropdownMenuItem(
                                                     text = stringResource(R.string.gallery_refresh),
-                                                    icon = R.drawable.ic_refresh,
+                                                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_refresh) },
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onRefreshClick()
@@ -767,7 +773,7 @@ private fun SortMenuOption(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    ReDropdownMenuItem(
+    RevoDropdownMenuItem(
         text = label,
         selected = selected,
         onClick = onClick,
@@ -786,7 +792,7 @@ private fun GalleryCardSizeSelector(
         "LARGE" to stringResource(R.string.gallery_card_size_large),
     )
     val selectedIndex = options.indexOfFirst { it.first == selectedSize }.coerceAtLeast(0)
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = options.size,
         selectedIndex = selectedIndex,
         onSelect = { index ->

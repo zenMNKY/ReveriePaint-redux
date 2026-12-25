@@ -154,12 +154,14 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             if (field != value) {
                 field = value
                 clearPredictionState(triggerInvalidate = true)
+                abortVectorInk()
                 if (strokeStarted) {
                     vm?.let { cancelActiveStroke(it) }
                     strokeStarted = false
                 }
                 if (value != Tool.PICKER && !isLongPressPickerActive) {
                     pickerActive?.value = false
+                    layerSampler = null
                 }
                 if (value != Tool.PANEL) {
                     // 离开分格工具: 收长按菜单并作废任何进行中的分格手势, 切分模式复位回建格
@@ -219,6 +221,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     override var canvasPanX: Float = 0f
     override var canvasPanY: Float = 0f
     override var canvasFitScale: Float = 1f
+    internal val minimumCanvasZoom: Float
+        get() = CanvasFit.minimumZoom(vm?.isInfiniteCanvas == true, canvasFitScale)
+
     /**
      * 视图翻转 (仅镜像显示, 不触碰像素)。与 canvasZoom/Rotation/Pan 同属视图状态:
      * 开启时位图绕画布中心镜像绘制, 坐标反算走 [CanvasViewTransform] 的 signX/signY,
@@ -247,6 +252,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     var pickerScreenPos: MutableState<Offset>? = null
     var pickerInitialColor: MutableState<Color>? = null
     var pickerCurrentColor: MutableState<Color>? = null
+    internal var layerSampler: LayerColorSampler? = null
     var liveSelectionPath: MutableState<Path?>? = null
 
     var fillTolerance: Int = 24
@@ -429,6 +435,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
      * 不再迟到起笔 (否则撤销后笔尖继续移动会画出一条新笔画); 落笔 / 抬笔时复位。
      */
     internal var strokeAbortedUntilUp = false
+    internal var vectorInk: VectorInkGesture? = null
     internal var toolBlockedUntilUp = false
 
     /** 插件落笔回调 (A1) 的手势侧状态: 整笔复用一份批缓冲, 宿主落笔线程永不等待 JS */
@@ -744,12 +751,12 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         }
     }
 
-    internal var threeFingerSlideActive = false
-    internal var threeFingerSlideAxis = 0 // 0=None, 1=Size (Vertical), 2=Opacity (Horizontal)
+    internal val threeFingerSlide = ThreeFingerSlide()
     internal var threeFingerSlideStartX = 0f
     internal var threeFingerSlideStartY = 0f
     internal var threeFingerSlideInitialSize = 0.0
     internal var threeFingerSlideInitialOpacity = 0.0
+    internal var threeFingerSlideToolId = Tool.BRUSH.id
     internal var lastHapticOpacityStep = -1
     internal var lastHapticSizeStep = -1
 
@@ -770,7 +777,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         val tapAction = v.gestureConfig.getActionForTrigger(com.reverie.paint.model.GestureTrigger.THREE_FINGER_TAP)
         if (tapAction != null && tapAction != com.reverie.paint.model.GestureAction.NONE) return@Runnable
         val longPressAction = v.gestureConfig.getActionForTrigger(com.reverie.paint.model.GestureTrigger.THREE_FINGER_LONG_PRESS)
-        if (longPressAction != null && longPressAction != com.reverie.paint.model.GestureAction.NONE && !editMenuSwipe.moved && !threeFingerSlideActive) {
+        if (longPressAction != null && longPressAction != GestureAction.NONE &&
+            !editMenuSwipe.moved && !threeFingerSlide.active
+        ) {
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             val anchor = Offset(threeFingerSlideStartX, threeFingerSlideStartY)
             v.dispatchGestureAction(longPressAction, anchor = anchor, docPos = screenToDoc(anchor))
@@ -875,7 +884,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     override fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float) {
         if (!zoom.isFinite() || !rotation.isFinite() || !panX.isFinite() || !panY.isFinite()) return
         cancelCanvasTransformAnimators()
-        canvasZoom = zoom.coerceIn(0.02f, 128f)
+        canvasZoom = zoom.coerceIn(minimumCanvasZoom, 128f)
         canvasRotation = rotation
         canvasPanX = panX
         canvasPanY = panY
@@ -974,6 +983,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         val v = vm ?: return@Runnable
         if (activeLongPressToken == longPressToken && isPendingLongPress && !isTransformActive && maxTouchPointers <= 1) {
             isPendingLongPress = false
+            vectorInk?.cancel()
             longPressPointerId = pendingLongPressPointerId
             // 12 条强制复位路径之一：长按吸色打断笔画。
             clearAllEvasionState(v)
@@ -992,6 +1002,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 ?: if (v.longPressEyedropperEnabled) com.reverie.paint.model.GestureAction.EYEDROPPER else com.reverie.paint.model.GestureAction.NONE
 
             if (configuredAction == com.reverie.paint.model.GestureAction.EYEDROPPER) {
+                layerSampler = null
                 isLongPressPickerActive = true
                 pickerActive?.value = true
                 val refHex = v.brushColor
@@ -1235,8 +1246,8 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var tileDrawScratch = IntArray(0)
     internal val clampedTiles = ClampedTileDrawer()
 
-    /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
-    internal val proxyDrawRect = android.graphics.RectF()
+    /** 整图、超大图分块及动画代理帧的目标像素矩形。 */
+    internal val bitmapDrawRect = android.graphics.RectF()
 
     /** 摄影机取景框 overlay scratch (暂停态标出导出画面区域) */
     internal val cameraBoxPath = android.graphics.Path()
@@ -1412,6 +1423,11 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     internal var lastRefreshRateCheckTime: Long = 0L
 
+    override fun onCancelPendingInputEvents() {
+        super.onCancelPendingInputEvents()
+        finishThreeFingerSlide()
+    }
+
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) {
@@ -1420,6 +1436,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             // B4: 静止计时也从这里起算(进页面后一直不动也要降频)
             markInteractionFrameRate()
         } else {
+            finishThreeFingerSlide()
             clearTouchCursor(clearHover = true, triggerInvalidate = true)
         }
     }
@@ -1431,6 +1448,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             checkAndRestoreHighRefreshRate()
             markInteractionFrameRate()
         } else {
+            finishThreeFingerSlide()
             // 切后台: 按键松开事件收不到, 手势保持态也会被系统打断 —— 一并复位 (B2)
             if (vm?.canvasHost === this) resetViewHoldStates()
         }
@@ -1438,6 +1456,8 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     /** 新画布可能先于旧画布的 detach 到达，先收尾旧笔画，再交接 VM 回调。 */
     private fun unbindCanvasHost() {
+        finishThreeFingerSlide()
+        layerSampler = null
         removeCallbacks(snapshotRebuildRunnable)
         removeCallbacks(clearEvasionAfterUpRunnable)
         snapshotRebuildPending = false
@@ -1482,6 +1502,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     }
 
     override fun onDetachedFromWindow() {
+        vectorInk?.cancel()
         unbindCanvasHost()
         holeMasks.shutdown()
         releaseLargeBitmapTiles()
@@ -2147,6 +2168,16 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         // 现场只有"载入工程 -> 切工具 -> 载入预设"三条面包屑, 看不出是谁抛的。
         // 兜住: 记日志 + 写一条 handled 报告给遥测, 画笔不至于把整进程带走。
         return try {
+            if (threeFingerSlide.active && !canContinueThreeFingerSlide(event)) finishThreeFingerSlide()
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && editMenuGestureActive) {
+                removeCallbacks(threeFingerLongPressRunnable)
+                removeCallbacks(continuousRedoRunnable)
+                editMenuGestureActive = false
+                isContinuousUndoing = false
+                isTransformActive = false
+                isPinchMotion = false
+                maxTouchPointers = 0
+            }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     vm?.let { owner ->
@@ -2170,6 +2201,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 handleShortcutTouch(event) || handleTouchEvent(event)
             }
         } catch (t: Throwable) {
+            runCatching { finishThreeFingerSlide() }
             android.util.Log.e("ReverieTouch", "onTouchEvent threw: ${t}", t)
             runCatching {
                 com.reverie.paint.core.CrashHandler.recordHandledException(context, t, "CanvasTouchView.onTouchEvent")
@@ -2202,6 +2234,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
      * 插件落笔工具 (Tool.PLUGIN) 与画笔同口径: 回滚引擎笔画 + 给落笔回调会话补空轨迹 END。
      */
     override fun abortActiveStrokeForHistory(): Boolean {
+        if (abortVectorInk()) return true
         if (!strokeStarted) return false
         when (strokeTool) {
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE, Tool.PLUGIN -> Unit

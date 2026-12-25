@@ -107,6 +107,16 @@ object ReverieCoreBridge {
     external fun setInfiniteCanvas(infinite: Boolean)
 
     external fun isInfiniteCanvas(): Boolean
+    external fun infiniteContentBounds(): IntArray?
+    external fun renderInfiniteStrip(
+        bitmap: Bitmap,
+        x: Int,
+        y: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        outputHeight: Int,
+        outputTop: Int,
+    ): Boolean
 
     external fun fillBackground(color: String)
 
@@ -138,6 +148,8 @@ object ReverieCoreBridge {
     )
 
     external fun layerBlendMode(index: Int): String
+
+    external fun setReferenceLayer(layerId: Long, enabled: Boolean): Boolean
 
     external fun setLayerVisible(
         index: Int,
@@ -432,6 +444,7 @@ object ReverieCoreBridge {
         type: Int,
         repeat: Int = 0,
         reverse: Boolean = false,
+        opacity: Float = 1f,
     )
 
     external fun gradientFillV3(
@@ -549,24 +562,28 @@ object ReverieCoreBridge {
 
     external fun setBrushSecondaryColor(color: String)
 
+    external fun setNextFillViewport(x: Int, y: Int, width: Int, height: Int)
+
     external fun floodFillAt(
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        opacity: Double = 1.0,
     )
 
     external fun beginFillPreview(
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        opacity: Double = 1.0,
     ): Boolean
 
     external fun updateFillPreview(tolerance: Int)
@@ -580,7 +597,7 @@ object ReverieCoreBridge {
         ys: IntArray,
         count: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -836,9 +853,15 @@ object ReverieCoreBridge {
     /**
      * 显示瓦片网格的帧准备: 合成脏区并把本帧脏区快照进 [outRects]
      * (`x,y,w,h` x N, 文档坐标), 返回块数 (最多 8)。0 表示这一帧没有新像素。
-     * 必须在同一帧的 [renderTileToBuffer] 之前调用。
+     * 无限画布传 33 项，最后一项接收该帧文档底色 ARGB，独显或隐藏背景时可透明。
+     * 必须在同一帧的 [renderTileToBuffer] 或 [renderInfiniteTileToBuffer] 之前调用。
      */
     external fun beginRenderTiles(outRects: IntArray): Int
+
+    external fun renderInfiniteTileToBuffer(dst: Bitmap, left: Int, top: Int, sample: Int): Boolean
+
+    /** 仅覆盖位图内 [local] 指定的 x、y、宽、高，left/top 仍是整张瓦片的文档坐标。 */
+    external fun renderInfiniteTileRegion(dst: Bitmap, left: Int, top: Int, sample: Int, local: IntArray): Boolean
 
     /**
      * 把文档坐标 `(docX, docY)` 起、尺寸 = [bitmap] 的一块写进瓦片位图 (原点 0,0 = 瓦片左上角,
@@ -853,6 +876,8 @@ object ReverieCoreBridge {
         dirtyRects: IntArray,
         outWritten: IntArray,
     ): Boolean
+
+    external fun pickLayerArgb(x: Int, y: Int, sampleLayers: Int): Int
 
     external fun pickColorAt(
         x: Int,
@@ -1017,7 +1042,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -1028,7 +1053,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         smooth: Int = 0,
@@ -1039,7 +1064,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -1239,6 +1264,8 @@ object ReverieCoreBridge {
         bitmap: Bitmap,
     ): Boolean
 
+    external fun transformPreviewArea(layers: IntArray?, clipboard: Boolean): IntArray?
+
     external fun startTransformPreview(bitmap: Bitmap): Boolean
 
     external fun startTransformPreviewLayers(
@@ -1348,6 +1375,8 @@ object ReverieCoreBridge {
         p3: Double,
         p4: Double,
         lut: ByteArray? = null,
+        groupId: Long = 0L,
+        aboveGroup: Boolean = false,
     ): Boolean
 
     /** 预览调整层滤镜配置（不入撤销栈，用于滑块拖拽实时渲染） */
@@ -1379,12 +1408,12 @@ object ReverieCoreBridge {
     external fun setFillLayerColor(index: Int, colorArgb: Int): Boolean
     external fun setFillLayerPattern(index: Int, png: ByteArray): Boolean
     external fun floodFillPatternAt(
-        x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
+        x: Int, y: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int,
         closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
     ): Boolean
 
     external fun beginPatternFillPreview(
-        x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
+        x: Int, y: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int,
         closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
     ): Boolean
 
@@ -1548,10 +1577,35 @@ object ReverieCoreBridge {
         filterId: Int,
     )
 
+    // A null batch cancels just this gesture. Offset/count are in samples.
+    external fun previewVectorInk(
+        layerId: Long,
+        gestureId: Long,
+        samples: FloatArray?,
+        offset: Int,
+        count: Int,
+        size: Float,
+        argb: Int,
+        action: Int,
+        radius: Float,
+    ): Boolean
+
+    external fun editVectorInk(
+        layerId: Long,
+        gestureId: Long,
+        action: Int,
+        samples: FloatArray,
+        size: Float,
+        argb: Int,
+        radius: Float,
+    ): Boolean
+
     external fun addLayerWithType(
         name: String,
         type: Int,
         fillColor: Int,
+        groupId: Long = 0L,
+        aboveGroup: Boolean = false,
     ): Boolean
 
     external fun beginFilterPreview(index: Int)
@@ -1768,7 +1822,8 @@ object ReverieCoreBridge {
     )
 
     external fun collabRetryPeer(peerId: String)
-    external fun collabPruneNonOwnLayersForExit(selfPeerId: String): Boolean
+    external fun collabApplyModeration(voting: Boolean, removedPeerIds: String): Boolean
+    external fun collabPruneNonOwnLayersForExit(selfPeerId: String, strict: Boolean = false): Boolean
     external fun setProjectCollabMeta(isCollab: Boolean, roomCode: String)
     external fun isCollabProject(): Boolean
     external fun collabProjectRoomCode(): String

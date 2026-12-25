@@ -7,7 +7,6 @@ package com.reverie.paint.ui.painting
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,19 +63,19 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.applyFloatingLayout
+import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
-import com.reverie.paint.ui.components.ReButton
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
-import com.reverie.paint.core.updateFloatingUiMargin
-import com.reverie.paint.core.updateFloatingUiPositions
-import com.reverie.paint.core.updateFloatingUiScale
-import com.reverie.paint.core.updateFloatingUiTopBarActions
+import top.reverienook.revo.ui.RevoButton
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 private enum class DragTargetPanel {
     NONE,
@@ -91,16 +90,23 @@ private enum class DragTargetPanel {
 @Composable
 fun FloatingLayoutConfigDialog(
     vm: PaintViewModel,
+    initial: FloatingUiConfig = vm.floatingUiConfig,
+    onConfirm: (FloatingUiConfig) -> Unit = vm::applyFloatingLayout,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
-    var topPos by remember { mutableStateOf(vm.floatingUiConfig.topBarPosition) }
-    var toolPos by remember { mutableStateOf(vm.floatingUiConfig.toolRailPosition) }
-    var sliderPos by remember { mutableStateOf(vm.floatingUiConfig.sliderRailPosition) }
-    var marginDp by remember { mutableFloatStateOf(vm.floatingUiConfig.marginDp.toFloat()) }
-    var floatingScale by remember { mutableFloatStateOf(vm.floatingUiConfig.scale) }
-    val currentTopBarActions = remember { vm.floatingUiConfig.topBarActionIds.toMutableStateList() }
-    var currentPanelOrder by remember { mutableStateOf(vm.floatingUiConfig.panelOrder) }
+    val colors = RevoTheme.colors
+    val corners = RevoTheme.corners
+    val motion = RevoTheme.motion
+    val dark = RevoTheme.current.dark
+    val sectionShape = corners.shape(14.dp)
+    val cardColor = if (dark) colors.panelHi.copy(alpha = 0.38f) else colors.panelHi
+    var topPos by remember { mutableStateOf(initial.topBarPosition) }
+    var toolPos by remember { mutableStateOf(initial.toolRailPosition) }
+    var sliderPos by remember { mutableStateOf(initial.sliderRailPosition) }
+    var marginDp by remember { mutableFloatStateOf(initial.marginDp.toFloat()) }
+    var floatingScale by remember { mutableFloatStateOf(initial.scale) }
+    val currentTopBarActions = remember { initial.topBarActionIds.toMutableStateList() }
+    var currentPanelOrder by remember { mutableStateOf(initial.panelOrder) }
 
     // 0 = 布局与尺寸, 1 = 顶部快捷栏
     var activeTab by remember { mutableIntStateOf(0) }
@@ -140,16 +146,16 @@ fun FloatingLayoutConfigDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(colors.scrim.copy(alpha = 0.62f))
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 860.dp)
-                    .clip(Theme.cornerShape(20.dp))
+                    .clip(RoundedCornerShape(corners.panel))
                     .background(colors.panel)
-                    .glassBorder(Theme.cornerShape(20.dp))
+                    .glassBorder(RoundedCornerShape(corners.panel))
                     .padding(20.dp),
             ) {
                 // 1. Header
@@ -158,21 +164,13 @@ fun FloatingLayoutConfigDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accent)
-                            )
-                            Text(
-                                text = stringResource(R.string.panel_dock_dialog_title),
-                                color = colors.text,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.panel_dock_dialog_title),
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = stringResource(R.string.panel_dock_drag_tip),
@@ -185,24 +183,25 @@ fun FloatingLayoutConfigDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReButton(
-                            text = stringResource(R.string.panel_dock_reset),
+                        RevoButton(
                             primary = false,
                             onClick = {
-                                topPos = PanelPosition(PanelEdge.TOP, PanelAlignment.CENTER)
+                                topPos = PanelPosition(PanelEdge.TOP, PanelAlignment.END)
                                 toolPos = PanelPosition(PanelEdge.LEFT, PanelAlignment.START)
                                 sliderPos = PanelPosition(PanelEdge.LEFT, PanelAlignment.END)
                                 marginDp = 12f
                                 floatingScale = 1.0f
                                 currentTopBarActions.clear()
-                                currentPanelOrder = com.reverie.paint.model.FloatingUiConfig.DEFAULT_PANEL_ORDER
+                                currentPanelOrder = FloatingUiConfig.DEFAULT_PANEL_ORDER
                                 selectedPanel = DragTargetPanel.TOPBAR
                             },
-                        )
-                        ReIconButton(
+                        ) {
+                            Text(stringResource(R.string.panel_dock_reset))
+                        }
+                        PaintingIconButton(
                             icon = R.drawable.ic_x,
-                            desc = stringResource(R.string.common_close),
-                            onTap = onDismiss,
+                            description = stringResource(R.string.common_close),
+                            onClick = onDismiss,
                             size = 32.dp,
                             iconSize = 16.dp,
                         )
@@ -211,21 +210,12 @@ fun FloatingLayoutConfigDialog(
 
                 Spacer(Modifier.height(16.dp))
 
-                // 2. Main Content: Left Tablet Mockup vs Right Config Panel
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(395.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    // Left: Realistic Tablet Mockup Preview
+                val preview: @Composable (Modifier) -> Unit = { previewModifier ->
                     Box(
-                        modifier = Modifier
-                            .weight(1.22f)
-                            .fillMaxHeight()
-                            .clip(Theme.cornerShape(18.dp))
-                            .background(colors.panelHi.copy(alpha = 0.55f))
-                            .glassBorder(Theme.cornerShape(18.dp))
+                        modifier = previewModifier
+                            .clip(RoundedCornerShape(corners.card))
+                            .background(if (dark) colors.panelHi.copy(alpha = 0.55f) else colors.panelHi)
+                            .glassBorder(RoundedCornerShape(corners.card))
                             .padding(8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -233,9 +223,9 @@ fun FloatingLayoutConfigDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(Theme.cornerShape(12.dp))
-                                .background(colors.canvasBg)
-                                .border(1.dp, colors.hairline, Theme.cornerShape(12.dp)),
+                                .clip(RoundedCornerShape(corners.md))
+                                .background(Theme.current.canvasBg)
+                                .border(1.dp, colors.hairline, RoundedCornerShape(corners.md)),
                         ) {
                             // Camera Notch Dot (Top Center)
                             Box(
@@ -252,9 +242,9 @@ fun FloatingLayoutConfigDialog(
                                 modifier = Modifier
                                     .fillMaxSize(0.62f)
                                     .align(Alignment.Center)
-                                    .clip(Theme.cornerShape(8.dp))
+                                    .clip(RoundedCornerShape(corners.sm))
                                     .background(colors.panel.copy(alpha = 0.35f))
-                                    .border(1.dp, colors.hairline, Theme.cornerShape(8.dp)),
+                                    .border(1.dp, colors.hairline, RoundedCornerShape(corners.sm)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -294,7 +284,7 @@ fun FloatingLayoutConfigDialog(
                                         } == true
 
                                     val slotModifier = resolveSlotAlignmentModifier(slot.edge, slot.alignment, layerIndex = 0)
-                                    val slotShape = Theme.cornerShape(7.dp)
+                                    val slotShape = RevoTheme.corners.shape(7.dp)
 
                                     val slotBg by animateColorAsState(
                                         targetValue = when {
@@ -302,6 +292,7 @@ fun FloatingLayoutConfigDialog(
                                             isSlotOccupied -> colors.accent.copy(alpha = 0.08f)
                                             else -> colors.panelHi.copy(alpha = 0.22f)
                                         },
+                                        animationSpec = motion.colorSpec(),
                                         label = "slotBg"
                                     )
                                     val slotBorderColor by animateColorAsState(
@@ -310,6 +301,7 @@ fun FloatingLayoutConfigDialog(
                                             isSlotOccupied -> colors.accent.copy(alpha = 0.3f)
                                             else -> colors.hairline
                                         },
+                                        animationSpec = motion.colorSpec(),
                                         label = "slotBorder"
                                     )
 
@@ -428,27 +420,25 @@ fun FloatingLayoutConfigDialog(
                             }
                         }
                     }
-
-                    // Right: Segmented Switcher & Content
+                }
+                FloatingLayoutBody(Modifier.weight(1f, fill = false), preview) { controlsModifier ->
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                        modifier = controlsModifier,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         // Segmented Pill Tab Switcher
-                        com.reverie.paint.ui.components.LiquidSegmentedBar(
+                        RevoSegmentedBar(
                             count = 2,
                             selectedIndex = activeTab,
                             onSelect = { activeTab = it },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .glassBorder(RoundedCornerShape(Theme.corners.md)),
-                            trackColor = colors.panelHi.copy(alpha = 0.5f),
+                                .glassBorder(RoundedCornerShape(corners.md)),
+                            trackColor = if (dark) colors.panelHi.copy(alpha = 0.5f) else colors.panelHi,
                             pillColor = colors.accent,
-                            trackCornerRadius = Theme.corners.md,
-                            pillCornerRadius = Theme.corners.sm,
+                            trackCornerRadius = corners.md,
+                            pillCornerRadius = corners.sm,
                             trackPadding = 3.dp,
                         ) { idx, isActive ->
                             if (idx == 0) {
@@ -502,9 +492,9 @@ fun FloatingLayoutConfigDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(Theme.cornerShape(14.dp))
-                                        .background(colors.panelHi.copy(alpha = 0.38f))
-                                        .glassBorder(Theme.cornerShape(14.dp))
+                                        .clip(sectionShape)
+                                        .background(cardColor)
+                                        .glassBorder(sectionShape)
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                 ) {
                                     Row(
@@ -520,7 +510,7 @@ fun FloatingLayoutConfigDialog(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(Theme.cornerShape(6.dp))
+                                                .clip(corners.shape(6.dp))
                                                 .background(colors.accent.copy(alpha = 0.15f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
@@ -539,12 +529,11 @@ fun FloatingLayoutConfigDialog(
                                         fontSize = 10.5.sp,
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    ReSlider(
-                                        value = ((marginDp - 8f) / (48f - 8f)).coerceIn(0f, 1f),
-                                        onValue = { frac ->
-                                            marginDp = 8f + frac * (48f - 8f)
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
+                                    RevoSlider(
+                                        value = marginDp,
+                                        onValueChange = { marginDp = it },
+                                        valueRange = 8f..48f,
+                                        modifier = Modifier.fillMaxWidth().height(20.dp),
                                     )
                                 }
 
@@ -552,9 +541,9 @@ fun FloatingLayoutConfigDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(Theme.cornerShape(14.dp))
-                                        .background(colors.panelHi.copy(alpha = 0.38f))
-                                        .glassBorder(Theme.cornerShape(14.dp))
+                                        .clip(sectionShape)
+                                        .background(cardColor)
+                                        .glassBorder(sectionShape)
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                 ) {
                                     Row(
@@ -570,7 +559,7 @@ fun FloatingLayoutConfigDialog(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(Theme.cornerShape(6.dp))
+                                                .clip(corners.shape(6.dp))
                                                 .background(colors.accent.copy(alpha = 0.15f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
@@ -589,12 +578,11 @@ fun FloatingLayoutConfigDialog(
                                         fontSize = 10.5.sp,
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    ReSlider(
-                                        value = ((floatingScale - 0.70f) / (1.40f - 0.70f)).coerceIn(0f, 1f),
-                                        onValue = { frac ->
-                                            floatingScale = 0.70f + frac * 0.70f
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
+                                    RevoSlider(
+                                        value = floatingScale,
+                                        onValueChange = { floatingScale = it },
+                                        valueRange = 0.70f..1.40f,
+                                        modifier = Modifier.fillMaxWidth().height(20.dp),
                                     )
                                 }
 
@@ -612,9 +600,9 @@ fun FloatingLayoutConfigDialog(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(Theme.cornerShape(14.dp))
-                                            .background(colors.panelHi.copy(alpha = 0.38f))
-                                            .glassBorder(Theme.cornerShape(14.dp))
+                                            .clip(sectionShape)
+                                            .background(cardColor)
+                                            .glassBorder(sectionShape)
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -631,7 +619,7 @@ fun FloatingLayoutConfigDialog(
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(Theme.cornerShape(6.dp))
+                                                    .clip(corners.shape(6.dp))
                                                     .background(colors.accent.copy(alpha = 0.15f))
                                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                                             ) {
@@ -660,9 +648,9 @@ fun FloatingLayoutConfigDialog(
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .clip(Theme.cornerShape(10.dp))
+                                                        .clip(corners.shape(10.dp))
                                                         .background(colors.panel.copy(alpha = 0.7f))
-                                                        .glassBorder(Theme.cornerShape(10.dp))
+                                                        .glassBorder(corners.shape(10.dp))
                                                         .padding(10.dp),
                                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                                 ) {
@@ -694,8 +682,7 @@ fun FloatingLayoutConfigDialog(
                                                                 fontSize = 11.sp,
                                                             )
                                                         }
-                                                        ReButton(
-                                                            text = stringResource(R.string.floating_shared_slot_swap),
+                                                        RevoButton(
                                                             primary = false,
                                                             onClick = {
                                                                 val list = currentPanelOrder.toMutableList()
@@ -712,7 +699,9 @@ fun FloatingLayoutConfigDialog(
                                                                 }
                                                                 currentPanelOrder = list
                                                             },
-                                                        )
+                                                        ) {
+                                                            Text(stringResource(R.string.floating_shared_slot_swap))
+                                                        }
                                                     }
                                                 }
                                             }
@@ -738,29 +727,56 @@ fun FloatingLayoutConfigDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReButton(
-                        text = stringResource(R.string.common_cancel),
+                    RevoButton(
                         primary = false,
                         onClick = onDismiss,
-                    )
+                    ) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                     Spacer(Modifier.width(10.dp))
-                    ReButton(
-                        text = stringResource(R.string.common_confirm),
+                    RevoButton(
                         primary = true,
                         onClick = {
-                            vm.updateFloatingUiPositions(
-                                topBarPosition = topPos,
-                                toolRailPosition = toolPos,
-                                sliderRailPosition = sliderPos,
-                                panelOrder = currentPanelOrder,
+                            onConfirm(
+                                initial.copy(
+                                    topBarPosition = topPos,
+                                    toolRailPosition = toolPos,
+                                    sliderRailPosition = sliderPos,
+                                    panelOrder = currentPanelOrder,
+                                    marginDp = marginDp.roundToInt().coerceIn(8, 48),
+                                    scale = floatingScale.coerceIn(.7f, 1.4f),
+                                    topBarActionIds = TopBarActions.normalize(currentTopBarActions),
+                                ),
                             )
-                            vm.updateFloatingUiMargin(marginDp.roundToInt())
-                            vm.updateFloatingUiScale(floatingScale)
-                            vm.updateFloatingUiTopBarActions(currentTopBarActions.toList())
                             onDismiss()
                         },
-                    )
+                    ) {
+                        Text(stringResource(R.string.common_confirm))
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** Keep the actions outside the scroll viewport on short windows and stack narrow previews. */
+@Composable
+private fun FloatingLayoutBody(
+    modifier: Modifier,
+    preview: @Composable (Modifier) -> Unit,
+    controls: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val scroll = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        if (maxWidth < 600.dp) {
+            Column(scroll, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                preview(Modifier.fillMaxWidth().height(278.dp))
+                controls(Modifier.fillMaxWidth().height(320.dp))
+            }
+        } else {
+            Row(scroll.height(395.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                preview(Modifier.weight(1.22f).fillMaxHeight())
+                controls(Modifier.weight(1f).fillMaxHeight())
             }
         }
     }
@@ -779,7 +795,7 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var currentGlobalBounds by remember { mutableStateOf<Rect?>(null) }
 
@@ -788,7 +804,10 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
 
     val scaleAnim by animateFloatAsState(
         targetValue = if (isDragging) 1.06f else if (isSelected) 1.02f else 1.0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = RevoTheme.motion.springSpec(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "capsuleScale"
     )
 
@@ -831,7 +850,7 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
             .clickable(onClick = onSelect)
             .width(if (isH) 78.dp else 34.dp)
             .height(if (isH) 28.dp else 60.dp)
-            .clip(Theme.cornerShape(7.dp))
+            .clip(RevoTheme.corners.shape(7.dp))
             .background(
                 Brush.linearGradient(
                     colors = if (isSelected || isDragging) {
@@ -843,16 +862,16 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
             )
             .then(
                 if (isSelected || isDragging) {
-                    Modifier.border(1.2.dp, Color.White.copy(alpha = 0.65f), Theme.cornerShape(7.dp))
+                    Modifier.border(1.2.dp, Color.White.copy(alpha = 0.65f), RevoTheme.corners.shape(7.dp))
                 } else {
-                    Modifier.border(1.dp, colors.hairline, Theme.cornerShape(7.dp))
+                    Modifier.border(1.dp, colors.hairline, RevoTheme.corners.shape(7.dp))
                 }
             )
             .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val textColor = if (isSelected || isDragging) Color.White else colors.text
-        val iconColor = if (isSelected || isDragging) Color.White else colors.accent
+        val textColor = if (isSelected || isDragging) colors.onAccent else colors.text
+        val iconColor = if (isSelected || isDragging) colors.onAccent else colors.accent
 
         if (isH) {
             Row(

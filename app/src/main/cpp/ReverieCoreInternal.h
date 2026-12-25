@@ -1096,22 +1096,10 @@ static inline QVector<quint8> combineSelectionMasks(const QVector<quint8> &exist
     }
     return out;
 }
-static inline void flipDevice(KisPaintDeviceSP dev, bool horizontal)
-{
-    // exactBounds = actual content bounds (extent() includes the 256px
-    // default bounds with garbage beyond the document edge)
-    const QRect ext = dev->exactBounds();
-    if (ext.isEmpty()) {
-        return;
-    }
-    // Krita readBytes returns device-native RGBA bytes; RGBA8888 matches
-    // that byte order exactly (ARGB32_Premultiplied would swap R/B)
-    QImage img(ext.size(), QImage::Format_ARGB32_Premultiplied);
-    dev->readBytes(img.bits(), ext.x(), ext.y(), ext.width(), ext.height());
-    img = horizontal ? img.mirrored(true, false) : img.mirrored(false, true);
-    dev->writeBytes(img.constBits(), ext.x(), ext.y(), ext.width(), ext.height());
-    dev->setDirty(ext);
-}
+
+// Layer and vector flips use the content centre. Canvas flips supply the frame.
+void flipDevice(KisPaintDeviceSP dev, bool horizontal, const QRect &frame = QRect());
+
 template <typename F>
 static inline void filterParallelFor(int start, int end, F &&func) {
     const int numThreads = std::max(1, std::min(int(QThread::idealThreadCount()), 8));
@@ -1620,9 +1608,28 @@ void registerCoreFilters();
 void registerReverieRegistryFilters();
 void registerReverieGenerators();
 
+namespace reverie::ink { struct Drawing; struct Stroke; struct Region; }
+reverie::ink::Region vectorSelectionRegion(KisSelectionSP selection, const QRect &canvas);
+KUndo2Command *makeVectorSelectionCommand(KisNodeSP source, KisNodeSP dest, KisSelectionSP selection,
+                                         const QRect &canvas, bool cut, bool &success);
+bool renderVectorRegion(const reverie::ink::Drawing &drawing, KisPaintDeviceSP dev, const QRect &dirty);
+std::shared_ptr<const reverie::ink::Drawing> finishVectorTrim(
+    const std::shared_ptr<VectorBrushStroke> &live, const reverie::ink::Drawing &before,
+    const float *samples, int count, float radius, QRect &dirty, bool localErase);
+bool paintVectorBrush(reverie::ink::Stroke &line, bool bridge, const reverie::ink::Drawing &before,
+                      const KisPaintOpPresetSP &preset, const KisResourcesInterfaceSP &resources,
+                      KisImageSP image, float size, const QColor &secondary,
+                      const std::shared_ptr<VectorBrushStroke> &live);
+KisPaintOpPresetSP loadVectorPreset(const QByteArray &data, const KisResourcesInterfaceSP &resources);
+
+// Vector metadata accompanies the same pixel command on both undo and redo.
+KUndo2Command *makeVectorMirrorCommand(KisNodeSP node, bool horizontal, const QRect &bounds);
+KUndo2Command *makeVectorRasterizeCommand(KisNodeSP node);
+
 /** 新图层插入位置判定（定义于 ReverieCoreLayers.cpp，调整层等域复用） */
 void currentInsertPosition(const QVector<ReverieCore::LayerEntry> &layers, int current,
-                           KisNodeSP &above, KisNodeSP &parent, KisImageSP image);
+                           KisNodeSP &above, KisNodeSP &parent, KisImageSP image,
+                           ReverieCore::GroupInsertion insertion = {});
 
 /** 若新图层插入在"基底/剪切层"与"上方紧邻的剪切蒙版层"之间, 自动为其开启剪切蒙版,
  *  防止新层打断既有剪切蒙版链（定义于 ReverieCoreLayers.cpp，调整层等域复用） */

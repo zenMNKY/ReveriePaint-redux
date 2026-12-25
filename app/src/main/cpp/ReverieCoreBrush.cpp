@@ -36,6 +36,7 @@
 #include <kis_paintop_utils.h>
 #include "BrushDefinitionGuard.h"
 #include "BrushTipHealth.h"
+#include "PreviewBudget.h"
 #include "MemoryBrushKind.h"
 
 // 把请求的间距 requested 写进笔刷型预设, 并按实际像素步长加一道下限 (大直径湿笔与其余
@@ -402,6 +403,66 @@ KisBrushSP registerMemoryBrush(const QByteArray &bytes, const QString &fileName,
 }
 
 } // namespace
+
+// Restore linked tips and patterns locally for a vector connector. Loading an
+// artwork must never replace a same-named resource in the user's brush pool.
+KisPaintOpPresetSP loadVectorPreset(const QByteArray &data, const KisResourcesInterfaceSP &resources)
+{
+    QDomDocument doc;
+    // The outer document is written without a prolog. Sensor curves inside
+    // CDATA legitimately contain their own "<!DOCTYPE params>" declarations.
+    if (!data.startsWith("<Preset ") || !doc.setContent(data)) return {};
+    auto root = doc.documentElement();
+    if (root.tagName() != QLatin1String("Preset")) return {};
+    auto pool = QSharedPointer<ReverieBrushResourcePool>::create();
+    pool->setSelfWeak(pool);
+    KisResourcesInterfaceSP source = resources;
+    int assets = 0;
+    while (true) {
+        const auto asset = root.firstChildElement("asset");
+        if (asset.isNull()) break;
+        if (++assets > 16) return {};
+        const auto type = asset.attribute("type");
+        const auto file = QFileInfo(asset.attribute("filename")).fileName();
+        const auto md5 = asset.attribute("md5");
+        const auto name = asset.attribute("name");
+        const auto bytes = QByteArray::fromBase64(asset.text().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        KoResourceSP resource;
+        if (type == ResourceType::Patterns) {
+            resource = registerMemoryPattern(bytes, name, file, md5, pool);
+        } else if (type == ResourceType::Brushes) {
+            resource = registerMemoryBrush(bytes, file, md5, file.endsWith(".gbr", Qt::CaseInsensitive), pool);
+        }
+        if (resource) {
+            pool->addResource(type, resource, {file, name}, md5, true);
+            source = pool;
+        }
+        root.removeChild(asset);
+    }
+    // Older Krita presets store paper grain inside the settings, outside
+    // linkedResources(). Bind it before constructing the paintop.
+    QHash<QString, QString> pattern;
+    for (auto param = root.firstChildElement("param"); !param.isNull(); param = param.nextSiblingElement("param")) {
+        const auto key = param.attribute("name");
+        if (key.startsWith("Texture/Pattern/")) pattern.insert(key.mid(16), param.text());
+    }
+    if (!pattern.value("Pattern").isEmpty()) {
+        const auto name = pattern.value("Name");
+        const auto file = QFileInfo(pattern.value("PatternFileName")).fileName();
+        const auto md5 = resolveMd5HexFromXml(pattern.value("PatternMD5Sum", pattern.value("PatternMD5")));
+        const auto bytes = QByteArray::fromBase64(pattern.value("Pattern").toLatin1());
+        const auto texture = registerMemoryPattern(bytes, name, file, md5, pool);
+        if (texture) {
+            pool->addResource(ResourceType::Patterns, texture, {file, name}, md5, true);
+            source = pool;
+        }
+    }
+    KisPaintOpPresetSP preset(new KisPaintOpPreset(QStringLiteral("vector.kpp")));
+    preset->fromXML(root, source);
+    if (!preset->valid() || !preset->settings()) return {};
+    preset->settings()->setProperty("reverieSecondary", root.attribute("secondary"));
+    return preset;
+}
 
 ReverieBrushResourcePool *ReverieCore::ensureBrushPool()
 {
@@ -1229,7 +1290,7 @@ bool ReverieCore::endPresetOverrideSnapshot()
     const KisPaintOpPresetSP preset = m_overrideSnapshotPreset;
     const int index = m_overrideSnapshotIndex;
     const QString presetPath = m_overrideSnapshotPresetPath;
-    const qreal size = m_overrideSnapshotSize;
+    const qreal size = m_infiniteCanvas ? qMin(m_overrideSnapshotSize, infiniteBrushLimit) : m_overrideSnapshotSize;
     const qreal opacity = m_overrideSnapshotOpacity;
     const qreal flow = m_overrideSnapshotFlow;
     const qreal spacing = m_overrideSnapshotSpacing;
@@ -1605,6 +1666,8 @@ void ReverieCore::setMinDabStepEnabled(bool enabled)
 
 void ReverieCore::setBrushSize(qreal v)
 {
+    if (!std::isfinite(v)) return;
+    if (m_infiniteCanvas) v = qMin(v, infiniteBrushLimit);
     m_brushSize = v;
     if (m_brushPreset && m_brushPreset->settings()) {
         auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(m_brushPreset->settings().data());
@@ -2365,26 +2428,22 @@ QVector<float> ReverieCore::currentBrushOutline()
         return {};
     }
     KisBrushSP brush = bs->brush();
-    if (!brush || !brush->valid() || brush->width() <= 0 || brush->height() <= 0) {
-        return {};
+    if (!brush || !brush->valid()) return {};
+    // Krita uses the first frame for pipe outlines. Check it before polygonization.
+    if (auto *pipe = dynamic_cast<KisImagePipeBrush *>(brush.data())) {
+        const auto frames = pipe->brushes();
+        if (frames.isEmpty()) return {};
+        brush = frames.first();
+        if (!brush || !brush->valid()) return {};
     }
-    if (KisImagePipeBrush *pipeBrush = dynamic_cast<KisImagePipeBrush *>(brush.data())) {
-        if (pipeBrush->brushes().isEmpty()) {
-            return {};
-        }
-        KisGbrBrushSP first = pipeBrush->brushes().first();
-        if (!first || !first->valid()) {
-            return {};
-        }
-    }
+    if (!reverie::preview::fitsTip(brush->width(), brush->height())) return {};
 
+    // KisBrush caches the outline and invalidates it when the tip changes.
     KisOptimizedBrushOutline outline = brush->outline();
-    if (outline.isEmpty()) {
-        return {};
-    }
+    if (outline.isEmpty()) return {};
 
     const QRectF bounds = outline.boundingRect();
-    if (bounds.width() <= 0.0 || bounds.height() <= 0.0) {
+    if (!bounds.isValid() || !std::isfinite(bounds.width()) || !std::isfinite(bounds.height())) {
         return {};
     }
 
@@ -2397,20 +2456,15 @@ QVector<float> ReverieCore::currentBrushOutline()
     }
 
     QVector<QPolygonF> polys;
+    int totalPts = 0;
     for (auto it = outline.begin(); it != outline.end(); ++it) {
         const QPolygonF p = *it;
-        if (p.size() >= 3) {
-            polys.append(p);
-        }
+        if (p.size() < 3) continue;
+        if (!reverie::preview::fitsContour(polys.size(), totalPts, p.size())) return {};
+        totalPts += int(p.size());
+        polys.append(p);
     }
-    if (polys.isEmpty()) {
-        return {};
-    }
-
-    int totalPts = 0;
-    for (const QPolygonF &p : polys) {
-        totalPts += p.size();
-    }
+    if (polys.isEmpty()) return {};
 
     QVector<float> out;
     out.reserve(1 + polys.size() + totalPts * 2);

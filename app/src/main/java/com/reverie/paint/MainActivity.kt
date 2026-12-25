@@ -15,7 +15,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -38,7 +41,6 @@ import com.reverie.paint.core.Page
 import com.reverie.paint.core.stylus.PenPostureHandler
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.XiaomiStylusAdapter
-import com.reverie.paint.ui.components.LiquidIndication
 import com.reverie.paint.ui.create.CreatePage
 import com.reverie.paint.ui.dialog.UpdateDialog
 import com.reverie.paint.ui.home.HomePage
@@ -47,6 +49,10 @@ import com.reverie.paint.ui.replay.ReplayPage
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import com.reverie.paint.ui.painting.canvas.applyHighRefreshRateAndUnbuffered
 import com.reverie.paint.ui.painting.canvas.showsOwnBrushCursorAtWindowPos
+import com.reverie.paint.ui.painting.plugin.PluginManagerMountState
+import com.reverie.paint.ui.theme.LocalPaintRevoStyle
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import com.reverie.paint.ui.theme.paintRevoStyle
 
 class MainActivity : ComponentActivity() {
     private var currentViewModel: PaintViewModel? = null
@@ -221,6 +227,10 @@ class MainActivity : ComponentActivity() {
         val initialImmerse = (vm.currentPage == Page.PAINTING)
         applyImmersive(initialImmerse, vm.extendToCutout)
         setContent {
+            // Activity 自行处理 uiMode 变化，跟随系统时要同步刷新应用色板和 RevoUI
+            LaunchedEffect(isSystemInDarkTheme()) {
+                if (vm.themeMode == "SYSTEM") vm.applyCurrentTheme()
+            }
             val theme = com.reverie.paint.ui.theme.Theme.current
             val isDark = vm.isCurrentlyDark()
             androidx.compose.runtime.LaunchedEffect(theme, isDark) {
@@ -250,6 +260,12 @@ class MainActivity : ComponentActivity() {
                 handleIncomingIntent(intent)
             }
             val appPage = vm.currentPage
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(lifecycle, appPage) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    ProcessExitDiagnostics.recordWhileVisible(vm)
+                }
+            }
             val shouldImmerse = (appPage == Page.PAINTING)
             androidx.compose.runtime.LaunchedEffect(shouldImmerse, vm.extendToCutout) {
                 applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -260,7 +276,9 @@ class MainActivity : ComponentActivity() {
                 com.reverie.paint.core.Breadcrumbs.record("Navigation", "Current page: $appPage")
                 vm.refreshStylusAudioGate()
             }
-            ReverieApp(vm)
+            CompositionLocalProvider(LocalPaintRevoStyle provides paintRevoStyle(vm)) {
+                PaintRevoTheme { ReverieApp(vm) }
+            }
             // 外部入口 (文件管理器/分享) 安装插件时的失败弹窗与权限确认:
             // 管理页未挂载时由这里渲染, 保证任何页面都有可见反馈
             com.reverie.paint.ui.painting.plugin.PluginExternalInstallFeedback(vm)
@@ -857,9 +875,6 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    // Global indication override: every clickable / M3 component that did not
-    // explicitly opt out renders a touch-point light glow (LiquidIndication)
-    // instead of the Material ripple. See docs spec 2026-08-25.
     val stageHoverModifier = if (vm.tabletSystemPointerHidden) {
         Modifier.pointerHoverIcon(
             com.reverie.paint.ui.theme.systemNullPointerIcon(context),
@@ -983,23 +998,21 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
             },
             label = "AppPageTransition",
         ) { page ->
-            CompositionLocalProvider(LocalIndication provides LiquidIndication) {
-                when (page) {
-                    Page.HOME -> {
-                        HomePage(vm)
-                    }
+            when (page) {
+                Page.HOME -> {
+                    HomePage(vm)
+                }
 
-                    Page.CREATE -> {
-                        CreatePage(vm)
-                    }
+                Page.CREATE -> {
+                    CreatePage(vm)
+                }
 
-                    Page.PAINTING -> {
-                        PaintingPage(vm)
-                    }
+                Page.PAINTING -> {
+                    PaintingPage(vm)
+                }
 
-                    Page.REPLAY -> {
-                        ReplayPage(vm)
-                    }
+                Page.REPLAY -> {
+                    ReplayPage(vm)
                 }
             }
         }
@@ -1015,24 +1028,32 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
     }
 
     val availableUpdate = UpdateManager.availableUpdate
-    if (UpdateManager.showUpdateDialog && availableUpdate != null) {
+    if (!vm.showWorkspaceSetupDialog && UpdateManager.showUpdateDialog && availableUpdate != null) {
         UpdateDialog(
             release = availableUpdate,
             onDismiss = { UpdateManager.dismissDialog() },
         )
     }
 
-    if (vm.pluginMarketOpen && !vm.pluginManagerOpen) {
-        com.reverie.paint.ui.painting.plugin.PluginMarketDialog(vm = vm)
+    // 设置子页也内嵌了插件管理器，只有没有管理器挂载时才需要全局市场弹窗。
+    if (vm.pluginMarketOpen && PluginManagerMountState.mountedCount == 0) {
+        PaintRevoTheme(vm) {
+            com.reverie.paint.ui.painting.plugin.PluginMarketDialog(vm = vm)
+        }
     }
 
     val brushImportUris = vm.pendingExternalBrushUris
     if (!brushImportUris.isNullOrEmpty()) {
-        com.reverie.paint.ui.dialog.ExternalBrushImportDialog(
-            uris = brushImportUris,
-            vm = vm,
-            onDismiss = { vm.pendingExternalBrushUris = null },
-        )
+        PaintRevoTheme(vm) {
+            com.reverie.paint.ui.dialog.ExternalBrushImportDialog(
+                uris = brushImportUris,
+                vm = vm,
+                onDismiss = { vm.pendingExternalBrushUris = null },
+            )
+        }
+    }
+    vm.brushImportConfirmation?.let {
+        PaintRevoTheme(vm) { com.reverie.paint.ui.dialog.BrushCompatibilityDialog(it) }
     }
 
     // 崩溃诊断弹窗：检测上次未提示的崩溃日志

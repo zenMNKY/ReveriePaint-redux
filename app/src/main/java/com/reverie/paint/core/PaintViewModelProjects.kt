@@ -154,6 +154,10 @@ internal fun PaintViewModel.saveProject(
     name: String,
     onComplete: (() -> Unit)? = null,
 ) {
+    if (isHistoryBlockedByTransform) {
+        showActionToast(R.string.toast_transform_blocks_undo, R.drawable.ic_tf_standard)
+        return
+    }
     if (isCollabFullSaveRestricted()) {
         showActionToast(R.string.collab_own_only_in_room_blocked, R.drawable.ic_lock)
         return
@@ -367,7 +371,7 @@ internal fun PaintViewModel.saveProject(
 }
 
 internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
-    if (isCollabFullSaveRestricted()) return
+    if (isCollabFullSaveRestricted() || isHistoryBlockedByTransform) return
     if (isAutoSaving || isBlockingLoading || isFilterAdjustActive || pluginFilterSession != null) return
     val doc = documentTasks
     val session = doc.autoSave
@@ -846,6 +850,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     val compSession = documentTasks
     var loadedComps = LayerComps()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
+    var loadedInfinite = false
     var loadedPigmentMixing = false
     var loadedCreatedTime = 0L
     var documentLoaded = false
@@ -890,6 +895,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             clearLayerThumbs()
             resetPluginRuntimeState()
             collapsedPanelIds = loadedCollapsedPanels
+            isInfiniteCanvas = loadedInfinite
             pigmentMixing = loadedPigmentMixing
             panelDefaults = loadedPanelDefaults ?: DEFAULT_PANEL_DEFAULTS
             initialStrokeCount = p.strokeCount
@@ -1073,6 +1079,8 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                     ReverieCoreBridge.loadPng(file.absolutePath)
                 }
             if (ok) {
+                loadedInfinite = ReverieCoreBridge.isInfiniteCanvas()
+                coreInfinite = loadedInfinite
                 loadedPigmentMixing = ReverieCoreBridge.pigmentMixing()
                 documentLoaded = true
                 // 非 .revp 加载不会重建资源表; 清掉上一个工程的 SRT/音频, 避免串进新文档。
@@ -1665,6 +1673,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
     var previewPath = ""
     var hasRec = false
     var masterPath = ""
+    var infinitePreview = false
     var isAnimation = false
     var isCollab = false
     var collabRoomCode = ""
@@ -1679,8 +1688,9 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
                     val stream = zip.getInputStream(metaEntry)
                     val text = stream.bufferedReader().use { it.readText() }
                     val json = JSONObject(text)
-                    w = json.optInt("width", 1080)
-                    h = json.optInt("height", 1920)
+                    infinitePreview = json.optBoolean("infiniteCanvas")
+                    w = json.optInt(if (infinitePreview) "canvasWidth" else "width", 1080)
+                    h = json.optInt(if (infinitePreview) "canvasHeight" else "height", 1920)
                     dpi = json.optInt("dpi", 300)
                     strokes = json.optInt("strokeCount", 0)
                     elapsed = json.optLong("elapsedSeconds", 0L)
@@ -1762,6 +1772,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
             hasRecording = hasRec,
             isAutoSaved = isAutoSaveFile,
             masterFilePath = masterPath,
+            isInfiniteCanvas = infinitePreview,
             isAnimation = isAnimation,
             isCollab = isCollab,
             collabRoomCode = collabRoomCode,
@@ -1826,7 +1837,7 @@ private fun PaintViewModel.buildProjectList(
         val files: Array<File> =
             dir
                 .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png") }
-                ?.sortedByDescending { it.lastModified() }
+                ?.newestProjectsFirst()
                 ?.toTypedArray() ?: emptyArray()
 
         val coverFile = File(dir, ".cover")
@@ -1875,7 +1886,7 @@ private fun PaintViewModel.buildProjectList(
     val allEntries: Array<File> =
         rootDir
             .listFiles()
-            ?.sortedByDescending { it.lastModified() }
+            ?.newestProjectsFirst()
             ?.toTypedArray() ?: emptyArray()
 
     for (entry in allEntries) {
@@ -1884,7 +1895,7 @@ private fun PaintViewModel.buildProjectList(
             val subFiles: Array<File> =
                 entry
                     .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png") }
-                    ?.sortedByDescending { it.lastModified() }
+                    ?.newestProjectsFirst()
                     ?.toTypedArray() ?: emptyArray()
 
             val coverFile = File(entry, ".cover")
@@ -1966,6 +1977,7 @@ internal fun PaintViewModel.exportDocument(
     targetFile: java.io.File,
     embedAuthor: Boolean = true,
     onSuccess: (java.io.File) -> Unit,
+    infiniteArea: com.reverie.paint.model.InfiniteExportArea? = null,
     onError: (String) -> Unit = {},
 ) {
     if (isCollabFullSaveRestricted()) {
@@ -1975,12 +1987,32 @@ internal fun PaintViewModel.exportDocument(
         return
     }
     val fmt = format.lowercase()
+    if (isInfiniteCanvas && fmt != "revp" && (fmt != "png" || infiniteArea?.valid != true)) {
+        onError(getString(R.string.infinite_export_hint))
+        return
+    }
     val doc = documentTasks
     if (isTypographyEditing) {
         commitTypographyToCanvas()
     }
-    runCore(render = false) {
+    var ok = false
+    var restore3D = false
+    // Always complete the UI request, including a rejected engine task or a failed encoder.
+    runCore(render = false, after = {
+        val sameDocument = doc === documentTasks
+        if (sameDocument && restore3D) {
+            for (layerId in active3DLayers.keys) ensure3DLayerClearedInCore(layerId)
+        }
+        if (sameDocument && ok && targetFile.isFile && targetFile.length() > 0) {
+            recordExport()
+            onSuccess(targetFile)
+        } else {
+            onError(getString(R.string.toast_project_export_failed, format))
+        }
+    }) {
+        if (doc !== documentTasks || isCollabFullSaveRestricted()) return@runCore
         if (active3DLayers.isNotEmpty()) {
+            restore3D = true
             commitAllActive3DLayersSync()
         }
         if (!embedAuthor || !authorProfile.enabled) {
@@ -1989,12 +2021,13 @@ internal fun PaintViewModel.exportDocument(
             ReverieCoreBridge.setAuthorProfile(authorProfile.toJson())
         }
 
-        val ok = try {
+        ok = try {
             when (fmt) {
                 "png" -> {
                     // 分格边框已栅格化在图层树内的「格边框」图层，由引擎 renderMergedQImage
                     // 按真实 Z 轴层级、可见性与蒙版裁剪统一合成，不再在导出位图顶层二次重描
-                    ReverieCoreBridge.savePng(targetFile.absolutePath)
+                    if (infiniteArea != null) writeInfinitePng(infiniteArea, targetFile, embedAuthor)
+                    else ReverieCoreBridge.savePng(targetFile.absolutePath)
                 }
 
                 "jpg", "jpeg" -> {
@@ -2124,17 +2157,6 @@ internal fun PaintViewModel.exportDocument(
                 ReverieCoreBridge.setAuthorProfile(authorProfile.toJson())
             }
         }
-        mainHandler.post {
-            for (layerId in active3DLayers.keys) {
-                ensure3DLayerClearedInCore(layerId)
-            }
-            if (ok && targetFile.exists() && targetFile.length() > 0) {
-                recordExport()
-                onSuccess(targetFile)
-            } else {
-                onError(getString(R.string.toast_project_export_failed, format))
-            }
-        }
     }
 }
 
@@ -2145,6 +2167,7 @@ internal fun PaintViewModel.exportImageToGallery(
     format: String,
     embedAuthor: Boolean = true,
     onSuccess: (android.net.Uri) -> Unit,
+    infiniteArea: com.reverie.paint.model.InfiniteExportArea? = null,
     onError: (String) -> Unit = {},
 ) {
     val fmt = format.lowercase()
@@ -2167,39 +2190,12 @@ internal fun PaintViewModel.exportImageToGallery(
         format = ext,
         targetFile = tempFile,
         embedAuthor = embedAuthor,
-        onSuccess = { file ->
-            try {
-                val resolver = appContext.contentResolver
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, mimeType)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/ReveriePaint")
-                        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                }
-                val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { out ->
-                        file.inputStream().use { input ->
-                            input.copyTo(out)
-                        }
-                    }
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        values.clear()
-                        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-                        resolver.update(uri, values, null, null)
-                    }
-                    tempFile.delete()
-                    onSuccess(uri)
-                } else {
-                    onError(getString(R.string.toast_project_gallery_create_failed))
-                }
-            } catch (e: Exception) {
-                onError(getString(R.string.toast_project_gallery_save_failed, e.message ?: ""))
-            }
+        infiniteArea = infiniteArea,
+        onSuccess = { file -> publishGalleryExport(file, mimeType, onSuccess, onError) },
+        onError = { message ->
+            tempFile.delete()
+            onError(message)
         },
-        onError = onError,
     )
 }
 
@@ -2323,6 +2319,7 @@ internal fun PaintViewModel.startPainting(
     animation: Boolean = false,
     animationFps: Int = DEFAULT_ANIMATION_FPS,
     initialPigmentMixing: Boolean = false,
+    infiniteCanvas: Boolean = false,
 ) {
     resetDocumentTasks()
     if (quickShapeDraft?.nativeOriginalActive == true) {
@@ -2355,6 +2352,7 @@ internal fun PaintViewModel.startPainting(
     resetAnimationState()
     // 同 loadProject: 进画面前作废旧网格, 尺寸镜像按新画布先同步好。
     discardTileGridForDocumentSwitch()
+    isInfiniteCanvas = infiniteCanvas
     if (w > 0 && h > 0) {
         docWidth = w
         docHeight = h
@@ -2432,7 +2430,8 @@ internal fun PaintViewModel.startPainting(
         },
     ) {
         try {
-            if (ReverieCoreBridge.newDocument(w, h)) {
+            if (ReverieCoreBridge.newDocumentEx(w, h, infiniteCanvas)) {
+                coreInfinite = infiniteCanvas
                 // newDocument resets mixing. Apply the requested mode before the first frame or stroke.
                 appliedPigmentMixing = initialPigmentMixing && ReverieCoreBridge.setPigmentMixing(true)
                 coreW = w

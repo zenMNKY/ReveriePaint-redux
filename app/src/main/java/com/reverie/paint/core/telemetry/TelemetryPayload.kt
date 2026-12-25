@@ -206,10 +206,12 @@ object TelemetryPayload {
         }
     }
 
-    /** ANR: 系统给的 trace 是唯一线索 */
+    /** Use the bounded collector trace before the smaller upload limit cuts off the main thread. */
     fun fromAnr(atMs: Long, trace: String, ctx: Context, liveBreadcrumbs: List<String> = emptyList()): TelemetryEnvelope {
-        val body = TelemetryScrubber.cap(TelemetryScrubber.scrub(trace), MAX_STACK_CHARS)
-        val anchor = appFrames(body, 3).ifEmpty { listOf("unknown") }.joinToString(";")
+        val scrubbed = TelemetryScrubber.scrub(trace)
+        val body = TelemetryScrubber.cap(scrubbed, MAX_STACK_CHARS)
+        val tags = crumbs(liveBreadcrumbs)
+        val anchor = AnrAnchor.of(scrubbed, tags)
         val sig = CrashSignature.of("anr", ctx.appCode, anchor)
         return TelemetryEnvelope(
             kind = "anr",
@@ -221,7 +223,7 @@ object TelemetryPayload {
             abi = ctx.abi,
             device = ctx.fallbackDevice,
             doc = TelemetryDoc(),
-            crumbs = crumbs(liveBreadcrumbs),
+            crumbs = tags,
             stack = body,
             logcat = "",
             native = null,
@@ -275,7 +277,7 @@ object TelemetryPayload {
             abi = ctx.abi,
             device = device,
             doc = doc,
-            crumbs = crumbs(crumbLines),
+            crumbs = reportCrumbs(crumbLines, parsed.section("App Context & Canvas State")),
             stack = stack,
             logcat = TelemetryScrubber.cap(TelemetryScrubber.scrub(logcatRaw), MAX_LOGCAT_CHARS),
             native = null,
@@ -375,7 +377,7 @@ object TelemetryPayload {
             abi = ctx.abi,
             device = device,
             doc = docFromAppState(appState),
-            crumbs = crumbs(crumbLines),
+            crumbs = reportCrumbs(crumbLines, parsed.section("App State Snapshot")),
             stack = TelemetryScrubber.cap(TelemetryScrubber.scrub(stackRaw), MAX_STACK_CHARS),
             logcat = "",
             native = TelemetryNative(signal, code, fault, frames),
@@ -443,11 +445,22 @@ object TelemetryPayload {
     private fun parseNativeFileTime(fileName: String): Long? = runCatching {
         val m = Regex("""crash_native_(\d{8})_(\d{6})""").find(fileName) ?: return null
         val fmt = SimpleDateFormat("yyyyMMdd HHmmss", Locale.US)
-        fmt.timeZone = TimeZone.getDefault()
+        // ReverieCrashHandler builds the filename with gmtime_r, regardless of the device zone.
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        fmt.isLenient = false
         fmt.parse(m.groupValues[1] + " " + m.groupValues[2])?.time
     }.getOrNull()
 
     // ---------------------------------------------------------------- 共用
+
+    // 入房事件可能早已滚出环形缓冲。只认固定状态，不透传快照或房间标识。
+    private fun reportCrumbs(lines: List<String>, snapshot: List<String>?): List<TelemetryCrumb> {
+        val trail = crumbs(lines)
+        if (snapshot?.any { it.trim() == "Collab: active" } != true || trail.any { it.c == "Collab" }) {
+            return trail
+        }
+        return trail.takeLast(MAX_CRUMBS - 1) + TelemetryCrumb(trail.lastOrNull()?.t ?: 0L, "Collab", "active")
+    }
 
     private fun crumbs(lines: List<String>): List<TelemetryCrumb> {
         val entries = lines.mapNotNull { BreadcrumbTags.parseLine(it.removePrefix("- ").trim()) }

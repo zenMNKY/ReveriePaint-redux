@@ -11,6 +11,8 @@
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreFilterKernels.h"
 #include "PixelAlpha.h"
+#include "ReverieSparseLayers.h"
+#include <QRegion>
 #include <kis_adjustment_layer.h>
 #include <kis_transparency_mask.h>
 #include <kis_mask.h>
@@ -53,6 +55,10 @@ static KisNodeSP maskHostNode(const KisNodeSP &mask)
 
 void ReverieCore::flipLayerHorizontal(int index)
 {
+    if (index > 0 && index < m_layers.size() && m_layers[index].nodeType == NodeTypeVector) {
+        flipVectorLayer(index, true);
+        return;
+    }
     if (!isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
         return;
     }
@@ -72,6 +78,10 @@ void ReverieCore::flipLayerHorizontal(int index)
 
 void ReverieCore::flipLayerVertical(int index)
 {
+    if (index > 0 && index < m_layers.size() && m_layers[index].nodeType == NodeTypeVector) {
+        flipVectorLayer(index, false);
+        return;
+    }
     if (!isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
         return;
     }
@@ -89,43 +99,46 @@ void ReverieCore::flipLayerVertical(int index)
     collabRecordLayerPixelEdit(index, collabBefore, QRect());
 }
 
-// Mirror one device around the document centre (canvas flip): read the
-// content block, mirror its pixels, and rewrite it at the mirrored
-// placement. Works for any pixel size (RGBA8 paint layers and ALPHA8 mask
-// devices alike) — unlike flipDevice, which assumes 4 bytes per pixel.
-static void flipCanvasDevice(KisPaintDeviceSP dev, bool horizontal, int docW, int docH)
+// Preserve the source tiles through a copy-on-write snapshot. Two tiny marks
+// at opposite corners must not allocate a buffer for the rectangle between.
+void flipDevice(KisPaintDeviceSP dev, bool horizontal, const QRect &frame)
 {
-    const QRect ext = dev->exactBounds();
-    if (ext.isEmpty()) {
-        return;
-    }
+    const QRect axis = frame.isEmpty() ? dev->exactBounds() : frame;
     const int ps = int(dev->pixelSize());
-    if (ps <= 0) {
-        return;
-    }
-    const int w = ext.width();
-    const int h = ext.height();
-    const qint64 rowBytes = qint64(w) * ps;
-    QByteArray src(rowBytes * h, Qt::Uninitialized);
-    dev->readBytes(reinterpret_cast<quint8 *>(src.data()), ext.x(), ext.y(), w, h);
-    const int nx = horizontal ? (docW - ext.x() - w) : ext.x();
-    const int ny = horizontal ? ext.y() : (docH - ext.y() - h);
-    if (nx != ext.x() || ny != ext.y()) {
-        dev->clear(ext);
-    }
-    QByteArray dst(rowBytes * h, Qt::Uninitialized);
-    const quint8 *s = reinterpret_cast<const quint8 *>(src.constData());
-    quint8 *d = reinterpret_cast<quint8 *>(dst.data());
-    for (int y = 0; y < h; ++y) {
-        const int sy = horizontal ? y : h - 1 - y;
-        const quint8 *srow = s + qint64(sy) * rowBytes;
-        for (int x = 0; x < w; ++x) {
-            const int sx = horizontal ? w - 1 - x : x;
-            memcpy(d + (qint64(y) * w + x) * ps, srow + qint64(sx) * ps, size_t(ps));
+    if (axis.isEmpty() || ps <= 0) return;
+    const QRegion occupied = dev->region().toQRegion();
+    if (occupied.isEmpty()) return;
+    KisPaintDeviceSP source(new KisPaintDevice(*dev));
+    dev->clear();
+    // KisPixelSelection::clear resets its outside colour to black.
+    dev->setDefaultPixel(source->defaultPixel());
+    QByteArray src, dst;
+    QVector<QRect> dirty;
+    reverie::sparse::forEachBlock(occupied, [&](const QRect &r) {
+        const int w = r.width(), h = r.height();
+        src.resize(w * h * ps);
+        dst.resize(src.size());
+        source->readBytes(reinterpret_cast<quint8 *>(src.data()), r.x(), r.y(), w, h);
+        for (int y = 0; y < h; ++y) {
+            const char *row = src.constData() + (horizontal ? y : h - 1 - y) * w * ps;
+            char *out = dst.data() + y * w * ps;
+            if (horizontal) {
+                for (int x = 0; x < w; ++x) {
+                    memcpy(out + x * ps, row + (w - 1 - x) * ps, ps);
+                }
+            } else {
+                memcpy(out, row, w * ps);
+            }
         }
-    }
-    dev->writeBytes(d, nx, ny, w, h);
-    dev->setDirty(ext.united(QRect(nx, ny, w, h)));
+        const int x = horizontal ? axis.left() + axis.right() - r.right() : r.left();
+        const int y = horizontal ? r.top() : axis.top() + axis.bottom() - r.bottom();
+        dev->writeBytes(reinterpret_cast<const quint8 *>(dst.constData()), x, y, w, h);
+        dirty << r << QRect(x, y, w, h);
+    });
+    // A mirror axis can split a 64px tile across two tiles. Discard the
+    // default-only fringes so repeated flips do not expand the occupied set.
+    dev->purgeDefaultPixels();
+    dev->setDirty(dirty);
 }
 
 // Shared body of flipCanvasHorizontal/flipCanvasVertical: one composite undo
@@ -158,7 +171,10 @@ void ReverieCore::flipCanvasCommon(bool horizontal)
         KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(idx);
         invalidateRedoState("flip-canvas");
         KisTransaction *txn = new KisTransaction(magic, dev, nullptr, -1, nullptr);
-        flipCanvasDevice(dev, horizontal, docW, docH);
+        if (e.nodeType == NodeTypeVector) {
+            children << makeVectorMirrorCommand(KisNodeSP(e.node), horizontal, QRect(0, 0, docW, docH));
+        }
+        flipDevice(dev, horizontal, QRect(0, 0, docW, docH));
         children << txn->endAndTake();
         delete txn;
         if (collabBefore) {
@@ -234,8 +250,11 @@ void ReverieCore::fillLayer(int index)
     collabRecordLayerPixelEdit(index, collabBefore, docRect);
 }
 
+static void applyMaskBlocks(KisPaintDeviceSP layer, KisPaintDeviceSP mask, const QRegion &region);
+
 bool ReverieCore::mergeDown(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) {
         return false;
     }
@@ -247,25 +266,20 @@ bool ReverieCore::mergeDown(int index)
     if (e.nodeType == NodeTypeTransparencyMask) {
         return applyMask(index);
     }
-    // 若待合并的父图层拥有依附的蒙版 (扁平表中紧随其后的 depth+1 蒙版条目)，
-    // 先将蒙版应用至父图层，再执行合并。applyMask 会重建 m_layers, 故用节点指针
-    // 重新定位索引并刷新条目副本, 避免引用失效。
-    if (e.node && index + 1 < m_layers.size() &&
-        m_layers[index + 1].nodeType == NodeTypeTransparencyMask && m_layers[index + 1].node) {
-        KisNodeSP hostNode(e.node);
-        applyMask(index + 1);
-        index = indexOfNode(hostNode.data());
-        if (index <= 0 || index >= m_layers.size()) return false;
-        e = m_layers[index];
-    }
-    // Target: nearest paint layer below (groups cannot be bitBlt targets)
+    if (e.nodeType >= NodeTypeTransparencyMask) return false;
+    // The flattened list puts mask children directly above their host. Never
+    // paint the upper layer's colour pixels into a single-channel mask.
     int ti = index - 1;
     while (ti > 0 && m_layers[ti].isGroup) {
         --ti;
     }
-    if (ti < 0 || m_layers[ti].isGroup || m_layers[ti].locked) {
+    if (ti > 0 && m_layers[ti].nodeType == NodeTypeTransparencyMask) {
+        ti = indexOfNode(maskHostNode(KisNodeSP(m_layers[ti].node)).data());
+    }
+    if (ti < 0 || m_layers[ti].isGroup || m_layers[ti].locked || m_layers[ti].nodeType == NodeTypeVector) {
         return false;
     }
+    if (m_layers[ti].nodeType >= NodeTypeTransparencyMask) return false;
     if (m_collabActive && !m_collabSuppressEmit &&
         (!collabCanDeleteLayer(index) || !collabCanEditLayerIndex(ti))) {
         return false;
@@ -280,21 +294,55 @@ bool ReverieCore::mergeDown(int index)
     if (!image) {
         return false;
     }
+    // Resolve both masks before editing either layer. Bake each mask only
+    // into its own pixels, so the lower mask cannot hide the incoming paint.
+    KisPaintDeviceSP dst = layerPaintDeviceFor(m_layers[ti]);
     KisPaintDeviceSP src = layerPaintDeviceFor(e);
+    if (!src || !dst || src->pixelSize() != 4 || dst->pixelSize() != 4) return false;
+    struct MergeMask {
+        KisNodeSP node;
+        KisPaintDeviceSP coverage;
+        QString uuid;
+    } lower, upper;
+    auto resolveMask = [&](int host, MergeMask &mask) {
+        for (int i = host + 1; i < m_layers.size() && m_layers[i].depth > m_layers[host].depth; ++i) {
+            const auto &entry = m_layers[i];
+            if (!entry.node || entry.nodeType != NodeTypeTransparencyMask || mask.node || entry.locked) return false;
+            if (m_collabActive && !m_collabSuppressEmit && !collabCanDeleteLayer(i)) return false;
+            mask.node = entry.node;
+            mask.uuid = entry.uuid;
+            if (entry.visible) {
+                mask.coverage = layerPaintDeviceFor(entry);
+                if (!mask.coverage || (mask.coverage->pixelSize() != 1 && mask.coverage->pixelSize() != 4)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (!resolveMask(ti, lower) || !resolveMask(index, upper)) return false;
     KisPaintDeviceSP styledDev;
     if (e.isStrokeLayer || e.nodeType == NodeTypeStroke) {
         styledDev = new KisPaintDevice(image->colorSpace());
         const QRect exact = src->exactBounds();
         if (!exact.isEmpty()) {
             const int extra = e.strokeSize + 4;
-            const QRect fullRect = exact.adjusted(-extra, -extra, extra, extra).intersected(QRect(0, 0, image->width(), image->height()));
-            compositeStrokeLayer(styledDev, e, fullRect);
+            if (m_infiniteCanvas) {
+                const auto region = reverie::sparse::strokeRegion(src, extra, paintingBounds());
+                if (region.isEmpty()) return false;
+                reverie::sparse::forEachBlock(region, [&](const QRect &part) {
+                    compositeStrokeLayer(styledDev, e, part, true);
+                });
+            } else {
+                compositeStrokeLayer(styledDev, e, exact.adjusted(-extra, -extra, extra, extra)
+                                     .intersected(paintingBounds()));
+            }
             src = styledDev;
         }
     }
-    KisPaintDeviceSP dst = layerPaintDeviceFor(m_layers[ti]);
-    if (!src || !dst) {
-        return false;
+    if (upper.coverage) {
+        if (src != styledDev) src = new KisPaintDevice(*src);
+        applyMaskBlocks(src, upper.coverage, src->region().toQRegion());
     }
     KisNode *targetNode = m_layers[ti].node;
     const quint8 targetOpacity = targetNode->opacity();
@@ -306,16 +354,31 @@ bool ReverieCore::mergeDown(int index)
     // removal is a remove command. Commit order matters: txn first, remove
     KisTransaction txn(kundo2_i18n("Merge Down"), dst);
 
-    QRect dstBounds;
+    QRegion changed;
+    if (lower.coverage) {
+        changed = dst->region().toQRegion();
+        applyMaskBlocks(dst, lower.coverage, changed);
+    }
+    auto mergePixels = [&](KisPainter &painter, KisPaintDeviceSP source, const QRect &bounds) {
+        if (m_infiniteCanvas) {
+            const auto region = source->region().toQRegion().intersected(bounds);
+            reverie::sparse::forEachBlock(region, [&](const QRect &part) {
+                painter.bitBlt(part.topLeft(), source, part);
+            });
+            changed += region;
+        } else {
+            painter.bitBlt(bounds.topLeft(), source, bounds);
+            changed += bounds;
+        }
+    };
     if (targetOpacity < 255) {
-        dstBounds = dst->exactBounds();
+        const QRect dstBounds = dst->exactBounds();
         if (!dstBounds.isEmpty()) {
-            KisPaintDeviceSP tempDst = new KisPaintDevice(dst->colorSpace());
-            tempDst->makeCloneFrom(dst, dstBounds);
+            KisPaintDeviceSP tempDst = new KisPaintDevice(*dst);
             dst->clear();
             KisPainter p(dst);
             p.setOpacityF(qreal(targetOpacity) / 255.0);
-            p.bitBlt(dstBounds.x(), dstBounds.y(), tempDst, dstBounds.x(), dstBounds.y(), dstBounds.width(), dstBounds.height());
+            mergePixels(p, tempDst, dstBounds);
             p.end();
         }
     }
@@ -328,24 +391,25 @@ bool ReverieCore::mergeDown(int index)
         if (e.clipped) {
             painter.setChannelFlags(dst->colorSpace()->channelFlags(true, false));
         }
-        painter.bitBlt(ext.x(), ext.y(), src, ext.x(), ext.y(), ext.width(), ext.height());
+        mergePixels(painter, src, ext);
     }
 
-    const QRect fullExt = ext | dstBounds;
-    if (!fullExt.isEmpty()) {
-        dst->setDirty(fullExt);
-    }
+    const QRect fullExt = changed.boundingRect();
+    if (!changed.isEmpty()) dst->setDirty(QVector<QRect>(changed.begin(), changed.end()));
 
     beginUndoMacro(QStringLiteral("向下合并"));
     pushUndoCommand(txn.endAndTake());
     if (targetOpacity < 255) {
         pushUndoCommand(new KisNodeOpacityCommand(KisNodeSP(targetNode), OPACITY_OPAQUE_U8));
     }
+    if (lower.node) pushUndoCommand(new KisImageLayerRemoveCommand(image, lower.node));
+    // The upper mask is a child of the removed layer and returns with it on undo.
     pushUndoCommand(new KisImageLayerRemoveCommand(image, KisNodeSP(e.node)));
     endUndoMacro();
     recompositeProjection();
     syncLayersFromImage();
     m_currentLayer = indexOfNode(targetNode);
+    bumpLayerThumbGen(targetNode);
     markDirty();
     if (m_collabActive && !m_collabSuppressEmit) {
         if (m_currentLayer >= 0 && collabBefore) {
@@ -354,6 +418,7 @@ bool ReverieCore::mergeDown(int index)
         if (targetOpacity < 255 && m_currentLayer >= 0) {
             collabEmitLayerOp(CollabLayerOpacity, m_currentLayer, QString(), 1.0);
         }
+        if (!lower.uuid.isEmpty()) collabEmitLayerOp(CollabLayerRemove, -1, lower.uuid);
         if (!removedUuid.isEmpty()) {
             collabEmitLayerOp(CollabLayerRemove, -1, removedUuid);
         }
@@ -363,6 +428,7 @@ bool ReverieCore::mergeDown(int index)
 
 bool ReverieCore::moveLayer(int fromIndex, int toIndex)
 {
+    CollabLayerEdit edit(*this);
     if (fromIndex <= 0 || fromIndex >= m_layers.size()) {
         return false;  // background (index 0) is never moved
     }
@@ -417,6 +483,7 @@ bool ReverieCore::moveLayer(int fromIndex, int toIndex)
 
 bool ReverieCore::moveLayerAbove(int fromIndex, int aboveIndex)
 {
+    CollabLayerEdit edit(*this);
     if (fromIndex <= 0 || fromIndex >= m_layers.size()) {
         return false;  // background (index 0) is never moved
     }
@@ -440,6 +507,17 @@ bool ReverieCore::moveLayerAbove(int fromIndex, int aboveIndex)
     KisNodeSP node(src.node);
     if (!node || isAttachedMaskNode(node)) {
         return false;  // 蒙版不能脱离宿主单独移动
+    }
+
+    // A remove/add pair detaches descendants of a group. Move the whole tree
+    // relative to the top-level sibling, just like a drag in the layer panel.
+    if (m_collabActive) {
+        if (!m_document) return false;
+        KisNodeSP root = m_document->rootLayer();
+        if (!root) return false;
+        auto top = root->lastChild();
+        while (top && isAttachedMaskNode(top)) top = top->prevSibling();
+        return top == node || (top && moveLayersRelative({fromIndex}, indexOfNode(top.data()), true));
     }
 
     // aboveIndex == -1: move to the very top of the root.
@@ -501,6 +579,7 @@ bool ReverieCore::moveLayerToGroup(int fromIndex, int groupIndex)
 
 bool ReverieCore::moveLayersToGroup(const QVector<int> &fromIndices, int groupIndex)
 {
+    CollabLayerEdit edit(*this);
     if (groupIndex <= 0 || groupIndex >= m_layers.size() || !m_document) {
         return false;
     }
@@ -591,6 +670,7 @@ bool ReverieCore::moveLayersToGroup(const QVector<int> &fromIndices, int groupIn
 
 bool ReverieCore::moveLayersRelative(const QVector<int> &fromIndices, int targetIndex, bool placeAbove)
 {
+    CollabLayerEdit edit(*this);
     if (targetIndex < 0 || targetIndex >= m_layers.size() || !m_document) {
         return false;
     }
@@ -749,6 +829,7 @@ bool ReverieCore::moveLayerDown(int index)
 
 bool ReverieCore::moveLayerOut(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) return false;
     if (m_layers[index].depth <= 0 || m_layers[index].locked) return false;
     KisImageSP image = m_document;
@@ -797,6 +878,7 @@ bool ReverieCore::moveLayerOut(int index)
 
 bool ReverieCore::addMaskToLayer(int layerIndex, int maskType)
 {
+    CollabLayerEdit edit(*this);
     if (layerIndex <= 0 || layerIndex >= m_layers.size()) return false;
     if (m_collabActive && !m_collabSuppressEmit) {
         if (maskType != MaskTypeTransparency || !collabCanModifyLayerProps(layerIndex)) {
@@ -879,6 +961,7 @@ bool ReverieCore::addMaskToLayer(int layerIndex, int maskType)
 
 bool ReverieCore::removeMask(int layerIndex)
 {
+    CollabLayerEdit edit(*this);
     if (layerIndex <= 0 || layerIndex >= m_layers.size()) return false;
     if (m_liquifyTxnActive) {
         liquifyCancel();
@@ -1015,35 +1098,52 @@ bool ReverieCore::invertMask(int layerIndex)
     if (!dev) return false;
     if (maskLayerIdx >= 0 && !collabCanEditLayerIndex(maskLayerIdx)) return false;
 
-    const int iw = image->width();
-    const int ih = image->height();
+    const int pixelSize = int(dev->pixelSize());
+    if (pixelSize != 1 && pixelSize != 4) return false;
+    QRegion region(0, 0, image->width(), image->height());
+    if (m_infiniteCanvas) {
+        if (m_collabActive) {
+            // Existing clients exchange pixel patches, not a new default value.
+            // Include the host's out-of-frame tiles even if the mask is pristine.
+            const int host = indexOfNode(maskHostNode(KisNodeSP(maskNode)).data());
+            if (host > 0) {
+                int end = host + 1;
+                while (end < m_layers.size() && m_layers[end].depth > m_layers[host].depth) ++end;
+                for (int i = host; i < end; ++i) {
+                    if (m_layers[i].isGroup) continue;
+                    if (auto source = layerPaintDeviceFor(m_layers[i])) region += source->region().toQRegion();
+                }
+            }
+            region += dev->region().toQRegion();
+        } else {
+            region = dev->region().toQRegion();
+        }
+    }
     KisPaintDeviceSP collabBefore = (maskLayerIdx >= 0) ? collabSnapshotLayerBefore(maskLayerIdx) : KisPaintDeviceSP();
     KisTransaction txn(kundo2_i18n("Invert Mask"), dev);
-
-    const int pixelSize = dev->pixelSize();
-    if (pixelSize == 4) {
-        // RGBA8 / BGRA8 空间
-        QVector<quint8> bytes(size_t(iw) * ih * 4);
-        dev->readBytes(bytes.data(), 0, 0, iw, ih);
-        for (int i = 0; i < iw * ih; ++i) {
-            bytes[i * 4] = quint8(255 - bytes[i * 4]);
-            bytes[i * 4 + 1] = quint8(255 - bytes[i * 4 + 1]);
-            bytes[i * 4 + 2] = quint8(255 - bytes[i * 4 + 2]);
-            // Alpha 维持 255
-            bytes[i * 4 + 3] = 255;
+    auto invert = [pixelSize](quint8 *bytes, int count) {
+        if (pixelSize == 1) {
+            for (int i = 0; i < count; ++i) bytes[i] = quint8(255 - bytes[i]);
+        } else {
+            for (int i = 0; i < count; ++i, bytes += 4) {
+                for (int c = 0; c < 3; ++c) bytes[c] = quint8(255 - bytes[c]);
+                bytes[3] = 255;
+            }
         }
-        dev->writeBytes(bytes.constData(), 0, 0, iw, ih);
-    } else {
-        // 1-channel mask space: defaultPixel 也必须取反 (空白蒙版反转后全黑遮挡)
+    };
+    QVector<quint8> bytes;
+    reverie::sparse::forEachBlock(region, [&](const QRect &r) {
+        const int count = r.width() * r.height();
+        bytes.resize(count * pixelSize);
+        dev->readBytes(bytes.data(), r.x(), r.y(), r.width(), r.height());
+        invert(bytes.data(), count);
+        dev->writeBytes(bytes.constData(), r.x(), r.y(), r.width(), r.height());
+    });
+    // Only switch the implicit value once all reads of the old value are complete.
+    if (!m_collabActive && (pixelSize == 1 || m_infiniteCanvas)) {
         KoColor def = dev->defaultPixel();
-        *def.data() = quint8(255 - *def.data());
+        invert(def.data(), 1);
         dev->setDefaultPixel(def);
-        QVector<quint8> bytes(size_t(iw) * ih);
-        dev->readBytes(bytes.data(), 0, 0, iw, ih);
-        for (int i = 0; i < iw * ih; ++i) {
-            bytes[i] = quint8(255 - bytes[i]);
-        }
-        dev->writeBytes(bytes.constData(), 0, 0, iw, ih);
     }
     dev->setDirty();
     if (maskNode) bumpLayerThumbGen(maskNode);
@@ -1052,13 +1152,35 @@ bool ReverieCore::invertMask(int layerIndex)
     recompositeProjection();
     markDirty();
     if (collabBefore && maskLayerIdx >= 0) {
-        collabRecordLayerPixelEdit(maskLayerIdx, collabBefore, QRect(0, 0, iw, ih));
+        collabRecordLayerPixelEdit(maskLayerIdx, collabBefore, region.boundingRect());
     }
     return true;
 }
 
+// Apply coverage only to existing content. A black default mask must also
+// hide pixels in tiles where the mask itself has no allocated storage.
+static void applyMaskBlocks(KisPaintDeviceSP layer, KisPaintDeviceSP mask, const QRegion &region)
+{
+    QVector<quint8> layerBytes, maskBytes;
+    const int maskSize = int(mask->pixelSize());
+    reverie::sparse::forEachBlock(region, [&](const QRect &r) {
+        const int count = r.width() * r.height();
+        layerBytes.resize(count * 4);
+        maskBytes.resize(count * maskSize);
+        layer->readBytes(layerBytes.data(), r.x(), r.y(), r.width(), r.height());
+        mask->readBytes(maskBytes.data(), r.x(), r.y(), r.width(), r.height());
+        if (maskSize == 4) {
+            PixelAlpha::applyMaskModulation(layerBytes.data(), maskBytes.constData(), count);
+        } else {
+            PixelAlpha::applyMaskModulationA8(layerBytes.data(), maskBytes.constData(), count);
+        }
+        layer->writeBytes(layerBytes.constData(), r.x(), r.y(), r.width(), r.height());
+    });
+}
+
 bool ReverieCore::applyMask(int layerIndex)
 {
+    CollabLayerEdit edit(*this);
     if (layerIndex <= 0 || layerIndex >= m_layers.size()) return false;
     if (m_liquifyTxnActive) {
         liquifyCancel();
@@ -1103,7 +1225,7 @@ bool ReverieCore::applyMask(int layerIndex)
 
     if (!maskNode || !parentLayer || !maskNode->parent()) return false;
     KisPaintLayer *paintLayer = dynamic_cast<KisPaintLayer *>(parentLayer.data());
-    if (!paintLayer) return false;
+    if (!paintLayer || reverie::vectorInk(paintLayer)) return false;
 
     KisPaintDeviceSP layerDev = paintLayer->paintDevice();
     KisPaintDeviceSP maskDev;
@@ -1114,8 +1236,9 @@ bool ReverieCore::applyMask(int layerIndex)
     }
     if (!layerDev || !maskDev) return false;
 
-    const int iw = image->width();
-    const int ih = image->height();
+    if (layerDev->pixelSize() != 4 || (maskDev->pixelSize() != 1 && maskDev->pixelSize() != 4)) return false;
+    const auto region = m_infiniteCanvas ? layerDev->region().toQRegion()
+                                         : QRegion(0, 0, image->width(), image->height());
     const int hostIdx = indexOfNode(parentLayer.data());
     const int maskIdx = indexOfNode(maskNode.data());
     if (m_collabActive && (!collabCanEditLayerIndex(hostIdx) || (maskIdx >= 0 && !collabCanEditLayerIndex(maskIdx)))) {
@@ -1127,26 +1250,7 @@ bool ReverieCore::applyMask(int layerIndex)
     beginUndoMacro(QStringLiteral("应用蒙版"));
 
     KisTransaction txn(kundo2_i18n("Apply Mask"), layerDev);
-    QVector<quint8> layerBytes(size_t(iw) * ih * 4);
-    layerDev->readBytes(layerBytes.data(), 0, 0, iw, ih);
-
-    if (maskDev->pixelSize() == 4) {
-        QVector<quint8> maskBytes(size_t(iw) * ih * 4);
-        maskDev->readBytes(maskBytes.data(), 0, 0, iw, ih);
-        PixelAlpha::applyMaskModulation(layerBytes.data(), maskBytes.constData(), size_t(iw) * ih);
-    } else {
-        QVector<quint8> maskBytes(size_t(iw) * ih);
-        maskDev->readBytes(maskBytes.data(), 0, 0, iw, ih);
-        for (int i = 0; i < iw * ih; ++i) {
-            quint8 mVal = maskBytes[i];
-            if (mVal == 255) continue;
-            int alphaIdx = i * 4 + 3;
-            quint8 a = layerBytes[alphaIdx];
-            if (a == 0) continue;
-            layerBytes[alphaIdx] = quint8((int(a) * int(mVal)) / 255);
-        }
-    }
-    layerDev->writeBytes(layerBytes.constData(), 0, 0, iw, ih);
+    applyMaskBlocks(layerDev, maskDev, region);
     layerDev->setDirty();
     bumpLayerThumbGen(parentLayer.data());
     finishPixelTransaction(txn);
@@ -1161,7 +1265,7 @@ bool ReverieCore::applyMask(int layerIndex)
     markDirty();
     if (m_collabActive && !m_collabSuppressEmit) {
         if (newIdx >= 0 && collabBefore) {
-            collabRecordLayerPixelEdit(newIdx, collabBefore, QRect(0, 0, iw, ih));
+            collabRecordLayerPixelEdit(newIdx, collabBefore, region.boundingRect());
         }
         if (!maskUuid.isEmpty()) {
             collabEmitLayerOp(CollabLayerRemove, -1, maskUuid);
@@ -1172,6 +1276,7 @@ bool ReverieCore::applyMask(int layerIndex)
 
 bool ReverieCore::rasterizeLayer(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) return false;
     KisImageSP image = m_document;
     if (!image) return false;
@@ -1203,7 +1308,16 @@ bool ReverieCore::rasterizeLayer(int index)
         return rasterizeLayerStroke(index);
     }
 
+    if (m_layers[index].nodeType == NodeTypeVector) {
+        if (!node->isEditable(false) || m_collabActive) return false;
+        // The cache already holds the exact pixels. Keep the same node, including child masks.
+        pushUndoCommand(makeVectorRasterizeCommand(node));
+        syncLayersFromImage();
+        markDirty();
+        return true;
+    }
     if (m_layers[index].nodeType == NodeTypeAdjustment) {
+        if (hasVectorLayers()) return false;
         const int iw = image->width();
         const int ih = image->height();
         const QRect fullRect(0, 0, iw, ih);
@@ -1327,7 +1441,24 @@ bool ReverieCore::rasterizeLayer(int index)
         while (groupEnd < m_layers.size() && m_layers[groupEnd].depth > rootDepth) {
             ++groupEnd;
         }
-        if (hasSpecialCompositeLayer(index + 1, groupEnd)) {
+        if (m_infiniteCanvas) {
+            // Composite the children's pixels independently of the group's
+            // visibility and opacity. These stay on the replacement layer.
+            const auto parts = infiniteLayerRegion(index + 1, groupEnd);
+            dev = new KisPaintDevice(image->colorSpace());
+            reverie::sparse::forEachBlock(parts, [&](const QRect &part) {
+                compositeLayersRange(dev, index + 1, groupEnd, part);
+            });
+            for (int i = index + 1; i < groupEnd; ++i) {
+                const auto &child = m_layers[i];
+                if (child.depth != rootDepth + 1 || !child.visible ||
+                    child.nodeType != NodeTypeTransparencyMask) continue;
+                auto mask = layerPaintDeviceFor(child);
+                if (!mask || (mask->pixelSize() != 1 && mask->pixelSize() != 4)) return false;
+                applyMaskBlocks(dev, mask, parts);
+                break;
+            }
+        } else if (hasSpecialCompositeLayer(index + 1, groupEnd)) {
             const QRect fullRect(0, 0, image->width(), image->height());
             KisPaintDeviceSP compDev(new KisPaintDevice(image->colorSpace()));
             compDev->clear(fullRect);
@@ -1338,7 +1469,11 @@ bool ReverieCore::rasterizeLayer(int index)
     if (!dev) {
         dev = layerPaintDeviceFor(m_layers[index]);
     }
-    if (dev) {
+    if (m_infiniteCanvas) {
+        if (!dev) return false;
+        const auto parts = dev->region().toQRegion();
+        if (!parts.isEmpty()) reverie::sparse::copyToEmpty(dev, paintLayer->paintDevice(), parts);
+    } else if (dev) {
         const QRect ext = dev->exactBounds();
         if (!ext.isEmpty()) {
             KisPainter::copyAreaOptimized(ext.topLeft(), dev, paintLayer->paintDevice(), ext);

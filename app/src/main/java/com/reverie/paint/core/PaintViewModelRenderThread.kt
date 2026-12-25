@@ -8,56 +8,38 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PerformanceHintManager
+import androidx.annotation.RequiresApi
 import com.reverie.paint.model.*
+import com.reverie.paint.core.brushstore.ControlId
 import kotlinx.coroutines.delay
 import com.reverie.paint.core.PaintViewModel.RenderedFrontier
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
+/** MainActivity supplies the application context before calling this, including on recreation. */
 internal fun PaintViewModel.initPerformanceHintSession() {
-    if (adpfDisabled || DeviceInfo.isHuaweiOrHonor) {
-        return
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isAppContextReady() && renderThreadTid > 0 && performanceHintSession == null) {
-        try {
-            val phm = appContext.getSystemService(android.os.PerformanceHintManager::class.java)
-            if (phm != null) {
-                val targetNanos = 8_333_333L // 120Hz frame budget target
-                performanceHintSession = phm.createHintSession(intArrayOf(renderThreadTid), targetNanos)
-                android.util.Log.i("PaintViewModel", "ADPF PerformanceHintSession created for tid $renderThreadTid (target=${targetNanos}ns)")
+    if (!isAppContextReady()) return
+    renderHandler?.post {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || DeviceInfo.isHuaweiOrHonor) return@post
+        renderHints.start {
+            val tid = android.os.Process.myTid()
+            val manager = appContext.getSystemService(PerformanceHintManager::class.java)
+            val session = manager?.createHintSession(intArrayOf(tid), 8_333_333L) // 120 Hz target
+            if (session == null) {
+                android.util.Log.i("PaintViewModel", "ADPF unavailable for render thread $tid")
+                return@start null
             }
-        } catch (t: Throwable) {
-            adpfDisabled = true
-            android.util.Log.w("PaintViewModel", "ADPF PerformanceHintSession init failed, disabling ADPF: ${t.message}")
+            android.util.Log.i("PaintViewModel", "ADPF session created for render thread $tid")
+            AndroidHintSession(session)
         }
     }
 }
 
-internal fun PaintViewModel.reportRenderWorkDuration(durationNanos: Long) {
-    if (adpfDisabled || DeviceInfo.isHuaweiOrHonor || durationNanos <= 0L) {
-        return
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (performanceHintSession == null) {
-            initPerformanceHintSession()
-        }
-        try {
-            (performanceHintSession as? android.os.PerformanceHintManager.Session)?.reportActualWorkDuration(durationNanos)
-        } catch (t: Throwable) {
-            adpfDisabled = true
-            closePerformanceHintSession()
-            android.util.Log.w("PaintViewModel", "ADPF reportActualWorkDuration failed, disabling ADPF: ${t.message}")
-        }
-    }
-}
-
-internal fun PaintViewModel.closePerformanceHintSession() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        try {
-            (performanceHintSession as? android.os.PerformanceHintManager.Session)?.close()
-        } catch (_: Throwable) {}
-        performanceHintSession = null
-    }
+@RequiresApi(Build.VERSION_CODES.S)
+private class AndroidHintSession(private val session: PerformanceHintManager.Session) : RenderPerformanceHints.Session {
+    override fun reportActualWorkDuration(durationNanos: Long) = session.reportActualWorkDuration(durationNanos)
+    override fun close() = session.close()
 }
 
 internal fun PaintViewModel.startRenderThread() {
@@ -68,7 +50,6 @@ internal fun PaintViewModel.startRenderThread() {
     // Ensure priority is set to URGENT_DISPLAY and bind affinity to performance cores
     val h = renderHandler
     h?.post {
-        renderThreadTid = android.os.Process.myTid()
         android.os.Process.setThreadPriority(
             android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY
         )
@@ -79,7 +60,6 @@ internal fun PaintViewModel.startRenderThread() {
         } catch (t: Throwable) {
             android.util.Log.w("PaintViewModel", "Failed to bind render thread affinity: ${t.message}")
         }
-        initPerformanceHintSession()
     }
 }
 
@@ -94,6 +74,17 @@ internal fun PaintViewModel.runCore(
     after: (() -> Unit)? = null,
     op: () -> Unit,
 ) {
+    liveBrushUpdates.seal()
+    enqueueCore(render, after, op)
+}
+
+internal fun PaintViewModel.enqueueLiveBrushUpdate(id: ControlId, value: Double) {
+    if (renderHandler == null) return
+    val task = liveBrushUpdates.offer(id, value) ?: return
+    enqueueCore(false, null, task)
+}
+
+private fun PaintViewModel.enqueueCore(render: Boolean, after: (() -> Unit)?, op: () -> Unit) {
     val h = renderHandler ?: run {
         if (after != null) mainHandler.post { after() }
         return
@@ -123,6 +114,7 @@ internal fun PaintViewModel.runLayerCore(
         if (after != null) mainHandler.post { after() }
         return
     }
+    liveBrushUpdates.seal()
     pendingLayerStructureOps.incrementAndGet()
     pendingCoreOps.incrementAndGet()
     h.post {
@@ -215,6 +207,7 @@ internal fun PaintViewModel.queueStrokeMove(
         }
     }
     if (!strokeBatchQueued) {
+        liveBrushUpdates.seal()
         strokeBatchQueued = true
         pendingCoreOps.incrementAndGet()
         h.post(strokeBatchRunnable) // 预建 Runnable 直接投递, 每样本零分配
@@ -736,6 +729,7 @@ internal fun PaintViewModel.syncLayersFromNative() {
         } else {
             val mapped = page.layers.map(LayerSnapshotProbe::toUiState)
             layers = enrichLayersWithCollabMeta(mapped)
+            syncReferenceSampling(mapped.firstOrNull { it.isReference }?.id ?: 0L)
             syncNewCompLayers()
         }
     } else {

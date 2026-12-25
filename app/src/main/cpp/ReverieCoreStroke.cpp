@@ -181,9 +181,12 @@ void ReverieCore::ParallelStrokeJobsExecutor::clearPendingJobs()
 
 void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX, qreal tiltY, qreal rotation, qreal timeSeconds)
 {
+    if (m_infiniteCanvas && (x < -131072 || y < -131072 || x >= 131072 || y >= 131072)) return;
     if (!m_document || std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
         return;
     }
+    if (m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
+        m_layers[m_currentLayer].nodeType == NodeTypeVector) return;
     if (m_collabActive && !collabCanEditCurrentLayer()) {
         return;
     }
@@ -277,6 +280,7 @@ void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX
 
 bool ReverieCore::touchStrokeMove(qreal x, qreal y, qreal pressure, qreal tiltX, qreal tiltY, qreal rotation, qreal timeSeconds, bool allowTimeFlush)
 {
+    if (m_infiniteCanvas && (x < -131072 || y < -131072 || x >= 131072 || y >= 131072)) return false;
     if (!m_drawing || !m_strokeBatchOpen || std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
         return false;
     }
@@ -765,7 +769,7 @@ void ReverieCore::touchStrokeEnd()
             gc.end();
             const int strokeMargin = strokeLayerMargin();
             const QRect dirtyR = ext.adjusted(-strokeMargin, -strokeMargin, strokeMargin, strokeMargin);
-            collabCommittedDirty = dirtyR.intersected(QRect(0, 0, m_docWidth, m_docHeight));
+            collabCommittedDirty = dirtyR.intersected(paintingBounds());
             markCommittedStrokeDirty(dirtyR);
             committedTempTarget = true;
             bumpLayerThumbGen(curNode);
@@ -815,8 +819,7 @@ void ReverieCore::touchStrokeEnd()
     if (endDev && m_document && !committedTempTarget) {
         const int margin = qMax(int(m_brushSize * 2.0), 32) + 16 + strokeLayerMargin();
         const QRect totalDirty = m_accumulatedStrokeBounds.toAlignedRect().adjusted(
-            -margin, -margin, margin, margin).intersected(
-            QRect(0, 0, m_document->width(), m_document->height()));
+            -margin, -margin, margin, margin).intersected(paintingBounds());
         if (!totalDirty.isEmpty()) {
             collabCommittedDirty = totalDirty;
             markCommittedStrokeDirty(totalDirty);
@@ -831,7 +834,7 @@ void ReverieCore::touchStrokeEnd()
     m_mirrorStrokeSeq = 0;
     m_mirrorLiveStarted = false;
     m_drawing = false;
-    invalidateCurrentFrameThumbs();
+    invalidateCurrentFrameThumbs(curNode);
 }
 
 void ReverieCore::touchStrokeCancel()
@@ -902,6 +905,7 @@ void ReverieCore::touchStrokeCancel()
         }
     }
     if (!cancelTempDirty.isEmpty() || cancelReverted) {
+        invalidateCurrentFrameThumbs(curNode);
         recompositeProjection();
         markDirty();
     }
@@ -1446,8 +1450,7 @@ bool ReverieCore::flushStrokeBatch()
         if (m_currentLayer >= 0 && m_currentLayer < m_layers.size() && m_layers[m_currentLayer].isStrokeLayer) {
             tw += m_layers[m_currentLayer].strokeSize + 4;
         }
-        const QRect tr = QRect(int(p.x()) - tw, int(p.y()) - tw, 2 * tw, 2 * tw).intersected(
-            QRect(0, 0, m_docWidth, m_docHeight));
+        const QRect tr = QRect(int(p.x()) - tw, int(p.y()) - tw, 2 * tw, 2 * tw).intersected(paintingBounds());
         markStrokeDirty(strokeDirty.isNull() ? tr : strokeDirty);
         bumpLayerThumbGen(m_layers[m_currentLayer].node);
         m_strokeCarryCount = 1;
@@ -1744,7 +1747,7 @@ bool ReverieCore::flushStrokeBatch()
         const bool strokeLayer = m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
                                  m_layers[m_currentLayer].isStrokeLayer;
         const int extra = strokeLayer ? m_layers[m_currentLayer].strokeSize + 4 : 0;
-        const QRect docRect(0, 0, m_docWidth, m_docHeight);
+        const QRect docRect = paintingBounds();
         for (int i = 0; i < batchDirty.count; ++i) {
             const reverie::DirtyRect &d = batchDirty.rects[i];
             const QRect r = QRect(d.x, d.y, d.w, d.h).adjusted(-extra, -extra, extra, extra).intersected(docRect);
@@ -1937,6 +1940,10 @@ void ReverieCore::setUndoLimit(int limit)
 
 void ReverieCore::beginUndoMacro(const QString &text)
 {
+    if (m_collabActive) {
+        collabBeginLayerEdit(true);
+        return;
+    }
     if (m_document && m_document->undoAdapter() && m_undoCaptureEnabled) {
         QString macroName = text.isEmpty() ? QStringLiteral("Stroke") : text;
         m_document->undoAdapter()->beginMacro(kundo2_i18n(macroName.toUtf8().constData()));
@@ -1946,6 +1953,10 @@ void ReverieCore::beginUndoMacro(const QString &text)
 
 void ReverieCore::endUndoMacro()
 {
+    if (m_collabActive) {
+        collabEndLayerEdit();
+        return;
+    }
     if (m_document && m_document->undoAdapter() && m_macroDepth > 0) {
         m_document->undoAdapter()->endMacro();
         m_macroDepth--;
@@ -2023,6 +2034,7 @@ QString ReverieCore::redoText() const
 
 void ReverieCore::prepareHistoryReplay()
 {
+    cancelVectorPreview();
     if (m_pluginStrokeOpen) {
         pluginStrokeCancel();
     }
@@ -2199,7 +2211,7 @@ void ReverieCore::undo()
         // 在 24MP 工程上是白花的秒级开销 (issue #139)。
         markProjectionDirty();
         bumpThumbGensForVisibilityChange(oldVisibilities);
-    } else if (!updateRect.isEmpty() && !structureChanged) {
+    } else if (!m_infiniteCanvas && !updateRect.isEmpty() && !structureChanged) {
         const QRect r = updateRect.intersected(QRect(0, 0, m_docWidth, m_docHeight));
         invalidateStaticUnderlayRect(r);
         markRegionDirty(r);
@@ -2207,6 +2219,8 @@ void ReverieCore::undo()
             ++it->gen;
         }
     } else {
+        // Krita clips sigImageUpdated to the initial image. A stroke can span
+        // both sides of that edge, so invalidate all visible tiles on replay.
         markDirty();
     }
     perf.phase("dirty");
@@ -2323,7 +2337,7 @@ void ReverieCore::redo()
         // 在 24MP 工程上是白花的秒级开销 (issue #139)。
         markProjectionDirty();
         bumpThumbGensForVisibilityChange(oldVisibilities);
-    } else if (!updateRect.isEmpty() && !structureChanged) {
+    } else if (!m_infiniteCanvas && !updateRect.isEmpty() && !structureChanged) {
         const QRect r = updateRect.intersected(QRect(0, 0, m_docWidth, m_docHeight));
         invalidateStaticUnderlayRect(r);
         markRegionDirty(r);
@@ -2331,6 +2345,8 @@ void ReverieCore::redo()
             ++it->gen;
         }
     } else {
+        // Krita clips sigImageUpdated to the initial image. A stroke can span
+        // both sides of that edge, so invalidate all visible tiles on replay.
         markDirty();
     }
     perf.phase("dirty");
@@ -2442,8 +2458,7 @@ bool ReverieCore::strokeAirbrushTick()
         }
         if (m_currentLayer >= 0 && m_currentLayer < m_layers.size() && m_layers[m_currentLayer].isStrokeLayer) {
             const int extra = m_layers[m_currentLayer].strokeSize + 4;
-            tickDirty = tickDirty.adjusted(-extra, -extra, extra, extra).intersected(
-                QRect(0, 0, m_docWidth, m_docHeight));
+            tickDirty = tickDirty.adjusted(-extra, -extra, extra, extra).intersected(paintingBounds());
         }
         markStrokeDirty(tickDirty);
     }
@@ -2575,6 +2590,7 @@ void ReverieCore::commitStashedStrokePatch()
         }
         delete m_openRestoreTransaction;
         m_openRestoreTransaction = nullptr;
+        invalidateCurrentFrameThumbs();
     }
     if (m_openRestoreBeforeDev) {
         collabRecordLayerPixelEdit(m_currentLayer, m_openRestoreBeforeDev, m_strokeStash.bounds);
@@ -3081,7 +3097,7 @@ int ReverieCore::pluginStrokeDab(const float *coords, int arrayLen, int count)
         const bool strokeLayer = m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
                                  m_layers[m_currentLayer].isStrokeLayer;
         const int extra = strokeLayer ? (m_layers[m_currentLayer].strokeSize + 4) : 0;
-        const QRect docRect(0, 0, m_docWidth, m_docHeight);
+        const QRect docRect = paintingBounds();
         m_liquifyProjectionClean = false;
         for (int i = 0; i < batchDirty.count; ++i) {
             const reverie::DirtyRect &d = batchDirty.rects[i];
@@ -3184,7 +3200,7 @@ int ReverieCore::pluginStrokeEnd()
     const int margin = qMax(int(m_brushSize * 2.0), 32) + 16 + strokeLayerMargin();
     const QRect totalDirty = m_pluginBounds.toAlignedRect()
                                  .adjusted(-margin, -margin, margin, margin)
-                                 .intersected(QRect(0, 0, m_document->width(), m_document->height()));
+                                 .intersected(paintingBounds());
     if (!totalDirty.isEmpty()) {
         markStrokeDirty(totalDirty);
         if (m_staticUnderlayTop > 0 && m_currentLayer < m_staticUnderlayTop) {

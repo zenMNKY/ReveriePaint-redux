@@ -5,14 +5,19 @@
 package com.reverie.paint.ui.painting
 
 import com.reverie.paint.ui.painting.canvas.activeTouchView
+import com.reverie.paint.ui.painting.canvas.abortAndClearRealInk
+import com.reverie.paint.model.CanvasFit
+import com.reverie.paint.model.InfiniteCanvasViewport
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.LayerPanelRoute
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.ui.painting.workspace.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,13 +37,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.ContentScale
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
@@ -57,6 +61,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,7 +70,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +83,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,16 +91,12 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -103,31 +104,23 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
 import com.reverie.paint.core.topBarAtEnd
 import com.reverie.paint.core.*
 import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
+import com.reverie.paint.model.InfiniteTileWindow
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.painting.animation.AnimationTimelinePanel
 import com.reverie.paint.ui.painting.animation.ShiftTraceCapsule
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.ui.theme.Motion
-import kotlin.math.min
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.brush.BrushPanel
 import com.reverie.paint.ui.painting.brush.BrushStudioPage
@@ -170,6 +163,9 @@ import com.reverie.paint.ui.painting.panels.*
 import com.reverie.paint.ui.components.transition.paintingChromeEntrance
 import com.reverie.paint.ui.components.transition.rememberChromeEntranceProgress
 import com.reverie.paint.ui.painting.canvas.animateFitCanvas
+import com.reverie.paint.ui.painting.canvas.cancelCanvasTransformAnimators
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 private class FillDiffusionWave(
     val id: Long,
@@ -210,6 +206,27 @@ fun PaintingPage(
     val panYState = remember { mutableFloatStateOf(0f) }
     var panY by panYState
     var fitScale by remember { mutableFloatStateOf(1f) }
+
+    fun setCenteredTransform(newZoom: Float = zoom, newRotation: Float = rotation, newFit: Float = fitScale) {
+        if (!vm.isInfiniteCanvas) {
+            zoom = newZoom
+            rotation = newRotation
+            return
+        }
+        val next = InfiniteCanvasViewport.centered(zoom, rotation, panX, panY, fitScale, newZoom, newRotation, newFit)
+        vm.activeTouchView?.cancelCanvasTransformAnimators()
+        panX = next.panX
+        panY = next.panY
+        zoom = next.zoom
+        rotation = next.rotation
+    }
+
+    fun stepZoom(increase: Boolean) {
+        val requested = if (increase) zoom * 1.2f else zoom / 1.2f
+        if (vm.isInfiniteCanvas) setCenteredTransform(newZoom = requested)
+        else zoom = if (increase) requested.coerceAtMost(16f) else requested.coerceAtLeast(0.1f)
+    }
+
     var canvasTouchView by remember { mutableStateOf<com.reverie.paint.ui.painting.canvas.CanvasTouchView?>(null) }
 
     var canvasW by remember { mutableStateOf(1) }
@@ -254,6 +271,31 @@ fun PaintingPage(
         revealed = chromeEntered,
         delayMs = 85,
     )
+
+    // 仅在需要引导时等待错峰入场结束，避免逐帧重组绘画页或在离开后弹出。
+    var onboardingReady by remember { mutableStateOf(false) }
+    if (vm.onboardingActive && !onboardingReady && chromeEntered && vm.currentPage == Page.PAINTING) {
+        val systemBars = WindowInsets.systemBars
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        LaunchedEffect(vm, systemBars, density, direction) {
+            snapshotFlow {
+                topBarEntrance.value == 1f && toolRailEntrance.value == 1f && sliderRailEntrance.value == 1f
+            }.first { it }
+            // 即使关闭应用动画，沉浸模式仍可能稍后才生效。分屏下系统栏可以一直保留。
+            val multiWindow = android.os.Build.VERSION.SDK_INT >= 24 && vm.windowActivity?.isInMultiWindowMode == true
+            if (!multiWindow) {
+                withTimeoutOrNull(2_000L) {
+                    snapshotFlow {
+                        systemBars.getTop(density) == 0 && systemBars.getBottom(density) == 0 &&
+                            systemBars.getLeft(density, direction) == 0 && systemBars.getRight(density, direction) == 0
+                    }.first { it }
+                }
+            }
+            awaitOnboardingToolRail(vm.panelOcclusion)
+            onboardingReady = true
+        }
+    }
 
     // Auto-hide action toast 1.0s after trigger
     LaunchedEffect(vm.actionToastRevision) {
@@ -343,22 +385,31 @@ fun PaintingPage(
         vm.collab.pendingPingAtViewportCenter = false
     }
 
+    val studioMode = vm.workspaceMode == WorkspaceMode.STUDIO && !vm.onboardingActive
+    val studioHost = remember { StudioHost() }
+    LaunchedEffect(vm, studioMode, vm.anim.enabled) {
+        if (studioMode) vm.applyDocumentWorkspace()
+    }
+    androidx.compose.runtime.DisposableEffect(vm, studioMode) {
+        vm.studioQuickActive = studioMode
+        onDispose {
+            if (studioMode) vm.workspaceWindows = vm.workspaceWindows.dismissTemporaryColor()
+            vm.studioQuickActive = false
+        }
+    }
     var brushPanelOpen by remember { mutableStateOf(false) }
-    var layerPanelOpen by remember { mutableStateOf(false) }
+    var layerRoute by remember { mutableStateOf<LayerPanelRoute>(LayerPanelRoute.Closed) }
+    val layerPanelOpen = layerRoute.showsPopup(studioMode)
+    val detailId = (layerRoute as? LayerPanelRoute.Detail)?.pendingId
+    val filters = layerRoute as? LayerPanelRoute.Filters
     // 同画布会话保留图层列表滚动位置 (切换图层设置/混合模式/滤镜子页及开关面板后不回顶)
     val layerListState = rememberLazyListState()
     // 图层面板未钉住且在滤镜调节页 (无遮罩, 画布可落笔) 时由 LayerPanel 回报。
     var layerPanelPassThrough by remember { mutableStateOf(false) }
-    var targetFilterLayers by remember { mutableStateOf<List<Int>?>(null) }
-    var targetLayerDetailId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(layerPanelOpen) {
-        vm.layerPanelOpen = layerPanelOpen
-        if (layerPanelOpen) {
-            vm.refreshLayerThumbs(force = true)
-        } else {
-            targetFilterLayers = null
-            targetLayerDetailId = null
-        }
+    val studioLayers = studioMode && vm.studioLayout.visible(DockItem.LAYERS) && !isZenMode
+    LaunchedEffect(layerPanelOpen, studioLayers) {
+        vm.layerPanelOpen = layerPanelOpen || studioLayers
+        if (vm.layerPanelOpen) vm.refreshLayerThumbs(force = true)
     }
     // 快捷图层小窗 (常驻浮窗) 打开时也要立即取一遍缩略图, 否则小窗会停在空白格子上
     LaunchedEffect(vm.quickLayerWindowOpen) {
@@ -372,8 +423,24 @@ fun PaintingPage(
     LaunchedEffect(drawingGuidePanelOpen) {
         vm.drawingGuidePanelOpen = drawingGuidePanelOpen
     }
-    // 快捷键打开滤镜页时预选的滤镜分类 id (LayerPanel → FiltersPage)
-    var filterCategoryHint by remember { mutableStateOf<String?>(null) }
+    // Routes from quick windows, plugins and commands focus existing tabs. Deep links to
+    // layer details/filters retain their temporary modal host and its back-stack behavior.
+    if (studioMode) {
+        LaunchedEffect(brushPanelOpen, layerRoute, colorPanelOpen) {
+            if (brushPanelOpen) {
+                vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.BRUSH))
+                brushPanelOpen = false
+            }
+            if (colorPanelOpen) {
+                vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.COLOR))
+                colorPanelOpen = false
+            }
+            if (layerRoute == LayerPanelRoute.Layers) {
+                vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.LAYERS))
+                layerRoute = LayerPanelRoute.Closed
+            }
+        }
+    }
     val recentFilter = remember(vm.documentTasks) { RecentFilter() }
     var reuseFilter by remember(vm.documentTasks) { mutableStateOf(false) }
     var activeFilterSession by remember(vm.documentTasks) { mutableStateOf<FilterSession?>(null) }
@@ -419,6 +486,24 @@ fun PaintingPage(
     // 快捷键触发的视口/面板命令 (VM 不持有视口状态, 只发一次性命令 token)
     LaunchedEffect(vm.uiCommandTick) {
         val cmd = vm.pendingUiCommand ?: return@LaunchedEffect
+        if (studioMode) {
+            val panel = when (cmd) {
+                "toggle_brush_panel" -> DockItem.BRUSH
+                "toggle_layer_panel" -> DockItem.LAYERS
+                "toggle_color_panel" -> DockItem.COLOR
+                else -> null
+            }
+            if (panel != null) {
+                val layout = vm.studioLayout
+                if (panel == DockItem.LAYERS && layerPanelOpen) {
+                    layerRoute = LayerPanelRoute.Closed
+                } else {
+                    vm.setStudioWorkspace(if (layout.visible(panel)) layout.hide(panel) else layout.focus(panel))
+                }
+                vm.consumeUiCommand()
+                return@LaunchedEffect
+            }
+        }
         val viewportStep = com.reverie.paint.model.CanvasViewportStep.fromCommand(cmd)
         if (viewportStep != null) {
             val view = canvasTouchView
@@ -430,6 +515,7 @@ fun PaintingPage(
                 else -> viewportStep.apply(
                     view.canvasZoom, view.canvasRotation,
                     view.canvasPanX, view.canvasPanY, locked = false,
+                    minimumZoom = CanvasFit.minimumZoom(vm.isInfiniteCanvas, view.canvasFitScale),
                 )?.let { next ->
                     // 通过现有入口取消复位/吸附动画，避免下一帧又被旧动画覆盖。
                     // 它会经 onTransform 回写 zoom/rotation/panX/panY, 无需在此重复赋值。
@@ -443,20 +529,21 @@ fun PaintingPage(
         when (cmd) {
             "shortcut_zoom_changed" -> flashIndicator()
             "rotate_cw" -> {
-                rotation = (rotation + 90f) % 360f
+                setCenteredTransform(newRotation = (rotation + 90f) % 360f)
                 flashIndicator()
             }
             "rotate_ccw_90" -> {
-                rotation = (rotation - 90f + 360f) % 360f
+                setCenteredTransform(newRotation = (rotation - 90f + 360f) % 360f)
                 flashIndicator()
             }
             "rotate_reset" -> {
-                rotation = 0f
+                setCenteredTransform(newRotation = 0f)
                 flashIndicator()
             }
             // 100% 缩放：只改倍率，保留当前旋转与中心
             "zoom_100" -> {
-                zoom = 1f
+                val target = if (vm.isInfiniteCanvas) InfiniteCanvasViewport.pixelZoom(fitScale) else 1f
+                setCenteredTransform(newZoom = target)
                 flashIndicator()
             }
             // ---- 面板开关 (快捷键目录 PANELS) ----
@@ -464,7 +551,7 @@ fun PaintingPage(
                 if (brushPanelOpen) {
                     brushPanelOpen = false
                 } else {
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerPanelOpen = false
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerRoute = LayerPanelRoute.Closed
                     if (!vm.isColorPanelPinned) colorPanelOpen = false
                     settingsPanelOpen = false
                     brushPanelOpen = true
@@ -472,13 +559,12 @@ fun PaintingPage(
             }
             "toggle_layer_panel" -> {
                 if (layerPanelOpen) {
-                    layerPanelOpen = false
+                    layerRoute = LayerPanelRoute.Closed
                 } else {
                     if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) brushPanelOpen = false
                     if (!vm.isColorPanelPinned) colorPanelOpen = false
                     settingsPanelOpen = false
-                    targetFilterLayers = null
-                    layerPanelOpen = true
+                    layerRoute = LayerPanelRoute.Layers
                 }
             }
             "toggle_color_panel" -> {
@@ -486,7 +572,7 @@ fun PaintingPage(
                     colorPanelOpen = false
                 } else {
                     if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) brushPanelOpen = false
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerPanelOpen = false
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerRoute = LayerPanelRoute.Closed
                     settingsPanelOpen = false
                     colorPanelOpen = true
                 }
@@ -497,7 +583,7 @@ fun PaintingPage(
                 } else {
                     if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) brushPanelOpen = false
                     if (!vm.isColorPanelPinned) colorPanelOpen = false
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerPanelOpen = false
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerRoute = LayerPanelRoute.Closed
                     settingsPanelOpen = true
                 }
             }
@@ -573,8 +659,7 @@ fun PaintingPage(
                             controller.commit()
                         } else {
                             settingsPanelOpen = false
-                            layerPanelOpen = false
-                            targetFilterLayers = null
+                            layerRoute = LayerPanelRoute.Closed
                             vm.isLayerPanelPinned = false
                             vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             reuseFilter = reuse
@@ -582,9 +667,7 @@ fun PaintingPage(
                         }
                     } else if (category) {
                         settingsPanelOpen = false
-                        targetFilterLayers = targets
-                        filterCategoryHint = cmd.removePrefix("open_filter:")
-                        layerPanelOpen = true
+                        layerRoute = LayerPanelRoute.Filters(targets, cmd.removePrefix("open_filter:"))
                         if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                             vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                         }
@@ -623,6 +706,8 @@ fun PaintingPage(
     }
     val commitTransform: () -> Unit = {
         if (tfState.active) {
+            // Done keeps guide edits even when unchanged pixels only need preview cancellation.
+            vm.transformSession.commitSymmetryAxis()
             val isCopyOnly = vm.transformSession.copyOnly
             val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
             when (effectiveMode) {
@@ -661,9 +746,7 @@ fun PaintingPage(
                 else -> {
                     val rad = Math.toRadians(tfState.rotation.toDouble())
                     val c = tfState.bounds.center
-                    if (tfState.rotation != 0f || tfState.scaleX != 1f || tfState.scaleY != 1f || tfState.tx != 0f ||
-                        tfState.ty != 0f || isCopyOnly
-                    ) {
+                    if (vm.transformSession.needsAffineCommit(tfState)) {
                         vm.applyTransform(
                             tfState.scaleX.toDouble(),
                             tfState.scaleY.toDouble(),
@@ -691,6 +774,7 @@ fun PaintingPage(
 
     val cancelTransform: () -> Unit = {
         if (tfState.active) {
+            vm.drawingGuide = vm.transformSession.cancelSymmetryAxis(vm.drawingGuide)
             vm.cancelTransformPreview()
             tfState.active = false
             if (vm.transformSession.importPending) {
@@ -766,7 +850,31 @@ fun PaintingPage(
         }
     }
 
-    val handleColorDrop: (Offset) -> Unit = { dropScreenPos ->
+    val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+    val scaledDensity = remember(currentDensity, vm.paintingUiScale) {
+        androidx.compose.ui.unit.Density(
+            density = currentDensity.density * vm.paintingUiScale,
+            fontScale = currentDensity.fontScale * vm.paintingUiScale
+        )
+    }
+
+    val studio = if (studioMode && !isZenMode && filterController == null && !vm.isCanvasAdjustActive) {
+        studioFrame(vm, studioHost, scaledDensity)
+    } else null
+    val canvasBounds = Modifier.studioCanvas(studio)
+    val hideStudioCanvas = studio?.canvasVisible == false
+    LaunchedEffect(hideStudioCanvas) {
+        if (hideStudioCanvas) {
+            canvasTouchView?.abortAndClearRealInk()
+            canvasTouchView?.frontBufferOverlay?.clearPreview()
+        }
+    }
+    val handleColorDrop: (Offset) -> Unit = drop@{ rootPos ->
+        if (studio != null && !studio.acceptsDrop(rootPos)) {
+            isColorDropping = false
+            return@drop
+        }
+        val dropScreenPos = studio?.toCanvas(rootPos) ?: rootPos
         val activeLayer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
         when {
             activeLayer?.isGroup == true ->
@@ -800,7 +908,13 @@ fun PaintingPage(
                     vm.viewFlipX,
                     vm.viewFlipY,
                 )
-                if (docPos.x in 0f..vm.docWidth.toFloat() && docPos.y in 0f..vm.docHeight.toFloat()) {
+                val canFill = if (vm.isInfiniteCanvas) {
+                    val limit = InfiniteTileWindow.LIMIT.toFloat()
+                    docPos.x >= -limit && docPos.x < limit && docPos.y >= -limit && docPos.y < limit
+                } else {
+                    docPos.x in 0f..vm.docWidth.toFloat() && docPos.y in 0f..vm.docHeight.toFloat()
+                }
+                if (canFill) {
                     vm.floodFill(docPos.x, docPos.y)
                     triggerFillDiffusion(dropScreenPos, parseColor(colorDropHex))
                 } else {
@@ -845,6 +959,7 @@ fun PaintingPage(
             vm.startTransformPreview()
         } else {
             if (tfState.active) {
+                vm.transformSession.commitSymmetryAxis()
                 val isCopyOnly = vm.transformSession.copyOnly
                 val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
                 // Real-time auto-commit on tool switch
@@ -887,9 +1002,7 @@ fun PaintingPage(
                     else -> {
                         val rad = Math.toRadians(tfState.rotation.toDouble())
                         val c = tfState.bounds.center
-                        if (tfState.rotation != 0f || tfState.scaleX != 1f || tfState.scaleY != 1f || tfState.tx != 0f ||
-                            tfState.ty != 0f || isCopyOnly
-                        ) {
+                        if (vm.transformSession.needsAffineCommit(tfState)) {
                             vm.applyTransform(
                                 tfState.scaleX.toDouble(),
                                 tfState.scaleY.toDouble(),
@@ -944,6 +1057,7 @@ fun PaintingPage(
         onDispose {
             vm.flushPendingTimelapseCapture()
             if (tfState.active || vm.transformSession.previewBitmap != null) {
+                vm.drawingGuide = vm.transformSession.cancelSymmetryAxis(vm.drawingGuide)
                 vm.cancelTransformPreview()
                 tfState.active = false
                 vm.transformSession.importPending = false
@@ -957,6 +1071,7 @@ fun PaintingPage(
         Modifier
             .fillMaxSize()
             .background(Morandi.canvasBg)
+            .then(if (studioMode) Modifier.measureStudio(studioHost) else Modifier)
             .focusRequester(focusRequester)
             .focusable()
             .onKeyEvent {
@@ -972,11 +1087,10 @@ fun PaintingPage(
         // ---- Canvas workspace
         Box(
             modifier =
-                Modifier
-                    .fillMaxSize()
+                canvasBounds
                     // Keep the canvas touch target above tool/layer controls while the brush
                     // transaction is open. The edit bar remains above it at zIndex 2000.
-                    .zIndex(if (vm.isQuickShapeEditing) 1900f else 0f)
+                    .zIndex(if (vm.isQuickShapeEditing) 1900f else studio?.canvasLevel ?: 0f)
                     .background(Color.Transparent)
                     .then(
                         if (vm.blurBackground) Modifier.haze(hazeState) else Modifier,
@@ -999,6 +1113,9 @@ fun PaintingPage(
                 flipY = vm.viewFlipY,
                 fitScale = fitScale,
                 onFitScale = {
+                    if (vm.isInfiniteCanvas && (it != fitScale || zoom < CanvasFit.minimumZoom(true, it))) {
+                        setCenteredTransform(newFit = it)
+                    }
                     fitScale = it
                 },
                 onTransform = { z, r, px, py ->
@@ -1022,7 +1139,8 @@ fun PaintingPage(
                 liquifyHardness = vm.liquifyHardness,
                 liquifyMode = vm.liquifyMode,
                 liquifyBrushSize = effectiveLiquifyBrushSize,
-                overlayPanelsOpen = com.reverie.paint.model.RealInkHoldPolicy.overlayPanelsBlockHold(
+                overlayPanelsOpen = hideStudioCanvas || studioHost.dragging ||
+                    com.reverie.paint.model.RealInkHoldPolicy.overlayPanelsBlockHold(
                     brushPanelBlocking = com.reverie.paint.model.RealInkHoldPolicy.brushPanelBlocksHold(
                         open = brushPanelOpen, pinned = vm.panelPinningEnabled && vm.isBrushPanelPinned,
                     ),
@@ -1198,7 +1316,7 @@ fun PaintingPage(
                     vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
                 layerPanelOpen && !(vm.panelPinningEnabled && vm.isLayerPanelPinned) -> {
-                    layerPanelOpen = false
+                    layerRoute = LayerPanelRoute.Closed
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
                 colorPanelOpen && !vm.isColorPanelPinned -> colorPanelOpen = false
@@ -1208,7 +1326,7 @@ fun PaintingPage(
                     vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
                 layerPanelOpen -> {
-                    layerPanelOpen = false
+                    layerRoute = LayerPanelRoute.Closed
                     vm.isLayerPanelPinned = false
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
@@ -1231,20 +1349,88 @@ fun PaintingPage(
             }
         }
 
-        val currentDensity = androidx.compose.ui.platform.LocalDensity.current
-        val scaledDensity = remember(currentDensity, vm.paintingUiScale) {
-            androidx.compose.ui.unit.Density(
-                density = currentDensity.density * vm.paintingUiScale,
-                fontScale = currentDensity.fontScale * vm.paintingUiScale
-            )
-        }
-
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides scaledDensity
         ) {
             if (!isZenMode && filterController == null && !vm.isCanvasAdjustActive) {
-                val floatingUi = vm.floatingUiConfig.enabled
-                if (floatingUi) {
+                val selectRailTool: (Tool) -> Unit = {
+                    when (it) {
+                        Tool.MIXING_PALETTE -> {
+                            vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                            moreToolsOpen = false
+                        }
+                        Tool.REFERENCE -> {
+                            vm.referenceWindowOpen = !vm.referenceWindowOpen
+                            vm.persistReferenceState()
+                            moreToolsOpen = false
+                        }
+                        Tool.SHORTCUT -> {
+                            vm.quickActionWindowOpen = !vm.quickActionWindowOpen
+                            vm.persistQuickActionsState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_BRUSH -> {
+                            vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
+                            vm.persistQuickBrushState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_COLOR -> {
+                            vm.quickColorWindowOpen = !vm.quickColorWindowOpen
+                            vm.persistQuickColorState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_OKLCH -> {
+                            vm.quickOklchWindowOpen = !vm.quickOklchWindowOpen
+                            vm.persistQuickOklchState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_LAYER -> {
+                            vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
+                            vm.persistQuickLayerState()
+                            moreToolsOpen = false
+                        }
+                        Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
+                            drawingGuidePanelOpen = !drawingGuidePanelOpen
+                            moreToolsOpen = false
+                        }
+                        else -> {
+                            vm.applyTool(it.id)
+                            if (it in selectionTools && vm.currentToolId == it.id) {
+                                selectionPanelOpen = true
+                            }
+                            moreToolsOpen = false
+                        }
+                    }
+                }
+                if (studioMode) {
+                    if (studio != null) {
+                        StudioWorkspace(vm, studio, studioHost) { item, vertical, lanes ->
+                            StudioContent(
+                                vm, item, vertical, lanes, tool, selectRailTool, moreToolsOpen,
+                                toggleMore = { moreToolsOpen = !moreToolsOpen },
+                                canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(.001f) },
+                                settings = { settingsPanelOpen = true },
+                                exit = requestExit,
+                                layerList = layerListState,
+                                haze = hazeState,
+                                layerDetails = { id ->
+                                    layerRoute = LayerPanelRoute.Detail(id)
+                                    moreToolsOpen = false
+                                    settingsPanelOpen = false
+                                },
+                                startFilter = { activeFilterSession = it },
+                                startColor = {
+                                    colorDropHex = vm.brushColor
+                                    colorDropPos = it
+                                    isColorDropping = true
+                                },
+                                moveColor = { colorDropPos = it },
+                                endColor = handleColorDrop,
+                                cancelColor = { isColorDropping = false },
+                            )
+                        }
+                    }
+                } else if (vm.floatingUiConfig.enabled) {
                     val config = vm.floatingUiConfig
                     val margin = config.marginDp.dp
                     val topPos = config.topBarPosition
@@ -1432,23 +1618,23 @@ fun PaintingPage(
                         isVertical = topPos.edge.isVertical,
                         onBack = requestExit,
                         onRotateCw = {
-                            rotation = (rotation + 90) % 360
+                            setCenteredTransform(newRotation = (rotation + 90f) % 360f)
                             flashIndicator()
                         },
                         onRotateCcw = {
-                            rotation = (rotation - 90 + 360) % 360
+                            setCenteredTransform(newRotation = (rotation - 90f + 360f) % 360f)
                             flashIndicator()
                         },
                         onZoomIn = {
-                            zoom = (zoom * 1.2f).coerceAtMost(16f)
+                            stepZoom(increase = true)
                             flashIndicator()
                         },
                         onZoomOut = {
-                            zoom = (zoom / 1.2f).coerceAtLeast(0.1f)
+                            stepZoom(increase = false)
                             flashIndicator()
                         },
                         onLayers = {
-                            layerPanelOpen = true
+                            layerRoute = LayerPanelRoute.Layers
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
@@ -1463,7 +1649,7 @@ fun PaintingPage(
                         onSettings = {
                             settingsPanelOpen = true
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1567,60 +1753,7 @@ fun PaintingPage(
                         opacity = vm.uiOpacity.toDouble(),
                         maxDimension = adaptiveToolRailMaxDimension.coerceAtLeast(72.dp),
                         tool = tool,
-                        onTool = {
-                            when (it) {
-                                Tool.MIXING_PALETTE -> {
-                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.REFERENCE -> {
-                                    vm.referenceWindowOpen = !vm.referenceWindowOpen
-                                    vm.persistReferenceState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHORTCUT -> {
-                                    vm.quickActionWindowOpen = !vm.quickActionWindowOpen
-                                    vm.persistQuickActionsState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_BRUSH -> {
-                                    vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
-                                    vm.persistQuickBrushState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_COLOR -> {
-                                    vm.quickColorWindowOpen = !vm.quickColorWindowOpen
-                                    vm.persistQuickColorState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_OKLCH -> {
-                                    vm.quickOklchWindowOpen = !vm.quickOklchWindowOpen
-                                    vm.persistQuickOklchState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_LAYER -> {
-                                    vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
-                                    vm.persistQuickLayerState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_MENU -> {
-                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
-                                    vm.requestUiCommand("toggle_edit_menu")
-                                    moreToolsOpen = false
-                                }
-                                Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
-                                    drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                else -> {
-                                    vm.applyTool(it.id)
-                                    if (it in selectionTools && vm.currentToolId == it.id) {
-                                        selectionPanelOpen = true
-                                    }
-                                    moreToolsOpen = false
-                                }
-                            }
-                        },
+                        onTool = selectRailTool,
                         moreToolsOpen = moreToolsOpen,
                         onToggleMoreTools = {
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1629,7 +1762,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1642,7 +1775,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1663,15 +1796,6 @@ fun PaintingPage(
                         brushSize = vm.brushSize,
                         canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
                         onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
-                        brushOpacity = vm.brushOpacity,
-                        onOpacity = { op, commit ->
-                            vm.updateBrushOpacity(op, commit)
-                            if (commit) {
-                                vm.releaseCanvasCirclePreview()
-                            } else {
-                                vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
-                            }
-                        },
                         brushColor = vm.brushColor,
                         onOpenColor = {
                             colorPanelOpen = true
@@ -1680,7 +1804,7 @@ fun PaintingPage(
                                 vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1720,23 +1844,23 @@ fun PaintingPage(
                         hazeState = hazeState,
                         onBack = requestExit,
                         onRotateCw = {
-                            rotation = (rotation + 90) % 360
+                            setCenteredTransform(newRotation = (rotation + 90f) % 360f)
                             flashIndicator()
                         },
                         onRotateCcw = {
-                            rotation = (rotation - 90 + 360) % 360
+                            setCenteredTransform(newRotation = (rotation - 90f + 360f) % 360f)
                             flashIndicator()
                         },
                         onZoomIn = {
-                            zoom = (zoom * 1.2f).coerceAtMost(16f)
+                            stepZoom(increase = true)
                             flashIndicator()
                         },
                         onZoomOut = {
-                            zoom = (zoom / 1.2f).coerceAtLeast(0.1f)
+                            stepZoom(increase = false)
                             flashIndicator()
                         },
                         onLayers = {
-                            layerPanelOpen = true
+                            layerRoute = LayerPanelRoute.Layers
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
@@ -1751,7 +1875,7 @@ fun PaintingPage(
                         onSettings = {
                             settingsPanelOpen = true
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1786,60 +1910,7 @@ fun PaintingPage(
                         hazeState = hazeState,
                         opacity = vm.uiOpacity.toDouble(),
                         tool = tool,
-                        onTool = {
-                            when (it) {
-                                Tool.MIXING_PALETTE -> {
-                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.REFERENCE -> {
-                                    vm.referenceWindowOpen = !vm.referenceWindowOpen
-                                    vm.persistReferenceState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHORTCUT -> {
-                                    vm.quickActionWindowOpen = !vm.quickActionWindowOpen
-                                    vm.persistQuickActionsState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_BRUSH -> {
-                                    vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
-                                    vm.persistQuickBrushState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_COLOR -> {
-                                    vm.quickColorWindowOpen = !vm.quickColorWindowOpen
-                                    vm.persistQuickColorState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_OKLCH -> {
-                                    vm.quickOklchWindowOpen = !vm.quickOklchWindowOpen
-                                    vm.persistQuickOklchState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_LAYER -> {
-                                    vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
-                                    vm.persistQuickLayerState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_MENU -> {
-                                    // 快捷菜单: 一次性动作, 在光标处弹出 / 收起编辑菜单 (与笔键「快捷菜单」同一条命令)
-                                    vm.requestUiCommand("toggle_edit_menu")
-                                    moreToolsOpen = false
-                                }
-                                Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
-                                    drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                else -> {
-                                    vm.applyTool(it.id)
-                                    if (it in selectionTools && vm.currentToolId == it.id) {
-                                        selectionPanelOpen = true
-                                    }
-                                    moreToolsOpen = false
-                                }
-                            }
-                        },
+                        onTool = selectRailTool,
                         moreToolsOpen = moreToolsOpen,
                         onToggleMoreTools = {
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1848,7 +1919,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1858,15 +1929,6 @@ fun PaintingPage(
                         canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
                         onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
                         popupOpacity = vm.popupPanelOpacity,
-                        brushOpacity = vm.brushOpacity,
-                        onOpacity = { op, commit ->
-                            vm.updateBrushOpacity(op, commit)
-                            if (commit) {
-                                vm.releaseCanvasCirclePreview()
-                            } else {
-                                vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
-                            }
-                        },
                         brushColor = vm.brushColor,
                         onOpenBrush = {
                             brushPanelOpen = true
@@ -1875,7 +1937,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1888,7 +1950,7 @@ fun PaintingPage(
                                 vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1932,17 +1994,18 @@ fun PaintingPage(
                 24.dp
             }
         }
+        val legacyTimeline = !studioMode && vm.anim.enabled
         var animTimelineHeightPx by remember { mutableIntStateOf(0) }
         var animCollapsedPillHeightPx by remember { mutableIntStateOf(0) }
         val timelineAvoidanceDp = with(androidx.compose.ui.platform.LocalDensity.current) {
             when {
-                !vm.anim.enabled || !chromeEntered -> 0.dp
+                !legacyTimeline || !chromeEntered -> 0.dp
                 vm.anim.panelOpen -> animTimelineHeightPx.toDp() + 10.dp
                 else -> animCollapsedPillHeightPx.toDp() + 8.dp
             }
         }
         val maxBottomAvoidance = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
-        val targetBottomDockPadding = if (vm.anim.enabled && chromeEntered) {
+        val targetBottomDockPadding = if (legacyTimeline && chromeEntered) {
             val anchorBase = if (vm.floatingUiConfig.enabled) {
                 val hasBottomBar = listOf(
                     vm.floatingUiConfig.topBarPosition,
@@ -2100,6 +2163,16 @@ fun PaintingPage(
                 onCommit = commitTransform,
                 onCancel = cancelTransform,
             )
+        }
+
+        if (filterController == null && chromeEntered && (tool == Tool.BRUSH || tool == Tool.ERASER) &&
+            vm.currentLayerIsVector
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding)) {
+                com.reverie.paint.ui.painting.panels.VectorInkPanel(
+                    vm, erasing = tool == Tool.ERASER || vm.isEraserMode, hazeState = hazeState,
+                )
+            }
         }
 
         // ---- Shape tools options panel ----
@@ -2591,15 +2664,15 @@ fun PaintingPage(
                 .zIndex(20f)
         }
 
-        if (vm.anim.enabled && vm.anim.panelOpen && vm.anim.motionEditor && !vm.anim.isPlaying && chromeEntered) {
+        if (vm.anim.enabled && vm.timelineVisible && vm.anim.motionEditor && !vm.anim.isPlaying && chromeEntered) {
             com.reverie.paint.ui.painting.animation.LayerMotionEditor(
                 vm, zoomState, rotationState, panXState, panYState, fitScale,
                 top = (topDockPadding - 8.dp).coerceAtLeast(16.dp),
-                modifier = Modifier.fillMaxSize().zIndex(19f),
+                modifier = canvasBounds.zIndex(19f),
             )
         }
         AnimatedVisibility(
-            visible = vm.anim.enabled && vm.anim.panelOpen && chromeEntered,
+            visible = legacyTimeline && vm.anim.panelOpen && chromeEntered,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
             exit = fadeOut(Motion.exitTween(200)) + slideOutVertically(Motion.exitTween(200)) { it },
             modifier = animTimelineModifier,
@@ -2616,7 +2689,7 @@ fun PaintingPage(
         // 时间轴被完全关闭时保留一个可见入口: 之前只能靠顶栏同一个小图标重新打开,
         // 关闭后底部什么都不剩, 很容易以为时间轴坏了
         AnimatedVisibility(
-            visible = vm.anim.enabled && !vm.anim.panelOpen,
+            visible = legacyTimeline && !vm.anim.panelOpen,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(150)),
             modifier = Modifier
@@ -2745,11 +2818,17 @@ fun PaintingPage(
         com.reverie.paint.ui.painting.canvas.CanvasCirclePreviewOverlay(
             vm = vm,
             canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
-            suppressed = !chromeEntered,
-            modifier =
-                Modifier
-                    .align(Alignment.Center)
-                    .zIndex(24f),
+            suppressed = !chromeEntered || hideStudioCanvas,
+            modifier = Modifier.align(Alignment.Center)
+                .offset {
+                    studio?.let {
+                        IntOffset(
+                            it.canvasOrigin.x + canvasW / 2 - studioHost.size.width / 2,
+                            it.canvasOrigin.y + canvasH / 2 - studioHost.size.height / 2,
+                        )
+                    } ?: IntOffset.Zero
+                }
+                .zIndex(24f),
         )
 
         // ---- Live Tolerance HUD (tap-and-drag tolerance adjustment for Fill / Magic Wand / Similar) ----
@@ -2855,7 +2934,7 @@ fun PaintingPage(
 
         // ---- Popup panels (topmost, must stay above timeline panel zIndex 20f) ----
         AnimatedVisibility(
-            visible = brushPanelOpen,
+            visible = brushPanelOpen && !studioMode,
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -2881,22 +2960,20 @@ fun PaintingPage(
             LayerPanel(
                 vm = vm,
                 onClose = {
-                    layerPanelOpen = false
-                    targetFilterLayers = null
+                    layerRoute = LayerPanelRoute.Closed
                     vm.isLayerPanelPinned = false
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 },
                 opacity = vm.popupPanelOpacity,
                 hazeState = hazeState,
-                initialTargetFilters = targetFilterLayers,
-                initialDetailLayerId = targetLayerDetailId,
-                onInitialDetailConsumed = { targetLayerDetailId = null },
+                initialTargetFilters = filters?.indices,
+                initialDetailLayerId = detailId,
+                onInitialDetailConsumed = { if (detailId != null) layerRoute = layerRoute.consumeDetail(detailId) },
                 onCanvasPassThroughChanged = { layerPanelPassThrough = it },
-                initialFilterCategoryId = filterCategoryHint,
+                initialFilterCategoryId = filters?.category,
                 listState = layerListState,
                 onStartFilterSession = { session ->
-                    layerPanelOpen = false
-                    targetFilterLayers = null
+                    layerRoute = LayerPanelRoute.Closed
                     vm.isLayerPanelPinned = false
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                     activeFilterSession = session
@@ -2916,8 +2993,7 @@ fun PaintingPage(
                 hazeState = hazeState,
                 onOpenFilters = { targetIndices ->
                     settingsPanelOpen = false
-                    targetFilterLayers = targetIndices
-                    layerPanelOpen = true
+                    layerRoute = LayerPanelRoute.Filters(targetIndices)
                     if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                     }
@@ -2926,7 +3002,7 @@ fun PaintingPage(
         }
 
         AnimatedVisibility(
-            visible = colorPanelOpen,
+            visible = colorPanelOpen && !studioMode,
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -2969,8 +3045,7 @@ fun PaintingPage(
                 tool = tool,
                 onOpenFilters = { targetIndices ->
                     moreToolsOpen = false
-                    targetFilterLayers = targetIndices
-                    layerPanelOpen = true
+                    layerRoute = LayerPanelRoute.Filters(targetIndices)
                     if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                     }
@@ -3044,14 +3119,12 @@ fun PaintingPage(
 
         PaintingQuickWindows(
             vm = vm,
+            studio = studioMode,
             hazeState = hazeState,
             chromeRevealed = chromeEntered,
-            onOpenFullLayerPanel = { layerPanelOpen = true },
+            onOpenFullLayerPanel = { layerRoute = LayerPanelRoute.Layers },
             onOpenLayerDetails = { layerId ->
-                targetFilterLayers = null
-                filterCategoryHint = null
-                targetLayerDetailId = layerId
-                layerPanelOpen = true
+                layerRoute = LayerPanelRoute.Detail(layerId)
                 if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
@@ -3141,7 +3214,12 @@ fun PaintingPage(
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReIconButton(R.drawable.ic_arrow_left, stringResource(R.string.nav_back_to_canvas), { vm.closeMoreSettings() }, tint = colors.text)
+                        PaintingIconButton(
+                            R.drawable.ic_arrow_left,
+                            stringResource(R.string.nav_back_to_canvas),
+                            { vm.closeMoreSettings() },
+                            tint = colors.text,
+                        )
                         Text(
                             stringResource(R.string.settings_more_title),
                             color = colors.text,
@@ -3339,7 +3417,7 @@ fun PaintingPage(
             visible = vm.isQuickShapeEditing,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(150)),
-            modifier = Modifier.fillMaxSize().zIndex(2000f),
+            modifier = canvasBounds.zIndex(2000f),
         ) {
             com.reverie.paint.ui.painting.canvas.QuickShapeEditor(
                 vm, zoomState, rotationState, panXState, panYState, fitScale,
@@ -3351,14 +3429,16 @@ fun PaintingPage(
 
         // 新手功能与工作区自定义聚光灯引导
         androidx.compose.animation.AnimatedVisibility(
-            visible = vm.onboardingActive,
+            visible = vm.onboardingActive && onboardingReady,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(180)),
             modifier = Modifier.fillMaxSize().zIndex(750f),
         ) {
             OnboardingSpotlight(
                 vm = vm,
-                onSetLayerPanelOpen = { layerPanelOpen = it },
+                onSetLayerPanelOpen = {
+                    layerRoute = if (it) LayerPanelRoute.Layers else LayerPanelRoute.Closed
+                },
                 onSetMoreToolsOpen = { moreToolsOpen = it },
             )
         }
@@ -3433,7 +3513,8 @@ private fun TransformIndicatorHud(
                 slideOutVertically(Motion.exitTween(250)) { -it },
         modifier = modifier,
     ) {
-        val zoomPct = (zoomState.value * fitScale * 100).toInt()
+        val percent = zoomState.value * fitScale * 100
+        val zoomPct = if (vm.isInfiniteCanvas) percent.roundToInt() else percent.toInt()
         val rotation = rotationState.value
         val rotDeg = ((rotation % 360 + 360) % 360).toInt()
         // 当前角度是否已磁性吸附在 90° 倍数附近 (0/90/180/270/360): 用强调色轻微提示
@@ -3572,18 +3653,12 @@ private fun TabletUsbPermissionBanner(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
-            ReTextButton(
-                onClick = { mgr.requestUsbPermission() },
-                text = stringResource(R.string.tablet_usb_banner_grant),
-                textColor = Morandi.accent,
-                fontSize = 12.sp,
-            )
-            ReTextButton(
-                onClick = { vm.dismissTabletUsbBanner(deviceKey) },
-                text = stringResource(R.string.tablet_usb_banner_dismiss),
-                textColor = Morandi.subText,
-                fontSize = 12.sp,
-            )
+            RevoTextButton(onClick = { mgr.requestUsbPermission() }, contentColor = Morandi.accent) {
+                Text(stringResource(R.string.tablet_usb_banner_grant), fontSize = 12.sp)
+            }
+            RevoTextButton(onClick = { vm.dismissTabletUsbBanner(deviceKey) }, contentColor = Morandi.subText) {
+                Text(stringResource(R.string.tablet_usb_banner_dismiss), fontSize = 12.sp)
+            }
         }
     }
 }
