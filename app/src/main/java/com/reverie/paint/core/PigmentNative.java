@@ -18,6 +18,9 @@ final class PigmentNative {
     /** How the pen scales wetness, richness and dirtiness right now (curves already evaluated). */
     static native void nativeSetFactors(float wet, float rich, float dirt);
 
+    /** How much of the loaded colour the brush deposits right now, 0..1 (the Dirty Brush curve, evaluated; 0 when Deposit Loaded is off). */
+    static native void nativeSetDepositFactor(float deposit);
+
     /** A new stroke begins (see preserve). */
     static native void nativeStrokeStart();
 

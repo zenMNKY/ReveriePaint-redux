@@ -4152,6 +4152,8 @@
     <string name="brush_studio_smudge_dirty">汚れ筆</string>
     <string name="brush_studio_smudge_preserve">クリーンリロード</string>
     <string name="brush_studio_smudge_preserve_status">オン：各ストロークが主色のきれいな絵具から始まります。オフ：筆は汚れたままで、次のストロークは筆が拾った色で続きます。</string>
+    <string name="brush_studio_smudge_deposit_loaded">ロード色を落とす</string>
+    <string name="brush_studio_smudge_deposit_loaded_status">汚れ筆ダイナミクスがオンのとき：筆圧・傾き・回転などの値が高いほど、筆に載っている色を落とします。クリーンリロードがオンなら主色、オフなら持ち越した色です。オフ：ダイナミクスは汚れの強さだけを変えます。</string>
     <string name="brush_studio_dyn_dirty">汚れ筆ダイナミクス</string>
     <string name="brush_studio_smudge_edgefix">エッジ補正（ベータ）</string>
     <string name="brush_studio_smudge_edgefix_status">ダブの縁を線形光でブレンドして暗い縁を消し、新しい混色エンジンでも顔料混色が使えるようにします。全ブラシに適用されます。</string>

@@ -4147,6 +4147,8 @@
     <string name="brush_studio_smudge_dirty">髒筆</string>
     <string name="brush_studio_smudge_preserve">潔淨重載</string>
     <string name="brush_studio_smudge_preserve_status">開啟：每一筆都用主色的乾淨顏料重新開始。關閉：筆刷保持髒污，下一筆延續筆刷已沾染的顏色。</string>
+    <string name="brush_studio_smudge_deposit_loaded">沉積載入色</string>
+    <string name="brush_studio_smudge_deposit_loaded_status">開啟筆刷髒污動態時：筆的數值較高（壓力、傾斜、旋轉…）會落下筆刷載入的顏色：潔淨重載開啟時是主色，關閉時是筆刷帶著的顏色。關閉：動態只改變筆刷變髒的程度。</string>
     <string name="brush_studio_dyn_dirty">髒筆動態</string>
     <string name="brush_studio_smudge_edgefix">邊緣修復（測試）</string>
     <string name="brush_studio_smudge_edgefix_status">在線性光下混合筆觸邊緣，消除深色邊緣，並讓顏料混色支援新塗抹引擎。對所有筆刷生效。</string>

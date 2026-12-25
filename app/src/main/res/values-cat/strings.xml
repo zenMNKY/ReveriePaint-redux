@@ -4148,6 +4148,8 @@
     <string name="brush_studio_smudge_dirty">脏笔</string>
     <string name="brush_studio_smudge_preserve">洁净重载</string>
     <string name="brush_studio_smudge_preserve_status">开启：每一笔都用主色的干净颜料重新开始喵。关闭：笔刷会一直脏着，下一笔接着用笔刷沾到的颜色。</string>
+    <string name="brush_studio_smudge_deposit_loaded">落下载入色喵</string>
+    <string name="brush_studio_smudge_deposit_loaded_status">开着笔刷脏污动态时：笔的数值高（压力、倾斜、旋转…）就会落下笔刷载入的颜色：洁净重载开着是主色，关着是笔刷带着的颜色喵。关闭：动态只改变笔刷变脏的程度。</string>
     <string name="brush_studio_dyn_dirty">脏笔动态</string>
     <string name="brush_studio_smudge_edgefix">边缘修复（测试）</string>
     <string name="brush_studio_smudge_edgefix_status">在线性光下混合笔触边缘，消除深色边缘，并让颜料混色支持新涂抹引擎。对所有笔刷生效。</string>

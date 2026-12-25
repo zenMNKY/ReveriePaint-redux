@@ -29,6 +29,12 @@ data class PigmentSettings(
     /** On: every stroke starts with the main colour. Off: a stroke starts with the colour the brush has become. */
     val preserveLoaded: Boolean = true,
     val dirtinessDynamics: DynamicOptionConfig = DynamicOptionConfig(optionKey = "PigmentDirtiness"),
+    /**
+     * With the Dirty Brush dynamics on: at high values of the sensor (pressure, tilt, rotation, ...) the brush
+     * deposits the colour it is loaded with (the main colour, or the colour it carried with Clean Reload off).
+     * Off: the dynamics only change how strongly the brush gets dirty.
+     */
+    val depositLoaded: Boolean = false,
 )
 
 /** Pigment mixing for the Color Smudge engine, saved per brush. */
@@ -266,7 +272,10 @@ object PigmentMixing {
             else -> 1f // tangential pressure and perspective are not sent by this device
         }.coerceIn(0f, 1f)
         fun factor(d: DynamicOptionConfig): Float = if (d.enabled) d.evaluate(value(d.sensorId)).coerceIn(0f, 1f) else 1f
-        PigmentNative.nativeSetFactors(factor(s.wetnessDynamics), factor(s.richnessDynamics), factor(s.dirtinessDynamics))
+        val dirtFactor = factor(s.dirtinessDynamics)
+        PigmentNative.nativeSetFactors(factor(s.wetnessDynamics), factor(s.richnessDynamics), dirtFactor)
+        // The same value, from whichever sensor the curve uses, says how much of the loaded colour is deposited.
+        PigmentNative.nativeSetDepositFactor(if (s.depositLoaded && s.dirtinessDynamics.enabled) dirtFactor else 0f)
     }
 
     fun update(context: Context, brushId: String, change: (PigmentSettings) -> PigmentSettings) {
@@ -360,6 +369,7 @@ object PigmentMixing {
             .put("dynRich", encodeDyn(s.richnessDynamics))
             .put("dirt", s.dirtiness.toDouble())
             .put("keepMain", s.preserveLoaded)
+            .put("depositLoaded", s.depositLoaded)
             .put("dynDirt", encodeDyn(s.dirtinessDynamics))
     }
 
@@ -382,6 +392,7 @@ object PigmentMixing {
             richnessDynamics = decodeDyn(o.optJSONObject("dynRich"), base.richnessDynamics),
             dirtiness = o.optDouble("dirt", 0.0).toFloat().coerceIn(0f, 1f),
             preserveLoaded = o.optBoolean("keepMain", true), // the earlier "preserve" key meant something else
+            depositLoaded = o.optBoolean("depositLoaded", false),
             dirtinessDynamics = decodeDyn(o.optJSONObject("dynDirt"), base.dirtinessDynamics),
         )
     }

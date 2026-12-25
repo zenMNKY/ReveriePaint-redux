@@ -256,6 +256,11 @@ struct Dirty {
 };
 Dirty gBrush;
 
+// Deposit Loaded (with the Dirty Brush dynamics on): how much of the colour the brush is loaded with it
+// deposits right now, 0..1, from whichever sensor the curve uses. At 1 the dab gets the base colour
+// (the main colour, or what the brush carried over with clean reload off), at 0 the contaminated one.
+std::atomic<float> gDepositF{0.0f};
+
 // How far the dirty weight moves towards its maximum in one dab, for a dirty strength 0..1.
 inline float driftRate(float amount) {
     return amount <= 0.0f ? 0.0f : 0.2f * std::min(1.0f, amount);
@@ -300,7 +305,16 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
             InkModel::mix(InkModel::encode(base[0], base[1], base[2]),
                           InkModel::encode(gBrush.pick[0], gBrush.pick[1], gBrush.pick[2]), gBrush.w, rgb, 1.0f, strength);
         };
-        loadedNow(load); // this dab is painted with the colour the brush has now
+        {
+            float contaminated[3];
+            loadedNow(contaminated);
+            const float dep = std::min(1.0f, std::max(0.0f, gDepositF.load(std::memory_order_relaxed)));
+            if (dep > 0.0f && gBrush.pickValid && gBrush.w > 0.0f) // press hard: the loaded colour comes through
+                InkModel::mix(InkModel::encode(contaminated[0], contaminated[1], contaminated[2]),
+                              InkModel::encode(base[0], base[1], base[2]), dep, load, 1.0f, strength);
+            else
+                for (int k = 0; k < 3; ++k) load[k] = contaminated[k];
+        } // this dab is painted with the colour the brush has now
         if (amount > 0.0f) { // what it picks up from the canvas under it only changes the dabs that follow
             float sum[3] = {0, 0, 0}, sumA = 0;
             const int stepY = std::max(1, rows / 8), stepX = std::max(1, cols / 8);
@@ -327,7 +341,7 @@ const T *applyDirt(uint8_t *dst, int dstStride, int rows, int cols, const T *pai
             }
         }
         float next[3];
-        loadedNow(next); // what the brush will carry into the next dab, and the next stroke
+        loadedNow(next); // what the brush will carry into the next dab, and the next stroke (not the pressure-dependent deposit)
         for (int k = 0; k < 3; ++k) gCarry.last[k] = next[k];
         gCarry.lastValid = true;
     }
@@ -462,7 +476,8 @@ template <typename M, typename T>
 void blendRect(bool over, uint8_t *dst, int dstStride, const uint8_t *src, int srcStride,
                const uint8_t *mask, int maskStride, int rows, int cols, float opacity,
                bool brushPaint, float edgeLimit = 0.0f) {
-    static const int cores = std::max(1, std::min(4, (int)std::thread::hardware_concurrency()));
+    // At least 4 parts; on devices with more cores, all but one (the rest is left to the system and other apps).
+    static const int cores = std::max(4, (int)std::thread::hardware_concurrency() - 1);
     const long long pixels = (long long)rows * cols;
     const int parts = pixels < 30000 || rows < 8 ? 1 : (int)std::min<long long>({(long long)cores, pixels / 15000, (long long)rows / 4});
     if (parts <= 1) {
@@ -1552,4 +1567,10 @@ Java_com_reverie_paint_core_PigmentNative_nativeSetDebug(JNIEnv *, jclass, jbool
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_PigmentNative_nativeSetEdgeDarkness(JNIEnv *, jclass, jfloat darkness) {
     gEdgeDarkness = darkness;
+}
+
+// How much of the loaded colour the brush deposits now (see gDepositF).
+extern "C" JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_PigmentNative_nativeSetDepositFactor(JNIEnv *, jclass, jfloat deposit) {
+    gDepositF = deposit;
 }

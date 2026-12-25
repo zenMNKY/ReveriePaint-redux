@@ -1352,6 +1352,16 @@ private fun PigmentControls(
             liveInput = vm.scratchpadLiveInput,
             title = stringResource(R.string.brush_studio_dyn_dirty),
         )
+        StudioDimmed(!pigmentSettings.dirtinessDynamics.enabled) { // only has an effect with the dynamics on
+            StudioSwitchItem(
+                label = stringResource(R.string.brush_studio_smudge_deposit_loaded),
+                checked = pigmentSettings.depositLoaded,
+                textMain = textMain,
+                subtitle = stringResource(R.string.brush_studio_smudge_deposit_loaded_status),
+            ) {
+                com.reverie.paint.core.PigmentMixing.update(pigmentContext, pigmentBrushId) { s -> s.copy(depositLoaded = it) }
+            }
+        }
         StudioSwitchItem(
             label = stringResource(R.string.brush_studio_smudge_preserve),
             checked = pigmentSettings.preserveLoaded,
