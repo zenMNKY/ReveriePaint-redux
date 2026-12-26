@@ -131,7 +131,12 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienock.revo.ui.glassBorder
+import top.reverienock.revo.ui.pressScale
+import top.reverienock.revo.ui.pressGrow
+import top.reverienock.revo.ui.liquidHighlight
+import top.reverienock.revo.ui.liquidLean
+import top.reverienock.revo.ui.liquidSheen
 import com.reverie.paint.ui.theme.glassRimBrush
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlin.math.roundToInt
@@ -752,45 +757,6 @@ private fun buildCapyHorizontalWedgePath(
             forceMoveTo = false,
         )
         close()
-    }
-}
-
-@Composable
-internal fun QuickSliderStyleSelector(
-    selected: QuickSliderStyle,
-    onSelect: (QuickSliderStyle) -> Unit,
-    modifier: Modifier = Modifier,
-    height: Dp = 34.dp,
-    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
-    trackColor: Color = Morandi.panel,
-) {
-    val options = listOf(
-        QuickSliderStyle.CLASSIC to R.string.layout_quick_slider_style_classic,
-        QuickSliderStyle.PILL_KNOB to R.string.layout_quick_slider_style_pill,
-        QuickSliderStyle.PILL_FILL to R.string.layout_quick_slider_style_pill_fill,
-        QuickSliderStyle.CAPY to R.string.layout_quick_slider_style_capy,
-    )
-    val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    LiquidSegmentedBar(
-        count = options.size,
-        selectedIndex = selectedIdx,
-        onSelect = { idx -> options.getOrNull(idx)?.let { onSelect(it.first) } },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height),
-        trackColor = trackColor,
-        pillColor = Morandi.accent,
-        trackCornerRadius = com.reverie.paint.ui.theme.Theme.corners.md,
-        pillCornerRadius = com.reverie.paint.ui.theme.Theme.corners.sm,
-    ) { idx, isActive ->
-        Text(
-            text = stringResource(options[idx].second),
-            color = if (isActive) Morandi.onAccent else Morandi.subText,
-            fontSize = fontSize,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -2644,7 +2610,20 @@ fun PanelCloseButton(
     }
 }
 
+/** 50% 避让唯一的过渡规格：进入/离开均 70ms，避免两套动画相位差。 */
+private val EvadeEnterSpec = tween<Float>(durationMillis = 70, easing = FastOutSlowInEasing)
+private val EvadeExitSpec = tween<Float>(durationMillis = 70, easing = FastOutLinearInEasing)
 
+/**
+ * 把面板的 root 实测边界登记到 [PaintViewModel.panelOcclusion]。
+ *
+ * ownerToken 只在 Modifier.Node 生命周期内申请与清除, 调用点不得传入, 避免父组件
+ * 每次重组都换 token。必须挂在面板最外层视觉容器上, 且在 `.shadow` / `.clip` /
+ * `.background` / `.hazeChild` 之前, 保证 bounds 覆盖阴影与背景整体。
+ *
+ * 阴影外扩 dp 在此按当前 density 换算为像素后登记，供前缓冲孔径裁剪使用；
+ * 32dp/40dp 避让距离判定仍只使用面板本体 bounds。
+ */
 internal fun Modifier.reportUiSlot(vm: PaintViewModel?, slot: UiPanelSlot): Modifier =
     if (vm == null) {
         this

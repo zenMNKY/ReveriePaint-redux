@@ -77,7 +77,8 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienock.revo.ui.glassBorder
+import top.reverienock.revo.ui.pressScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
