@@ -77,10 +77,10 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import top.reverienock.revo.ui.glassBorder
-import top.reverienock.revo.ui.pressScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.pressScale
 
 private val DROPDOWN_FEATHER = 28.dp
 

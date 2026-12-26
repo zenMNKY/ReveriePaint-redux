@@ -131,18 +131,18 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import top.reverienock.revo.ui.glassBorder
-import top.reverienock.revo.ui.pressScale
-import top.reverienock.revo.ui.pressGrow
-import top.reverienock.revo.ui.liquidHighlight
-import top.reverienock.revo.ui.liquidLean
-import top.reverienock.revo.ui.liquidSheen
 import com.reverie.paint.ui.theme.glassRimBrush
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlin.math.roundToInt
 import com.reverie.paint.core.isCurrentlyDark
-import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.liquidLean
+import top.reverienook.revo.ui.liquidSheen
+import top.reverienook.revo.ui.pressGrow
+import top.reverienook.revo.ui.pressScale
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoIconButton
 
 fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = composed {
     clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
