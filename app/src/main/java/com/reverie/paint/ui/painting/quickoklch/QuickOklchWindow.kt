@@ -1422,6 +1422,14 @@ private fun OklchValueInputDialog(
         )
         DirectInputTarget.HUE -> R.string.oklch_hue to
             NumberInputSpec(currentOklch.h.roundToInt().toString(), 0.0..360.0, 2, "°")
+        DirectInputTarget.A -> R.string.oklch_a to NumberInputSpec(
+            String.format(java.util.Locale.US, "%.2f", currentOklch.a),
+            -OklchColor.AB_RANGE.toDouble()..OklchColor.AB_RANGE.toDouble(), 2, "°",
+        )
+        DirectInputTarget.B -> R.string.oklch_b to NumberInputSpec(
+            String.format(java.util.Locale.US, "%.2f", currentOklch.b),
+            -OklchColor.AB_RANGE.toDouble()..OklchColor.AB_RANGE.toDouble(), 2, "°",
+        )
     }
     PaintNumberDialog(stringResource(label), spec, onDismiss) { value ->
         val (l, c, h) = currentOklch
@@ -1430,6 +1438,8 @@ private fun OklchValueInputDialog(
                 DirectInputTarget.LIGHTNESS -> OklchColor((value / 100).toFloat(), c, h)
                 DirectInputTarget.CHROMA -> OklchColor(l, value.toFloat(), h)
                 DirectInputTarget.HUE -> OklchColor(l, c, value.toFloat())
+                DirectInputTarget.A -> currentOklch.withA(value.toFloat())
+                DirectInputTarget.B -> currentOklch.withB(value.toFloat())
             },
         )
     }

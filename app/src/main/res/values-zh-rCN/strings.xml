@@ -1587,6 +1587,8 @@
     <string name="oklch_lightness">明度 (L)</string>
     <string name="oklch_chroma">彩度 (C)</string>
     <string name="oklch_hue">色相 (H)</string>
+    <string name="oklch_a">绿-红 (a)</string>
+    <string name="oklch_b">蓝-黄 (b)</string>
     <string name="oklch_saturation">饱和度</string>
     <string name="oklch_out_of_gamut">超色域</string>
     <string name="oklch_gamut_clipped">已裁切至 sRGB 边界</string>

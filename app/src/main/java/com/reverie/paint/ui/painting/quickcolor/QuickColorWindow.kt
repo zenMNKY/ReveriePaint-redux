@@ -30,6 +30,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -83,6 +84,8 @@ import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.ui.painting.panels.SvPlane
+import com.reverie.paint.ui.painting.panels.PaletteGroupsList
+import com.reverie.paint.ui.painting.panels.PaletteGroupMenuButton
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
 import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
 import com.reverie.paint.ui.painting.panels.hsvModelToRgb

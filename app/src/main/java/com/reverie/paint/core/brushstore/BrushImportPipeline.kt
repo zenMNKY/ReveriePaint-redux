@@ -569,7 +569,7 @@ object BrushImportPipeline {
         val root = BrushStoreBootstrap.storeRootDir ?: File(brushDir.parentFile ?: brushDir, BrushStoreBootstrap.STORE_DIR)
         val store = BrushStoreBootstrap.resourceStore ?: ResourceStore(root, brushDir, patternDir)
         return store.ImportBatch().use { batch ->
-            importArchiveEntries(archiveFile, fileName, presetDir, store, batch, depth)
+            importArchiveEntries(archiveFile, fileName, presetDir, store, batch, depth, onProgress)
         }
     }
 
@@ -580,6 +580,7 @@ object BrushImportPipeline {
         store: ResourceStore,
         batch: ResourceStore.ImportBatch,
         depth: Int,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): Result {
         val renames = LinkedHashMap<String, String>()
         val imported = ArrayList<Imported>()

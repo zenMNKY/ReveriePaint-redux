@@ -64,6 +64,7 @@ import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
+import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt

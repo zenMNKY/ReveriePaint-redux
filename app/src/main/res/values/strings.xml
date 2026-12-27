@@ -1615,6 +1615,8 @@
     <string name="oklch_lightness">Lightness (L)</string>
     <string name="oklch_chroma">Chroma (C)</string>
     <string name="oklch_hue">Hue (H)</string>
+    <string name="oklch_a">Green-Red (a)</string>
+    <string name="oklch_b">Blue-Yellow (b)</string>
     <string name="oklch_saturation">Saturation</string>
     <string name="oklch_out_of_gamut">Out of Gamut</string>
     <string name="oklch_gamut_clipped">Clipped to sRGB boundary</string>
