@@ -282,6 +282,9 @@
     <string name="gallery_batch_share">Share (%d)</string>
     <string name="gallery_batch_move">Move (%d)</string>
     <string name="gallery_drop_hint">Release to import projects or brushes</string>
+    <string name="gallery_move_failed">Could not move all selected items. Check for duplicate stack names.</string>
+    <string name="gallery_invalid_album">Choose another stack name. Hidden names, reserved names and path separators are not allowed.</string>
+    <string name="gallery_create_failed">Could not create stack</string>
     <string name="gallery_toast_stack_created">Stack created: %s</string>
     <string name="gallery_toast_stack_deleted">Stack deleted</string>
     <string name="gallery_toast_artwork_deleted">Artwork deleted</string>
@@ -1405,6 +1408,8 @@
     <string name="reference_clear_image">Clear Image</string>
     <string name="reference_canvas_empty">Canvas has no content</string>
     <string name="reference_grayscale">Grayscale</string>
+    <string name="reference_show_viewport">Show viewport frame</string>
+    <string name="reference_center_preview">Straighten and center preview</string>
     <string name="reference_allow_rotate">Allow Rotation</string>
     <string name="reference_flip_h">Flip Horizontal</string>
     <string name="reference_album_title">Album</string>
@@ -2258,6 +2263,11 @@
     <string name="brush_metadata_edit">Edit Brush Info</string>
     <string name="brush_metadata_author_locked">Author (locked)</string>
     <string name="brush_metadata_save_failed">Could not save brush information</string>
+    <string name="brush_export_single">Export %1$s</string>
+    <string name="brush_native_hint">Save as .revquill to keep brush stabilization, quick slider presets and other ReveriePaint settings.</string>
+    <string name="brush_krita_hint">Saves a Krita .bundle without ReveriePaint settings. Sharing a standalone brush may use .kpp or .myb.</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
     <string name="brush_bundle_title">Export Brush Bundle (%d)</string>
     <string name="brush_bundle_hint">Leave the bundle author blank to use the brush authors. Each brush keeps its own credits.</string>
     <string name="brush_bundle_name">Bundle name</string>
@@ -2265,7 +2275,7 @@
     <string name="brush_bundle_description">Bundle description (optional)</string>
     <string name="brush_bundle_exporting">Packing brushes…</string>
     <string name="brush_export_saved">Brush bundle saved</string>
-    <string name="brush_export_group_action">Export Brush Group (.bundle)</string>
+    <string name="brush_export_group_action">Export Brush Group</string>
     <string name="brush_share_group_title">Export Brush Group: %s</string>
     <string name="brush_group_empty_export">No brushes found in the current group to export</string>
     <string name="brush_export_group_failed">Failed to export brush group</string>
@@ -2544,10 +2554,19 @@
     <!-- Slider Presets in ReComponents -->
     <string name="slider_fine_step_down">Step Down</string>
     <string name="slider_fine_step_up">Step Up</string>
+    <string name="slider_scope_global">Global</string>
+    <string name="slider_scope_brush">Brush</string>
+    <string name="smoothing_custom_brush">Customize stabilization for this brush</string>
+    <string name="smoothing_follow_global">Follow global</string>
+    <string name="smoothing_using_brush">Using brush setting · %1$s</string>
+    <string name="smoothing_global">Global stabilizer</string>
     <string name="slider_common_presets">Presets</string>
     <string name="slider_save_preset">Save Preset</string>
     <string name="slider_save_current">Save Current</string>
     <string name="slider_add_preset">Add Preset</string>
+    <string name="number_backspace">Backspace</string>
+    <string name="number_cursor_left">Move cursor left</string>
+    <string name="number_cursor_right">Move cursor right</string>
     <string name="slider_fine_tune">Fine Tune</string>
 
     <!-- Typography Panel -->
@@ -2910,6 +2929,7 @@
     <string name="stylus_samsung_features">Side button and Air actions</string>
     <string name="stylus_xiaomi_features">Writing, screenshot and focus buttons or barrel gestures</string>
     <string name="stylus_vivo_features">Barrel taps, side buttons and feedback</string>
+    <string name="stylus_lenovo_features">ZUI pen writing feedback</string>
     <string name="stylus_generic_features">Side and tail buttons on standard Android pens</string>
     <string name="stylus_cursor_mode_none">Hidden</string>
     <string name="stylus_cursor_mode_drawing">While Painting</string>
@@ -3235,6 +3255,14 @@
     <string name="stylus_vivo_prediction_enable">Ultra-Low-Latency Prediction</string>
     <string name="stylus_vivo_prediction_desc">The vivo engine predicts pen trajectory and extends the tip tangent forward; only applied to solid plain brushes</string>
     <string name="stylus_vivo_hint">Note: Double-tap and writing vibration rely on the system stylus service. If double-tap does not respond, enable the double-tap gesture in System Settings -> Stylus</string>
+
+    <!-- Lenovo ZUI Stylus -->
+    <string name="stylus_lenovo_title">Lenovo ZUI Stylus Settings</string>
+    <string name="stylus_lenovo_device_name">Lenovo ZUI Stylus (%1$s)</string>
+    <string name="stylus_lenovo_haptics">Writing feedback</string>
+    <string name="stylus_lenovo_haptics_enabled">ZUI pen haptics</string>
+    <string name="stylus_lenovo_haptics_enabled_desc">Use the system ZUI pen service for per-brush continuous haptics and action feedback; strength follows the system pen haptic level</string>
+    <string name="stylus_lenovo_hint">Requires a compatible Lenovo stylus and a ZUI ROM with the pen haptic service. Feedback stops automatically when the system service is unavailable.</string>
     <string name="stylus_action_switch_brush_eraser">Switch Brush/Eraser</string>
     <string name="stylus_action_eraser_mode">Eraser Mode</string>
     <string name="stylus_action_follow_system">Follow System</string>

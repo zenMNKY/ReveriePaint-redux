@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +14,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +45,7 @@ import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
@@ -193,7 +194,7 @@ fun BrushDynamicCurveEditor(
                 Box(
                     modifier = Modifier
                         .size(width = 72.dp, height = 44.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.bg),
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
@@ -303,7 +304,7 @@ internal fun BrushDynamicCurveDialog(
                 modifier = Modifier
                     .widthIn(min = 320.dp, max = 580.dp)
                     .fillMaxWidth(0.92f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .clip(PaintCornerShape(RevoTheme.corners.panel))
                     .background(colors.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
@@ -340,7 +341,7 @@ internal fun BrushDynamicCurveDialog(
                             Box {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                                         .background(colors.accent.copy(alpha = 0.15f))
                                         .noRippleClickable { showSensorDropdown = true }
                                         .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -410,7 +411,7 @@ internal fun BrushDynamicCurveDialog(
                         CurvePreset.entries.forEach { preset ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                                     .background(colors.panelHi.copy(alpha = 0.8f))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -429,7 +430,7 @@ internal fun BrushDynamicCurveDialog(
                         // 水平反转
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panelHi.copy(alpha = 0.8f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -444,7 +445,7 @@ internal fun BrushDynamicCurveDialog(
                         // 垂直反转
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panelHi.copy(alpha = 0.8f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -462,7 +463,7 @@ internal fun BrushDynamicCurveDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                            .clip(PaintCornerShape(RevoTheme.corners.md))
                             .background(colors.panelHi),
                     ) {
                         DynamicCurveEditorCanvas(
@@ -499,13 +500,10 @@ internal fun BrushDynamicCurveDialog(
                             onValueChange = { onConfigChange(config.copy(strength = it.coerceIn(0.05f, 1f))) },
                             modifier = Modifier.weight(1f).height(20.dp),
                         )
-                        Text(
-                            text = "${(config.strength * 100).toInt()}%",
-                            color = textMain,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(36.dp),
-                        )
+                        SliderReadout(
+                            "${(config.strength * 100).toInt()}%", config.strength, 0.05f..1f, "%",
+                            modifier = Modifier.width(36.dp), fontSize = 11.sp,
+                        ) { onConfigChange(config.copy(strength = it)) }
                     }
 
                     // 底部操作栏

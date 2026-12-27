@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -54,6 +54,7 @@ import com.reverie.paint.core.updateQuickSliderHeight
 import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoHoldToConfirmButton
@@ -74,7 +75,7 @@ private fun PaintingNotice(
     actions: @Composable FlowRowScope.() -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val shape = RoundedCornerShape(RevoTheme.corners.lg)
+    val shape = PaintCornerShape(RevoTheme.corners.lg)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -373,7 +374,11 @@ private fun ToolbarSizeSlider(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = RevoTheme.colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Text(valueText, color = RevoTheme.colors.subText, fontSize = 13.sp)
+        if (valueText.endsWith("%")) {
+            SliderReadout(valueText, value * 100f, 70f..130f, "%", 0) { onValueChange(it / 100f) }
+        } else {
+            SliderReadout(valueText, value, range, "dp", 0, onConfirm = onValueChange)
+        }
     }
     Spacer(Modifier.height(6.dp))
     RevoSlider(value, onValueChange, Modifier.height(24.dp), valueRange = range)
@@ -398,7 +403,7 @@ internal fun BrushImportProgressDialog(
         Column(
             modifier = Modifier
                 .width(280.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.lg))
+                .clip(PaintCornerShape(RevoTheme.corners.lg))
                 .background(RevoTheme.colors.panel)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -470,7 +475,9 @@ fun TextInputDialog(
                     onValueChange = { frac -> fontSize = 8f + frac * 192f },
                     modifier = Modifier.weight(1f).height(20.dp),
                 )
-                Text("${fontSize.roundToInt()}", color = Morandi.text, fontSize = 12.sp, modifier = Modifier.widthIn(min = 36.dp))
+                SliderReadout(
+                    "${fontSize.roundToInt()}", fontSize, 8f..200f, modifier = Modifier.widthIn(min = 36.dp),
+                ) { fontSize = it }
             }
         }
         Spacer(Modifier.height(20.dp))

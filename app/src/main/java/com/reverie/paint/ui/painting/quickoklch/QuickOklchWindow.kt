@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.quickoklch
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,10 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -51,15 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -74,16 +69,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.updateBrushColor
@@ -122,7 +113,6 @@ import com.reverie.paint.core.persistQuickOklchState
 import com.reverie.paint.core.reapplyQuickOklchAnchor
 import com.reverie.paint.core.swapColors
 import top.reverienook.revo.ui.RevoSegmentedBar
-import top.reverienook.revo.ui.glassBorder
 import top.reverienook.revo.ui.pressScale
 
 /**
@@ -1423,134 +1413,24 @@ private fun OklchValueInputDialog(
     onDismiss: () -> Unit,
     onConfirm: (OklchColor) -> Unit,
 ) {
-    val initialText = remember(target, currentOklch) {
-        when (target) {
-            DirectInputTarget.LIGHTNESS -> "${(currentOklch.l * 100f).roundToInt()}"
-            DirectInputTarget.CHROMA -> "%.2f".format(currentOklch.c)
-            DirectInputTarget.HUE -> "${currentOklch.h.roundToInt()}"
-            DirectInputTarget.A -> "%.2f".format(Locale.US, currentOklch.a)
-            DirectInputTarget.B -> "%.2f".format(Locale.US, currentOklch.b)
-        }
+    val (label, spec) = when (target) {
+        DirectInputTarget.LIGHTNESS -> R.string.oklch_lightness to
+            NumberInputSpec((currentOklch.l * 100f).roundToInt().toString(), 0.0..100.0, 2, "%")
+        DirectInputTarget.CHROMA -> R.string.oklch_chroma to NumberInputSpec(
+            String.format(java.util.Locale.US, "%.4f", currentOklch.c).trimEnd('0').trimEnd('.'),
+            0.0..OklchColor.MAX_CHROMA.toString().toDouble(), 4,
+        )
+        DirectInputTarget.HUE -> R.string.oklch_hue to
+            NumberInputSpec(currentOklch.h.roundToInt().toString(), 0.0..360.0, 2, "°")
     }
-    var inputText by remember { mutableStateOf(initialText) }
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(220.dp)
-                .clip(Theme.cornerShape(14.dp))
-                .background(Morandi.panel)
-                .glassBorder(Theme.cornerShape(14.dp))
-                .padding(14.dp),
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = when (target) {
-                        DirectInputTarget.LIGHTNESS -> stringResource(R.string.oklch_lightness) + " (0 ~ 100%)"
-                        DirectInputTarget.CHROMA -> stringResource(R.string.oklch_chroma) + " (0.00 ~ 0.37)"
-                        DirectInputTarget.HUE -> stringResource(R.string.oklch_hue) + " (0° ~ 360°)"
-                        DirectInputTarget.A -> "a (-0.32 ~ 0.32)"
-                        DirectInputTarget.B -> "b (-0.32 ~ 0.32)"
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Morandi.text,
-                )
-
-                BasicTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                    ),
-                    cursorBrush = SolidColor(Morandi.accent),
-                    keyboardOptions = KeyboardOptions(
-                        // a / b 可为负数, 数字键盘不一定有负号, 这两项改用文本键盘
-                        keyboardType = if (target == DirectInputTarget.A || target == DirectInputTarget.B) {
-                            KeyboardType.Text
-                        } else {
-                            KeyboardType.Number
-                        },
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            val num = inputText.trim().toFloatOrNull()
-                            if (num != null) {
-                                val newColor = applyDirectInput(target, num, currentOklch)
-                                onConfirm(newColor)
-                            } else {
-                                onDismiss()
-                            }
-                        }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panelHi.copy(alpha = 0.5f))
-                        .border(1.dp, Morandi.hairline, Theme.cornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .focusRequester(focusRequester),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(Theme.cornerShape(6.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.4f))
-                            .clickable { onDismiss() }
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.common_cancel),
-                            fontSize = 11.sp,
-                            color = Morandi.subText,
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(Theme.cornerShape(6.dp))
-                            .background(Morandi.accent.copy(alpha = 0.25f))
-                            .clickable {
-                                val num = inputText.trim().toFloatOrNull()
-                                if (num != null) {
-                                    val newColor = applyDirectInput(target, num, currentOklch)
-                                    onConfirm(newColor)
-                                } else {
-                                    onDismiss()
-                                }
-                            }
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.common_confirm),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Morandi.accent,
-                        )
-                    }
-                }
-            }
-        }
+    PaintNumberDialog(stringResource(label), spec, onDismiss) { value ->
+        val (l, c, h) = currentOklch
+        onConfirm(
+            when (target) {
+                DirectInputTarget.LIGHTNESS -> OklchColor((value / 100).toFloat(), c, h)
+                DirectInputTarget.CHROMA -> OklchColor(l, value.toFloat(), h)
+                DirectInputTarget.HUE -> OklchColor(l, c, value.toFloat())
+            },
+        )
     }
 }

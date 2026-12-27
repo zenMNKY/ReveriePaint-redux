@@ -10,8 +10,10 @@ import com.reverie.paint.core.PngChunks
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 /**
@@ -45,7 +47,10 @@ object BrushImportPipeline {
         val skipped: List<String>,
     )
 
-    data class Imported(val name: String, val ext: String, val id: String?, val wantedName: String, val pack: String, val tag: String? = null)
+    data class Imported(
+        val name: String, val ext: String, val id: String?, val wantedName: String, val pack: String,
+        val tag: String? = null, val inputProfile: String? = null,
+    )
 
     data class Result(val imported: List<Imported>, val resourceRenames: Map<String, String>)
 
@@ -54,7 +59,7 @@ object BrushImportPipeline {
     /** 预设文件名判断只有这一份：后缀取 [PRESET_EXTS] */
     fun isPreset(n: String) = PRESET_EXTS.any { n.endsWith(".$it", ignoreCase = true) }
 
-    private fun isArchive(n: String) = n.endsWith(".bundle", true) || n.endsWith(".zip", true)
+    private fun isArchive(n: String) = BrushFileFormat.of(n) == BrushFileFormat.BUNDLE || n.endsWith(".zip", true)
 
     /**
      * 预设条目所属分组：根目录 / `paintoppresets/` 平铺 → ""（无分组），
@@ -178,9 +183,37 @@ object BrushImportPipeline {
         return null
     }
 
+    private fun File.matchesBytes(bytes: ByteArray): Boolean {
+        if (length() != bytes.size.toLong()) return false
+        return inputStream().use { input ->
+            val buf = ByteArray(minOf(bytes.size, 64 * 1024))
+            var offset = 0
+            while (offset < bytes.size) {
+                val count = input.read(buf, 0, minOf(buf.size, bytes.size - offset))
+                if (count < 0) return false
+                for (i in 0 until count) if (buf[i] != bytes[offset++]) return false
+            }
+            input.read() == -1
+        }
+    }
+
+    // ZipFile supplies the uncompressed size. Avoid growing a second copy for large tips and presets.
+    private fun ZipFile.readBrushEntry(entry: ZipEntry): ByteArray {
+        val size = entry.size
+        if (size !in 0..minOf(Int.MAX_VALUE.toLong(), Runtime.getRuntime().maxMemory() / 2)) {
+            throw java.io.IOException("Invalid brush entry size: $size")
+        }
+        return DataInputStream(getInputStream(entry)).use { input ->
+            val bytes = ByteArray(size.toInt())
+            input.readFully(bytes)
+            if (input.read() != -1) throw java.io.IOException("Brush entry exceeds its declared size")
+            bytes
+        }
+    }
+
     /** 读 zip 条目前先按声明大小与流式累计双重封顶, 防异常压缩包把图标/配置读成超大内存 */
     private fun readZipEntryAtMost(
-        zip: java.util.zip.ZipFile,
+        zip: ZipFile,
         entry: ZipEntry,
         maxBytes: Int,
     ): ByteArray? {
@@ -278,17 +311,25 @@ object BrushImportPipeline {
     fun installResources(resources: List<Resource>, brushDir: File, patternDir: File, pack: String): Map<String, String> {
         val root = BrushStoreBootstrap.storeRootDir ?: File(brushDir.parentFile ?: brushDir, BrushStoreBootstrap.STORE_DIR)
         val store = BrushStoreBootstrap.resourceStore ?: ResourceStore(root, brushDir, patternDir)
+        return installResources(resources, store, pack, store::register)
+    }
+
+    private fun installResources(
+        resources: List<Resource>,
+        store: ResourceStore,
+        pack: String,
+        register: (ByteArray, ResourceStore.Kind, String) -> ResourceStore.Ref,
+    ): Map<String, String> {
         val renames = LinkedHashMap<String, String>()
         for (r in resources) {
             val kind = if (r.kind == "patterns") ResourceStore.Kind.PATTERN else ResourceStore.Kind.TIP
-            val preferredName = if (File(store.dirFor(kind), r.name).exists() &&
-                !File(store.dirFor(kind), r.name).readBytes().contentEquals(r.bytes)
-            ) {
+            val existing = File(store.dirFor(kind), r.name)
+            val preferredName = if (existing.exists() && !existing.matchesBytes(r.bytes)) {
                 "${safePack(pack)}__${r.name}"
             } else {
                 r.name
             }
-            val ref = store.register(r.bytes, kind, preferredName)
+            val ref = register(r.bytes, kind, preferredName)
             if (ref.file != r.name) {
                 renames[r.name] = ref.file
                 BrushDiagnostics.log("import_resource_renamed", "kind" to r.kind, "from" to r.name, "to" to ref.file)
@@ -358,9 +399,9 @@ object BrushImportPipeline {
         }
         if (e <= s) return null
         // Kotlin stdlib 的 Mime 解码 (跳过字母表外字符), 避免 java.util.Base64 的 API 26 门槛 (minSdk 23);
-        // 仅对有界的 body 片段转 String, 不再把整个内嵌载荷全文读进 String
+        // 直接解码原数组的区间，避免大笔尖同时保留 Base64 副本和字符串。
         return runCatching {
-            kotlin.io.encoding.Base64.Mime.decode(payload.copyOfRange(s, e).decodeToString())
+            kotlin.io.encoding.Base64.Mime.decode(payload, s, e)
         }.getOrNull()
     }
 
@@ -463,14 +504,14 @@ object BrushImportPipeline {
     fun commit(presets: List<Incoming>, renames: Map<String, String>, presetDir: File): List<Imported> {
         if (BrushStoreBootstrap.readOnly) return emptyList()
         presetDir.mkdirs()
-        val taken = takenNames(presetDir)
+        val names = BrushIdentity.DisplayNames(takenNames(presetDir))
         val out = ArrayList<Imported>()
         for (p in presets) {
-            val name = BrushIdentity.uniqueDisplayName(p.wantedName, p.pack, taken)
-            taken += name
+            val name = names.reserve(p.wantedName, p.pack)
             val isKpp = p.ext.equals("kpp", true)
             val xml = if (isKpp) KppHelper.readPresetXml(p.bytes, stripEmbeddedResources = true) else null
-            if (!isReadablePreset(p.ext, p.bytes)) {
+            val readable = if (isKpp) xml != null else isReadablePreset(p.ext, p.bytes)
+            if (!readable) {
                 BrushDiagnostics.log("import_skipped", "name" to p.wantedName, "reason" to "unreadable")
                 continue
             }
@@ -527,6 +568,19 @@ object BrushImportPipeline {
     ): Result {
         val root = BrushStoreBootstrap.storeRootDir ?: File(brushDir.parentFile ?: brushDir, BrushStoreBootstrap.STORE_DIR)
         val store = BrushStoreBootstrap.resourceStore ?: ResourceStore(root, brushDir, patternDir)
+        return store.ImportBatch().use { batch ->
+            importArchiveEntries(archiveFile, fileName, presetDir, store, batch, depth)
+        }
+    }
+
+    private fun importArchiveEntries(
+        archiveFile: File,
+        fileName: String,
+        presetDir: File,
+        store: ResourceStore,
+        batch: ResourceStore.ImportBatch,
+        depth: Int,
+    ): Result {
         val renames = LinkedHashMap<String, String>()
         val imported = ArrayList<Imported>()
         val skipped = ArrayList<String>()
@@ -541,14 +595,32 @@ object BrushImportPipeline {
         val changes = LinkedHashMap<String, BrushOverrideStore.Overrides>()
 
         try {
-            java.util.zip.ZipFile(archiveFile).use { zip ->
+            ZipFile(archiveFile).use { zip ->
+                val manifest = zip.getEntry(ReverieBrushArchive.PATH)
+                val native = if (manifest != null || fileName.endsWith(".${ReverieBrushArchive.EXT}", true)) {
+                    val entry = requireNotNull(manifest)
+                    val bytes = requireNotNull(readZipEntryAtMost(zip, entry, ReverieBrushArchive.MAX_BYTES))
+                    val settings = ReverieBrushArchive.decode(bytes)
+                    // Reject incomplete manifests before installing resources or registering any presets.
+                    val paths = mutableSetOf<String>()
+                    for (item in zip.entries()) {
+                        if (item.isDirectory || !isPreset(item.name)) continue
+                        val path = item.name.replace('\\', '/')
+                        val name = path.removePrefix("paintoppresets/")
+                        require(name != path && '/' !in name && paths.add(path))
+                        require(name.substringBeforeLast('.').isNotBlank())
+                        settings.getJSONObject(path).getJSONObject("controls")
+                    }
+                    require(paths.isNotEmpty() && paths.size == settings.length())
+                    settings
+                } else null
                 val metadata = zip.getEntry(BrushMetadata.PATH)?.let {
                     readZipEntryAtMost(zip, it, BrushMetadata.MAX_BYTES)?.let(BrushMetadata::decode)
                 }.orEmpty()
                 val manifestEntry = zip.getEntry(MANIFEST_PATH)
                     ?: zip.entries().asSequence().firstOrNull { it.name.replace('\\', '/').equals(MANIFEST_PATH, true) }
                 if (manifestEntry != null) {
-                    tags = zip.getInputStream(manifestEntry).use { parseManifestTags(it.readBytes()) }
+                    tags = parseManifestTags(zip.readBrushEntry(manifestEntry))
                 }
 
                 val progressTotal = zip.size() * 2
@@ -600,14 +672,14 @@ object BrushImportPipeline {
                             val kind = if (isPattern) ResourceStore.Kind.PATTERN else ResourceStore.Kind.TIP
                             val prefixLen = if (isPattern) patIdx + 9 else brushIdx + 8
                             val relPath = path.substring(prefixLen)
-                            val rBytes = zip.getInputStream(e).use { it.readBytes() }
+                            val rBytes = zip.readBrushEntry(e)
                             val existingFile = File(store.dirFor(kind), file)
-                            val preferredName = if (existingFile.exists() && (existingFile.length() != rBytes.size.toLong() || !existingFile.readBytes().contentEquals(rBytes))) {
+                            val preferredName = if (existingFile.exists() && !existingFile.matchesBytes(rBytes)) {
                                 "${safePack(fileName)}__$file"
                             } else {
                                 file
                             }
-                            val ref = store.register(rBytes, kind, preferredName)
+                            val ref = batch.register(rBytes, kind, preferredName)
                             if (ref.file != file) {
                                 renames[file] = ref.file
                                 BrushDiagnostics.log("import_resource_renamed", "kind" to kind.name.lowercase(), "from" to file, "to" to ref.file)
@@ -635,7 +707,9 @@ object BrushImportPipeline {
 
                 for ((nestedName, tempFile) in nestedFiles) {
                     try {
-                        val nestedResult = importArchive(tempFile, nestedName, presetDir, brushDir, patternDir, depth + 1)
+                        val nestedResult = importArchiveEntries(
+                            tempFile, nestedName, presetDir, store, batch, depth + 1,
+                        )
                         renames.putAll(nestedResult.resourceRenames)
                         imported.addAll(nestedResult.imported)
                     } finally {
@@ -646,7 +720,7 @@ object BrushImportPipeline {
 
                 if (!BrushStoreBootstrap.readOnly) {
                     presetDir.mkdirs()
-                    val taken = takenNames(presetDir)
+                    val names = BrushIdentity.DisplayNames(takenNames(presetDir))
                     val entries2 = zip.entries()
                     while (entries2.hasMoreElements()) {
                         val e = entries2.nextElement()
@@ -655,7 +729,8 @@ object BrushImportPipeline {
                         if (e.isDirectory || path.contains("../") || path.startsWith("__MACOSX/")) continue
                         val file = path.substringAfterLast('/')
                         val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
-                        if (file.isBlank() || file.startsWith(".")) continue
+                        // A named preset such as ".Pencil.kpp" is valid when declared in the native manifest.
+                        if (file.isBlank() || (file.startsWith(".") && native?.has(path) != true)) continue
                         val pathGroup = presetGroup(path, parent)
                         val isMyb = file.endsWith(".myb", true)
                         val allowedGroup = if (isMyb) (pathGroup ?: "") else pathGroup
@@ -663,7 +738,7 @@ object BrushImportPipeline {
                         if (isPreset(file) && allowedGroup != null) {
                             val wantedName = file.substringBeforeLast('.')
                             val ext = file.substringAfterLast('.').lowercase()
-                            val rawBytes = zip.getInputStream(e).use { it.readBytes() }
+                            val rawBytes = zip.readBrushEntry(e)
                             if (ext == "kpp") {
                                 val embedded = runCatching { parseEmbeddedResources(rawBytes) }
                                     .getOrElse {
@@ -675,7 +750,7 @@ object BrushImportPipeline {
                                         emptyList()
                                     }
                                 if (embedded.isNotEmpty()) {
-                                    renames.putAll(installResources(embedded, brushDir, patternDir, fileName))
+                                    renames.putAll(installResources(embedded, store, fileName, batch::register))
                                 }
                             }
                             val cleanBytes = if (ext == "kpp") KppHelper.stripKpp(rawBytes) else rawBytes
@@ -686,20 +761,27 @@ object BrushImportPipeline {
                                 tags[wantedName] ?: pathTag
                             }
 
-                            val name = BrushIdentity.uniqueDisplayName(wantedName, fileName, taken)
-                            taken += name
+                            val name = names.reserve(wantedName, fileName)
                             val isKpp = ext == "kpp"
                             val xml = if (isKpp) KppHelper.readPresetXml(cleanBytes, stripEmbeddedResources = true) else null
-                            if (!isReadablePreset(ext, cleanBytes)) {
+                            val readable = if (isKpp) xml != null else isReadablePreset(ext, cleanBytes)
+                            if (!readable) {
                                 BrushDiagnostics.log("import_skipped", "name" to wantedName, "reason" to "unreadable")
                                 continue
                             }
                             val raw = if (xml != null) rewriteRefs(xml, renames) else emptyMap()
                             val id = BrushIdentity.newImportedId()
+                            val settings = native?.getJSONObject(path)
                             PresetSnapshotStore.putImported(
                                 id, ext, cleanBytes,
                                 JSONObject().put("provenance", PROVENANCE_IMPORT).put("pack", fileName)
-                                    .put("file", "$wantedName.$ext").put("md5", BrushDiagnostics.md5(cleanBytes)),
+                                    .put("file", "$wantedName.$ext").put("md5", BrushDiagnostics.md5(cleanBytes))
+                                    .apply {
+                                        if (settings != null) {
+                                            put("appBaseline", ReverieBrushArchive.baseline(settings))
+                                            put("reverieBrush", true)
+                                        }
+                                    },
                             )
                             val entry = BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, fileName)
                             val overrides = BrushOverrideStore.Overrides(
@@ -743,7 +825,9 @@ object BrushImportPipeline {
                                     }
                                 }
                             }
-                            imported += Imported(name, ext, id, wantedName, fileName, tag)
+                            imported += Imported(
+                                name, ext, id, wantedName, fileName, tag, settings?.optJSONObject("input")?.toString(),
+                            )
                             BrushDiagnostics.log(
                                 "import", "name" to name, "wanted" to wantedName, "pack" to fileName, "id" to id,
                                 "renamed" to (name != wantedName), "rawKeys" to raw.size,
@@ -859,6 +943,13 @@ object BrushImportPipeline {
         return null
     }
 
+    private fun JSONObject.inheritAppBaseline(id: String) {
+        val source = PresetSnapshotStore.source(id) ?: return
+        source.optJSONObject("appBaseline")?.let { put("appBaseline", it) }
+        // A native brush can deliberately disable pressure even if its KPP contains pressure sensors.
+        if (source.optBoolean("reverieBrush")) put("reverieBrush", true)
+    }
+
     /** 复制：新快照 = 源快照，覆盖 = 源覆盖的拷贝；返回新 id */
     fun duplicate(srcId: String, newName: String, presetDir: File, author: String? = null): String? {
         if (BrushStoreBootstrap.readOnly) return null
@@ -869,7 +960,7 @@ object BrushImportPipeline {
             id, src.ext, snap,
             JSONObject().put("provenance", "duplicate").put("from", srcId).put("pack", src.pack).put("md5", BrushDiagnostics.md5(snap))
                 .also { j ->
-                    PresetSnapshotStore.source(srcId)?.optJSONObject("appBaseline")?.let { j.put("appBaseline", it) }
+                    j.inheritAppBaseline(srcId)
                 },
         )
         BrushIdentity.register(BrushIdentity.Entry(id, newName, src.ext, BrushIdentity.Kind.IMPORTED, src.pack))
@@ -938,7 +1029,7 @@ object BrushImportPipeline {
             .put("pack", src.pack)
             .put("md5", md5)
             .also { j ->
-                PresetSnapshotStore.source(baseId)?.optJSONObject("appBaseline")?.let { j.put("appBaseline", it) }
+                j.inheritAppBaseline(baseId)
             }
         PresetSnapshotStore.putImported(id, "kpp", bytes, sourceJson)
         BrushIdentity.register(BrushIdentity.Entry(id, newName, "kpp", BrushIdentity.Kind.IMPORTED, src.pack))

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.quickbrush
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -62,11 +62,15 @@ import com.reverie.paint.R
 import com.reverie.paint.core.BrushPresetInfo
 import com.reverie.paint.core.BrushGroupIds
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.UI_CMD_OPEN_BRUSH_PANEL
+import com.reverie.paint.core.requestUiCommand
 import com.reverie.paint.core.getOrderedFavoriteBrushes
 import com.reverie.paint.core.persistQuickBrushState
+import com.reverie.paint.core.persistQuickBrushOrder
 import com.reverie.paint.core.toggleFavoriteBrush
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.brush.rememberPresetThumb
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 import androidx.compose.ui.res.pluralStringResource
@@ -82,11 +86,12 @@ import top.reverienook.revo.ui.glassBorder
 @Composable
 fun QuickBrushManageDialog(
     vm: PaintViewModel,
+    embedded: Boolean = false,
     onDismiss: () -> Unit,
 ) = PaintingRevoTheme(vm) {
     val colors = RevoTheme.colors
     val config = LocalConfiguration.current
-    val isWideScreen = config.screenWidthDp >= 640
+    val isWideScreen = !embedded && config.screenWidthDp >= 640
     var selectedTab by remember { mutableIntStateOf(0) }
 
     val favoritePresets = remember(vm.brushPresets, vm.favoriteBrushIds, vm.quickBrushOrder) {
@@ -104,7 +109,7 @@ fun QuickBrushManageDialog(
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            val dialogShape = RoundedCornerShape(RevoTheme.corners.panel)
+            val dialogShape = PaintCornerShape(RevoTheme.corners.panel)
             Column(
                 modifier = Modifier
                     .widthIn(max = if (isWideScreen) 660.dp else 460.dp)
@@ -178,7 +183,18 @@ fun QuickBrushManageDialog(
                 Spacer(Modifier.height(16.dp))
 
                 // 2. 主体内容区
-                if (isWideScreen) {
+                if (embedded) {
+                    // Studio uses dock geometry. Layout preferences belong to the legacy capsule.
+                    QuickBrushFavoritesSection(
+                        vm = vm,
+                        favoritePresets = favoritePresets,
+                        onOpenBrushPanel = {
+                            onDismiss()
+                            vm.requestUiCommand(UI_CMD_OPEN_BRUSH_PANEL)
+                        },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                } else if (isWideScreen) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -189,7 +205,7 @@ fun QuickBrushManageDialog(
                             vm = vm,
                             onOpenBrushPanel = {
                                 onDismiss()
-                                vm.brushPanelOpen = true
+                                vm.requestUiCommand(UI_CMD_OPEN_BRUSH_PANEL)
                             },
                             modifier = Modifier
                                 .weight(1.05f)
@@ -247,7 +263,7 @@ fun QuickBrushManageDialog(
                             favoritePresets = favoritePresets,
                             onOpenBrushPanel = {
                                 onDismiss()
-                                vm.brushPanelOpen = true
+                                vm.requestUiCommand(UI_CMD_OPEN_BRUSH_PANEL)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -366,9 +382,9 @@ private fun QuickBrushStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
-                .border(1.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md))
+                .border(1.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -394,7 +410,7 @@ private fun QuickBrushStyleSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.panel)
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
@@ -477,9 +493,9 @@ private fun QuickBrushStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
-                .border(1.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md))
+                .border(1.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -494,12 +510,12 @@ private fun QuickBrushStyleSection(
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                 )
-                Text(
-                    text = "${(vm.quickBrushUiScale * 100).toInt()}%",
-                    color = colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                SliderReadout(
+                    "${(vm.quickBrushUiScale * 100).toInt()}%", vm.quickBrushUiScale * 100f, 70f..135f, "%", 0,
+                ) {
+                    vm.quickBrushUiScale = it / 100f
+                    vm.persistQuickBrushState()
+                }
             }
             RevoSlider(
                 value = vm.quickBrushUiScale.coerceIn(0.7f, 1.35f),
@@ -570,9 +586,9 @@ private fun QuickBrushFavoritesSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi.copy(alpha = 0.45f))
-                    .border(1.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md)),
+                    .border(1.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -686,7 +702,7 @@ private fun QuickBrushFavoritesSection(
                                         val item = list.removeAt(index)
                                         list.add(index - 1, item)
                                         vm.quickBrushOrder = list
-                                        vm.persistQuickBrushState()
+                                        vm.persistQuickBrushOrder()
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -709,7 +725,7 @@ private fun QuickBrushFavoritesSection(
                                         val item = list.removeAt(index)
                                         list.add(index + 1, item)
                                         vm.quickBrushOrder = list
-                                        vm.persistQuickBrushState()
+                                        vm.persistQuickBrushOrder()
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -732,7 +748,7 @@ private fun QuickBrushFavoritesSection(
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         vm.toggleFavoriteBrush(preset.id)
                                         vm.quickBrushOrder = vm.quickBrushOrder - preset.id
-                                        vm.persistQuickBrushState()
+                                        vm.persistQuickBrushOrder()
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {

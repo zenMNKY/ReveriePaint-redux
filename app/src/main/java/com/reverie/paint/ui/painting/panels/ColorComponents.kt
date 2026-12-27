@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.model.QuickSliderInput
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberDialog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 
@@ -24,8 +27,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
@@ -41,10 +42,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.reverie.paint.model.ColorCompareBubbleGeometry
@@ -62,8 +66,6 @@ import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -241,7 +243,8 @@ fun CompactHsvSlider(
     onValueChange: (Float) -> Unit,
     showValueText: Boolean = true,
     unitSuffix: String = "",
-    allowDirectInput: Boolean = true
+    allowDirectInput: Boolean = true,
+    trackShape: Shape = RectangleShape,
 ) {
     var showDirectInputDialog by remember { mutableStateOf(false) }
 
@@ -288,8 +291,8 @@ fun CompactHsvSlider(
             modifier = Modifier
                 .weight(1f)
                 .height(9.dp)
-                .clip(Theme.cornerShape(4.5.dp))
-                .background(Brush.horizontalGradient(colors))
+                .clip(trackShape)
+                .background(remember(colors) { Brush.horizontalGradient(colors) })
                 .pointerInput(max) {
                     awaitEachGesture {
                         val down = awaitFirstDown().also { it.consume() }
@@ -374,129 +377,18 @@ fun NumericValueInputDialog(
     onValueConfirmed: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val isIntegerOnly = remember(min, max, currentValue) {
-        min == min.roundToInt().toFloat() && max == max.roundToInt().toFloat() && currentValue == currentValue.roundToInt().toFloat()
-    }
-    val initialText = remember(currentValue, isIntegerOnly) {
-        if (isIntegerOnly) {
-            currentValue.roundToInt().toString()
-        } else {
-            String.format(Locale.US, "%.2f", currentValue).trimEnd('0').trimEnd('.')
-        }
-    }
-    var text by remember { mutableStateOf(initialText) }
-
-    PaintInputDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Morandi.panel,
-        maxWidth = 360.dp,
-        scrollable = true,
-    ) {
-        Text(
-            text = stringResource(R.string.color_num_dialog_title, label),
-            color = Morandi.text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val rangeHint = if (isIntegerOnly) {
-                stringResource(R.string.color_num_dialog_range, min.roundToInt().toString(), max.roundToInt().toString(), unitSuffix)
-            } else {
-                val minStr = String.format(Locale.US, "%.2f", min).trimEnd('0').trimEnd('.')
-                val maxStr = String.format(Locale.US, "%.2f", max).trimEnd('0').trimEnd('.')
-                stringResource(R.string.color_num_dialog_range, minStr, maxStr, unitSuffix)
-            }
-            Text(
-                text = rangeHint,
-                color = Morandi.subText,
-                fontSize = 11.sp,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (min < 0f) {
-                    Box(
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panelHi)
-                            .noRippleClickable {
-                                text = if (text.startsWith("-")) {
-                                    text.removePrefix("-")
-                                } else if (text.isNotEmpty() && text != "0") {
-                                    "-$text"
-                                } else {
-                                    "-"
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("±", color = Morandi.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { input ->
-                        val allowed = if (min < 0f) {
-                            (input.isEmpty() || input == "-" || input == "-." || input.toFloatOrNull() != null)
-                        } else {
-                            input.all { it.isDigit() || it == '.' }
-                        }
-                        if (allowed && input.length <= 7) {
-                            text = input
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (min < 0f) KeyboardType.Text else if (isIntegerOnly) KeyboardType.Number else KeyboardType.Decimal,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            val v = text.toFloatOrNull()
-                            if (v != null) {
-                                onValueConfirmed(v.coerceIn(min, max))
-                                onDismiss()
-                            }
-                        },
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Morandi.panelHi,
-                        unfocusedContainerColor = Morandi.panelHi,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
-                Text(stringResource(R.string.cancel))
-            }
-            Spacer(Modifier.width(8.dp))
-            RevoTextButton(
-                onClick = {
-                    val v = text.toFloatOrNull()
-                    if (v != null) {
-                        onValueConfirmed(v.coerceIn(min, max))
-                    }
-                    onDismiss()
-                },
-                primary = true,
-            ) {
-                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
-            }
+    val input = remember(min, max, unitSuffix) { QuickSliderInput.slider(min, max, unitSuffix) }
+    PaintNumberDialog(
+        stringResource(R.string.color_num_dialog_title, label),
+        NumberInputSpec(input.text(currentValue.toDouble()), input.range, input.decimals, unitSuffix),
+        onDismiss,
+        hint = stringResource(
+            R.string.color_num_dialog_range, input.text(min.toDouble()), input.text(max.toDouble()), unitSuffix,
+        ),
+    ) { value ->
+        input.toParameter(value)?.let {
+            onValueConfirmed(it.toFloat().coerceIn(min, max))
+            onDismiss()
         }
     }
 }
@@ -1319,8 +1211,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(Theme.cornerShape(10.dp))
-                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                            .clipToBounds()
+                            .border(1.dp, Morandi.hairline)
                             .pointerInput(hue) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1339,30 +1231,12 @@ fun CompactColorPickerPopup(
                                 }
                             }
                     ) {
-                        val pureHueColor = remember(hue) { hueToPureColor(hue) }
+                        val plane = remember { SvPlane() }
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
                             val h = size.height
 
-                            // Layer 1: Horizontal gradient from White to Pure Hue
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(Color.White, pureHueColor),
-                                    startX = 0f,
-                                    endX = w
-                                ),
-                                size = size
-                            )
-
-                            // Layer 2: Vertical gradient from Transparent to Black
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black),
-                                    startY = 0f,
-                                    endY = h
-                                ),
-                                size = size
-                            )
+                            plane.draw(this, hue)
 
                             // High-contrast Reticle indicator ring at (sat, 1 - valB)
                             val cursorX = sat * w
@@ -1389,8 +1263,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(22.dp)
-                            .clip(Theme.cornerShape(6.dp))
-                            .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp))
+                            .clipToBounds()
+                            .border(1.dp, Morandi.hairline)
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1406,17 +1280,11 @@ fun CompactColorPickerPopup(
                                 }
                             }
                     ) {
+                        val spectrum = remember { Brush.horizontalGradient(RainbowHueColors) }
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
                             val h = size.height
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    listOf(
-                                        Color.Red, Color.Yellow, Color.Green,
-                                        Color.Cyan, Color.Blue, Color.Magenta, Color.Red
-                                    )
-                                )
-                            )
+                            drawRect(spectrum)
                             // Hue indicator line / thumb
                             val thumbX = (hue / 360f).coerceIn(0f, 1f) * w
                             drawCircle(

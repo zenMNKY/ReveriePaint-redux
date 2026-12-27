@@ -62,7 +62,7 @@ Android 应用通过 Kotlin Multiplatform 模块 `:workspace-core` 处理面板�
 
 ### 使用 RevoUI 构建
 
-应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI)，版本固定在 `app/build.gradle.kts`，无需另行克隆组件库
+应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1，版本固定在 `app/build.gradle.kts`，无需另行克隆组件库。两种构建方式共用同一套数字键盘、连续圆角和工具栏提示。
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central 发布版
@@ -71,13 +71,12 @@ Android 应用通过 Kotlin Multiplatform 模块 `:workspace-core` 处理面板�
 
 `revoUiPath` 指向 RevoUI 仓库根目录，支持绝对路径和相对本仓库根目录的路径，移除该参数即可切回发布版
 
-本地联调请使用 [v0.1.0 标签](https://github.com/ReverieNook/RevoUI/tree/v0.1.0) 或兼容的源码版本，两种模式共用相同的曲线编辑器、工具栏滑块和面板过渡
-
 ---
 
 ## 核心能力
 
 - **Krita 原生笔刷系统**: 复用 Krita 核心画笔管线, 内置 240+ 预设, 支持笔刷工坊实时微调动态与压感响应曲线
+  - 单支笔刷和笔刷组都可以导出为 `.revquill`，保留独立防抖和快捷滑块预设，也可选择 Krita 导出 `.bundle`
 - **图层与混合体系**: 支持图层组嵌套、滤镜图层、剪贴蒙版、Alpha 锁定与 25 种图层混合模式
 - **手写笔与手势交互**: 低延迟压感适配、悬浮光标预览、双指捏合缩放旋转及双指点击撤销手势
 - **事件流回放与安全保存**: 二进制轻量笔迹录制, 支持倍速延时回放与后台定时自动保存机制

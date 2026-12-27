@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import com.reverie.paint.ui.components.SliderReadout
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -35,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,12 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -585,13 +583,10 @@ internal fun TimelineSettings(
                     onValueChangeFinished = { vm.animationApplyOnionSkin() },
                     modifier = Modifier.width(150.dp).height(18.dp),
                 )
-                Text(
-                    text = "$pct%",
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(44.dp),
-                )
+                SliderReadout("$pct%", pct.toFloat(), 0f..100f, "%", 0, Modifier.width(44.dp)) {
+                    vm.anim.onionOpacity = (it * 255f / 100f).roundToInt()
+                    vm.animationApplyOnionSkin()
+                }
             }
 
             CompactSettingRow(label = stringResource(R.string.anim_onion_tint)) {
@@ -601,13 +596,13 @@ internal fun TimelineSettings(
                     onValueChangeFinished = { vm.animationApplyOnionSkin() },
                     modifier = Modifier.width(150.dp).height(18.dp),
                 )
-                Text(
-                    text = "${vm.anim.onionTint}",
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(44.dp),
-                )
+                SliderReadout(
+                    vm.anim.onionTint.toString(), vm.anim.onionTint.toFloat(), 0f..100f,
+                    decimals = 0, modifier = Modifier.width(44.dp),
+                ) {
+                    vm.anim.onionTint = it.toInt()
+                    vm.animationApplyOnionSkin()
+                }
             }
 
             CompactSettingRow(label = stringResource(R.string.anim_onion_backward_forward)) {
@@ -796,11 +791,13 @@ private fun CompositionGuidesDialog(
                             color = Morandi.text,
                             fontSize = 13.sp,
                         )
-                        Text(
-                            text = "${(vm.compositionHorizon * 100f).roundToInt()}%",
-                            color = Color(CompositionGuide.HORIZON.colorArgb),
-                            fontSize = 13.sp,
-                        )
+                        SliderReadout(
+                            "${(vm.compositionHorizon * 100f).roundToInt()}%",
+                            vm.compositionHorizon, 0f..1f, "%", fontSize = 13.sp,
+                        ) {
+                            vm.updateCompositionHorizon(it)
+                            vm.persistCompositionGuides()
+                        }
                     }
                     RevoSlider(
                         value = vm.compositionHorizon,
@@ -842,75 +839,12 @@ internal fun FpsInputDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial.toString()) }
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    val shape = Theme.cornerShape(16.dp)
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .clip(shape)
-                .background(Morandi.panel)
-                .glassBorder(shape)
-                .padding(20.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.anim_fps),
-                color = Morandi.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = text,
-                onValueChange = { raw ->
-                    text = raw.filter { it.isDigit() }.take(3)
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                colors =
-                    androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Morandi.hairline,
-                        focusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
-                        unfocusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
-                        cursorColor = Morandi.accent,
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                    ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.anim_fps_dialog_hint),
-                color = Morandi.subText,
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-                Spacer(Modifier.width(8.dp))
-                RevoTextButton(
-                    onClick = {
-                        val v = text.toIntOrNull() ?: initial
-                        onConfirm(v.coerceIn(1, 240))
-                    },
-                    primary = true,
-                ) {
-                    Text(stringResource(R.string.common_confirm))
-                }
-            }
-        }
-    }
+    PaintNumberDialog(
+        stringResource(R.string.anim_fps),
+        NumberInputSpec(initial.toString(), 1.0..240.0, unit = stringResource(R.string.create_fps_label)),
+        onDismiss,
+        hint = stringResource(R.string.anim_fps_dialog_hint),
+    ) { onConfirm(it.toInt()) }
 }
 
 @Composable
@@ -929,13 +863,10 @@ internal fun OnionFrameStepper(
             size = 26.dp,
             iconSize = 13.dp,
         )
-        Text(
-            text = "$value",
-            color = Morandi.text,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(18.dp),
-        )
+        SliderReadout(
+            "$value", value.toFloat(), 0f..10f, decimals = 0,
+            modifier = Modifier.width(18.dp), fontSize = 13.sp,
+        ) { onChange(it.toInt()) }
         PaintingIconButton(
             icon = R.drawable.ic_plus,
             description = stringResource(R.string.common_increase),

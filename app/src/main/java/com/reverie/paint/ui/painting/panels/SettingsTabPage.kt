@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -31,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -64,7 +64,8 @@ import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
-import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoRadioButton
@@ -409,7 +410,7 @@ internal fun SettingsTabPage(
                                         color = colors.text,
                                         fontSize = 13.sp,
                                     )
-                                    Text(
+                                    SliderReadout(
                                         if (vm.canvasRotationSnapDegrees <= 0f) {
                                             stringResource(R.string.settings_canvas_rotation_snap_off)
                                         } else {
@@ -418,8 +419,9 @@ internal fun SettingsTabPage(
                                                 vm.canvasRotationSnapDegrees.roundToInt(),
                                             )
                                         },
-                                        color = colors.accent,
-                                        fontSize = 12.sp,
+                                        vm.canvasRotationSnapDegrees,
+                                        0f..RotationSnap.MAX_THRESHOLD_DEGREES, "°",
+                                        onConfirm = vm::updateCanvasRotationSnapDegrees,
                                     )
                                 }
 
@@ -778,9 +780,9 @@ internal fun SettingsTabPage(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RevoTheme.corners.shape(10.dp))
+                                .clip(RevoTheme.corners.paintShape(10.dp))
                                 .background(settingsPanelContainerColor())
-                                .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
+                                .border(1.dp, colors.hairline, RevoTheme.corners.paintShape(10.dp))
                                 .padding(10.dp),
                         ) {
                             Text(
@@ -837,7 +839,7 @@ internal fun SettingsTabPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(32.dp)
-                                    .clip(RevoTheme.corners.shape(8.dp))
+                                    .clip(RevoTheme.corners.paintShape(8.dp))
                                     .background(colors.panel)
                                     .padding(2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -848,7 +850,7 @@ internal fun SettingsTabPage(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight()
-                                            .clip(RevoTheme.corners.shape(6.dp))
+                                            .clip(RevoTheme.corners.paintShape(6.dp))
                                             .background(if (isSelected) colors.accent else Color.Transparent)
                                             .clickable { vm.updateBackKeyAction(action) },
                                         contentAlignment = Alignment.Center,
@@ -918,9 +920,9 @@ internal fun SettingsTabPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RevoTheme.corners.shape(10.dp))
+                            .clip(RevoTheme.corners.paintShape(10.dp))
                             .background(settingsPanelContainerColor())
-                            .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
+                            .border(1.dp, colors.hairline, RevoTheme.corners.paintShape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
@@ -1000,7 +1002,7 @@ internal fun SettingsTabPage(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RevoTheme.corners.shape(4.dp))
+                                            .clip(RevoTheme.corners.paintShape(4.dp))
                                             .background(colors.panel)
                                             .padding(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
@@ -1181,9 +1183,9 @@ internal fun SettingsTabPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RevoTheme.corners.shape(10.dp))
+                            .clip(RevoTheme.corners.paintShape(10.dp))
                             .background(settingsPanelContainerColor())
-                            .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
+                            .border(1.dp, colors.hairline, RevoTheme.corners.paintShape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
@@ -1248,11 +1250,10 @@ internal fun SettingsTabPage(
                                         color = colors.subText,
                                         fontSize = 12.sp,
                                     )
-                                    Text(
+                                    SliderReadout(
                                         "${(vm.speedPressureInfluence * 100).toInt()}%",
-                                        color = colors.accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        vm.speedPressureInfluence, 0.05f..1f, "%",
+                                        onConfirm = vm::updateSpeedPressureInfluence,
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -1384,7 +1385,7 @@ private fun SettingNavRow(
         title = title,
         icon = icon,
         modifier = Modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+            .clip(PaintCornerShape(RevoTheme.corners.sm))
             .revoHover()
             .clickable(source, indication = null, role = Role.Button, onClick = onClick)
             .pressScale(source, pressedScale = 0.985f),
@@ -1463,7 +1464,7 @@ private fun SettingsCard(
     // 让下层的面板玻璃透出来，避免叠一层设置页的不透明底色
     Column(
         modifier = modifier.fillMaxWidth()
-            .clip(RevoTheme.corners.shape(14.dp))
+            .clip(RevoTheme.corners.paintShape(14.dp))
             .background(settingsPanelContainerColor())
             .padding(contentPadding),
         content = content,
@@ -1492,7 +1493,7 @@ private fun SubPageHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RevoTheme.corners.shape(8.dp))
+                .clip(RevoTheme.corners.paintShape(8.dp))
                 .clickable { onBack() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
         ) {
@@ -1562,7 +1563,7 @@ private fun ActionPickerSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RevoTheme.corners.shape(8.dp))
+                            .clip(RevoTheme.corners.paintShape(8.dp))
                             .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable {
                                 vm.updateTriggerAction(trigger, action)
@@ -1633,7 +1634,7 @@ private fun GestureTriggerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RevoTheme.corners.shape(8.dp))
+            .clip(RevoTheme.corners.paintShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1664,7 +1665,7 @@ private fun GestureTriggerRow(
         }
         val displayAction = if (disabled) GestureAction.NONE else action
         val inactive = displayAction == GestureAction.NONE
-        val chipShape = RoundedCornerShape(RevoTheme.corners.sm)
+        val chipShape = PaintCornerShape(RevoTheme.corners.sm)
         Box(
             modifier = Modifier
                 .clip(chipShape)

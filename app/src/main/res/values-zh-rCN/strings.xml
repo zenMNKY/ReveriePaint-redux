@@ -278,6 +278,9 @@
     <string name="gallery_batch_share">分享 (%d)</string>
     <string name="gallery_batch_move">移动 (%d)</string>
     <string name="gallery_drop_hint">释放以导入作品或笔刷</string>
+    <string name="gallery_move_failed">未能移动全部所选项，请检查是否有同名画集</string>
+    <string name="gallery_invalid_album">请更换画集名称，不能使用隐藏名称、保留名称或路径分隔符</string>
+    <string name="gallery_create_failed">创建画集失败</string>
     <string name="gallery_toast_stack_created">已创建画集: %s</string>
     <string name="gallery_toast_stack_deleted">画集已删除</string>
     <string name="gallery_toast_artwork_deleted">作品已删除</string>
@@ -1381,6 +1384,8 @@
     <string name="reference_clear_image">清除图片</string>
     <string name="reference_canvas_empty">画布暂无内容</string>
     <string name="reference_grayscale">去色</string>
+    <string name="reference_show_viewport">显示视口框</string>
+    <string name="reference_center_preview">预览回正并居中</string>
     <string name="reference_allow_rotate">允许旋转</string>
     <string name="reference_flip_h">水平翻转</string>
     <string name="reference_album_title">相册</string>
@@ -2226,6 +2231,11 @@
     <string name="brush_metadata_edit">编辑笔刷信息</string>
     <string name="brush_metadata_author_locked">笔刷作者（已锁定）</string>
     <string name="brush_metadata_save_failed">笔刷信息保存失败</string>
+    <string name="brush_export_single">导出笔刷「%1$s」</string>
+    <string name="brush_native_hint">保存为 .revquill，保留笔刷防抖、快捷滑块预设和其他 ReveriePaint 专属设置</string>
+    <string name="brush_krita_hint">保存为 Krita .bundle，不含 ReveriePaint 专属设置。分享单支笔刷时可自动使用 .kpp 或 .myb</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
     <string name="brush_bundle_title">导出笔刷包（%d 支）</string>
     <string name="brush_bundle_hint">整包作者留空时使用笔刷作者，单支笔刷的署名会分别保留</string>
     <string name="brush_bundle_name">笔刷包名称</string>
@@ -2233,7 +2243,7 @@
     <string name="brush_bundle_description">笔刷包说明（选填）</string>
     <string name="brush_bundle_exporting">正在打包笔刷…</string>
     <string name="brush_export_saved">笔刷包已保存</string>
-    <string name="brush_export_group_action">导出此笔刷组 (.bundle)</string>
+    <string name="brush_export_group_action">导出此笔刷组</string>
     <string name="brush_share_group_title">导出笔刷组：%s</string>
     <string name="brush_group_empty_export">当前笔刷组内没有可导出的笔刷</string>
     <string name="brush_export_group_failed">笔刷组导出失败</string>
@@ -2512,10 +2522,19 @@
     <!-- Slider Presets in ReComponents -->
     <string name="slider_fine_step_down">微调减少</string>
     <string name="slider_fine_step_up">微调增加</string>
+    <string name="slider_scope_global">全局</string>
+    <string name="slider_scope_brush">笔刷</string>
+    <string name="smoothing_custom_brush">为当前笔刷单独设置防抖</string>
+    <string name="smoothing_follow_global">跟随全局</string>
+    <string name="smoothing_using_brush">使用笔刷设置 · %1$s</string>
+    <string name="smoothing_global">全局防抖</string>
     <string name="slider_common_presets">常用预设</string>
     <string name="slider_save_preset">保存预设</string>
     <string name="slider_save_current">存入当前</string>
     <string name="slider_add_preset">添加预设</string>
+    <string name="number_backspace">退格</string>
+    <string name="number_cursor_left">光标左移</string>
+    <string name="number_cursor_right">光标右移</string>
     <string name="slider_fine_tune">数值微调</string>
 
     <!-- Typography Panel -->
@@ -2869,6 +2888,7 @@
     <string name="stylus_samsung_features">侧键、隔空挥动与画圈</string>
     <string name="stylus_xiaomi_features">书写键、截图键、焦点键或笔身手势</string>
     <string name="stylus_vivo_features">笔身双击、侧键与书写反馈</string>
+    <string name="stylus_lenovo_features">ZUI 笔书写触觉反馈</string>
     <string name="stylus_generic_features">标准 Android 手写笔的侧键与尾键</string>
     <string name="stylus_cursor_mode_none">不显示</string>
     <string name="stylus_cursor_mode_drawing">绘画时显示</string>
@@ -3187,6 +3207,14 @@
     <string name="stylus_vivo_prediction_enable">超低延迟笔迹预测</string>
     <string name="stylus_vivo_prediction_desc">vivo 算法引擎预测落笔轨迹，绘制时笔尖切线前向延伸；仅对纯色实心基础笔刷生效</string>
     <string name="stylus_vivo_hint">提示：双击与书写振动依赖系统手写笔服务，若双击无响应请在系统设置 -> 手写笔中开启双击手势</string>
+
+    <!-- Lenovo ZUI Stylus -->
+    <string name="stylus_lenovo_title">联想 ZUI 手写笔专属设置</string>
+    <string name="stylus_lenovo_device_name">联想 ZUI 手写笔（%1$s）</string>
+    <string name="stylus_lenovo_haptics">书写反馈</string>
+    <string name="stylus_lenovo_haptics_enabled">ZUI 笔触觉反馈</string>
+    <string name="stylus_lenovo_haptics_enabled_desc">由系统 ZUI 手写笔服务按笔刷类型提供连续触觉与操作反馈，强度跟随系统手写笔反馈等级</string>
+    <string name="stylus_lenovo_hint">需要兼容的联想手写笔及提供手写笔触觉服务的 ZUI 系统，服务不可用时将自动停用</string>
     <string name="stylus_action_switch_brush_eraser">切换画笔与橡皮</string>
     <string name="stylus_action_eraser_mode">橡皮模式</string>
     <string name="stylus_action_follow_system">跟随系统设置</string>

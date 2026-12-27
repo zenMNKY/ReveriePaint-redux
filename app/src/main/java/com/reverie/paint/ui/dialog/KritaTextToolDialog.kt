@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.dialog
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.roundToInt
@@ -151,19 +152,15 @@ fun KritaTextToolDialog(
                     onValueChange = { frac -> fontSize = 12f + frac * 188f },
                     modifier = Modifier.weight(1f).height(20.dp),
                 )
-                Text(
-                    "${fontSize.roundToInt()}pt",
-                    color = Morandi.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.width(42.dp),
-                )
+                SliderReadout(
+                    "${fontSize.roundToInt()}pt", fontSize, 12f..200f, "pt", modifier = Modifier.width(42.dp),
+                ) { fontSize = it }
             }
 
             // Live Preview Card
             if (text.isNotBlank()) {
                 Text(androidx.compose.ui.res.stringResource(R.string.preview), color = Morandi.subText, fontSize = 11.sp)
-                val previewShape = RoundedCornerShape(Theme.corners.sm)
+                val previewShape = PaintCornerShape(Theme.corners.sm)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

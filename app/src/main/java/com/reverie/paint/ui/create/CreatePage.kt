@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.create
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -23,9 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -44,14 +42,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LargeBitmapTilingPolicy
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.optimalTextColor
 import kotlin.math.max
@@ -450,7 +447,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .toggleable(dontRemindAgainChecked, role = Role.Checkbox) { dontRemindAgainChecked = it }
                         .padding(vertical = 4.dp),
                 ) {
@@ -591,7 +588,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
 
         vm.currentFolder?.takeIf { it.isFolder }?.let { folder ->
             Row(
-                modifier = Modifier.background(colors.panel, RoundedCornerShape(RevoTheme.corners.md))
+                modifier = Modifier.background(colors.panel, PaintCornerShape(RevoTheme.corners.md))
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -614,7 +611,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             enter = RevoTheme.motion.expandEnter(),
             exit = RevoTheme.motion.collapseExit(),
         ) {
-            val collabBannerShape = RoundedCornerShape(RevoTheme.corners.lg)
+            val collabBannerShape = PaintCornerShape(RevoTheme.corners.lg)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -833,7 +830,7 @@ private fun PaperCanvasPreview(
     val context = LocalContext.current
     val ratioLabel = remember(widthVal, heightVal, context) { getAspectRatioLabel(widthVal, heightVal, context) }
     Row(
-        Modifier.fillMaxWidth().background(colors.panel, RoundedCornerShape(RevoTheme.corners.card))
+        Modifier.fillMaxWidth().background(colors.panel, PaintCornerShape(RevoTheme.corners.card))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -841,7 +838,7 @@ private fun PaperCanvasPreview(
         PaperThumbnail(
             widthVal, heightVal,
             modifier = Modifier.weight(0.38f).height(110.dp)
-                .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md)).padding(14.dp),
+                .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md)).padding(14.dp),
             highlighted = true,
             infinite = infinite,
         )
@@ -907,7 +904,7 @@ private fun PaperThumbnail(width: Int, height: Int, modifier: Modifier, highligh
         val paperHeight by animateDpAsState(
             minOf(maxHeight, maxWidth / ratio), RevoTheme.motion.enterSpring(), label = "paperHeight",
         )
-        val shape = RoundedCornerShape(RevoTheme.corners.xs)
+        val shape = PaintCornerShape(RevoTheme.corners.xs)
         Box(
             Modifier.size(paperWidth.coerceAtLeast(2.dp), paperHeight.coerceAtLeast(2.dp))
                 .background(ink.copy(alpha = if (highlighted) 0.18f else 0.08f), shape)
@@ -934,7 +931,7 @@ private fun CanvasDimensionsCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(colors.panel)
             .padding(16.dp)
     ) {
@@ -975,10 +972,10 @@ private fun CanvasDimensionsCard(
         ) {
             SizeInputField(
                 label = stringResource(R.string.create_width),
-                unit = unit.symbol,
+                unit = unit,
+                dpi = ppi.toIntOrNull() ?: 300,
                 value = width,
                 onValueChange = onWidthChange,
-                allowDecimal = (unit != CanvasUnit.PX),
                 modifier = Modifier.weight(1f)
             )
             RevoIconButton(
@@ -993,10 +990,10 @@ private fun CanvasDimensionsCard(
             }
             SizeInputField(
                 label = stringResource(R.string.create_height),
-                unit = unit.symbol,
+                unit = unit,
+                dpi = ppi.toIntOrNull() ?: 300,
                 value = height,
                 onValueChange = onHeightChange,
-                allowDecimal = (unit != CanvasUnit.PX),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1023,29 +1020,16 @@ private fun CanvasDimensionsCard(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                BasicTextField(
-                    value = ppi,
-                    onValueChange = { v ->
-                        val filtered = v.filter { it.isDigit() }.take(4)
-                        onPpiChange(filtered)
-                    },
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = colors.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End
-                    ),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    cursorBrush = SolidColor(colors.accent),
-                    modifier = Modifier.width(46.dp)
-                )
+                PaintNumberField(
+                    NumberInputSpec(ppi, MIN_CANVAS_DPI.toDouble()..MAX_CANVAS_DPI.toDouble(), unit = "DPI"),
+                    Modifier.width(46.dp).heightIn(min = 24.dp),
+                ) { onPpiChange(it.toInt().toString()) }
                 Text(
                     text = "DPI",
                     color = colors.subText,
@@ -1067,7 +1051,7 @@ private fun CanvasDimensionsCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(if (isSelected) colors.accent else colors.panelHi)
                         .clickable { onPpiChange(ppiOption.toString()) }
                         .padding(vertical = 6.dp),
@@ -1166,7 +1150,7 @@ private fun CanvasPerformanceWarningBanner(
     modifier: Modifier = Modifier
 ) {
     val warnColor = RevoTheme.colors.warning
-    val bannerShape = RoundedCornerShape(RevoTheme.corners.md)
+    val bannerShape = PaintCornerShape(RevoTheme.corners.md)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1222,7 +1206,7 @@ private fun CanvasPresetCard(
             .fillMaxWidth()
             .semantics { selected = isSelected }
             .pressScale(itemSource, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel)
             .clickable(interactionSource = itemSource, indication = LocalIndication.current) { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -1231,7 +1215,7 @@ private fun CanvasPresetCard(
         PaperThumbnail(
             item.width, item.height,
             modifier = Modifier.size(44.dp)
-                .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md)).padding(8.dp),
+                .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md)).padding(8.dp),
             highlighted = isSelected,
             infinite = item.isInfinite,
         )
@@ -1259,7 +1243,7 @@ private fun CanvasPresetCard(
                 } else if (isLargePreset) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                            .clip(PaintCornerShape(RevoTheme.corners.xs))
                             .background(colors.warning.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
@@ -1363,41 +1347,27 @@ private fun SegmentedTabSwitcher(
 @Composable
 private fun SizeInputField(
     label: String,
-    unit: String,
+    unit: CanvasUnit,
+    dpi: Int,
     value: String,
     onValueChange: (String) -> Unit,
-    allowDecimal: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val allowDecimal = unit != CanvasUnit.PX
     val colors = RevoTheme.colors
     Column(modifier = modifier) {
-        Text("$label · $unit", color = colors.subText, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
-        Spacer(Modifier.height(4.dp))
-        RevoTextInput(
-            value = value,
-            placeholder = "",
-            onValueChange = { v ->
-                val filtered = if (allowDecimal) {
-                    var hasDot = false
-                    val sb = StringBuilder()
-                    for (ch in v) {
-                        if (ch.isDigit()) {
-                            sb.append(ch)
-                        } else if (ch == '.' && !hasDot) {
-                            hasDot = true
-                            sb.append(ch)
-                        }
-                    }
-                    sb.toString().take(7)
-                } else {
-                    v.filter { it.isDigit() }.take(5)
-                }
-                onValueChange(filtered)
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = if (allowDecimal) KeyboardType.Decimal else KeyboardType.Number,
-            ),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        Text(
+            "$label · ${unit.symbol}", color = colors.subText, fontSize = 11.sp,
+            modifier = Modifier.padding(start = 4.dp),
         )
+        Spacer(Modifier.height(4.dp))
+        val min = pxToUnit(MIN_CANVAS_SIZE.toDouble(), unit, dpi)
+        val max = pxToUnit(MAX_CANVAS_SIZE.toDouble(), unit, dpi)
+        PaintNumberField(
+            NumberInputSpec(value, min..max, if (allowDecimal) 5 else 0, unit.symbol),
+            Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            fontSize = 16.sp,
+            filled = true,
+        ) { onValueChange(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
     }
 }

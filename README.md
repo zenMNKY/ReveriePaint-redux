@@ -62,7 +62,7 @@ The desktop JVM target runs the same workspace logic and tests, with the desktop
 
 ### Building with RevoUI
 
-The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`
+The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1 from Maven Central by default, with the version pinned in `app/build.gradle.kts`. Both build modes use the same in-app numeric keypad, continuous corners and toolbar tooltips.
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central
@@ -71,13 +71,12 @@ The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central 
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
 
-For local builds, use the [v0.1.0 tag](https://github.com/ReverieNook/RevoUI/tree/v0.1.0) or a compatible checkout. Both modes use the same curve editors, toolbar sliders and panel transitions
-
 ---
 
 ## Key Capabilities
 
 - **Krita Native Brush Pipeline**: Integrated Krita paintop engine with 240+ presets, custom brush studio, and pressure dynamic curves
+  - Export individual brushes or groups as `.revquill` to keep per-brush stabilization and quick slider presets, or choose Krita for a compatible `.bundle`
 - **Layer & Blending System**: Layer groups, filter layers, clipping masks, alpha lock, and 25 blend modes
 - **Stylus & Touch Gestures**: Low-latency pressure adaptation, hover cursor preview, two-finger pan/zoom/rotate, and two-finger tap undo
 - **Event-Stream Recording & Auto-Save**: Lightweight binary stroke recording with variable-speed time-lapse playback and background auto-save

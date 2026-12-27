@@ -540,13 +540,14 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.isBrushModified(id: String): Boolean {
         @Suppress("UNUSED_VARIABLE")
         val epoch = brushModifiedEpoch
-        return BrushStoreVm.isModified(this, id) ?: false
+        return brushInputProfiles[id]?.smoothing != null || BrushStoreVm.isModified(this, id) == true
     }
 
     /** Capture initial parameter snapshot when opening Brush Studio */
     internal fun PaintViewModel.captureBrushStudioSnapshot() {
         brushStudioInitial = null
         val preset = brushPresets.firstOrNull { it.index == brushPresetIndex } ?: return
+        initialBrushSmoothing = brushInputProfiles[preset.id]?.smoothing
         brushStudioInitial = BrushStoreVm.captureStudio(preset.id, BrushStoreVm.VmFlushHost(this), toolBrushStates, memoryToolId())
         brushStudioInitialKppBytes = null
     }
@@ -561,7 +562,8 @@ import kotlinx.coroutines.withContext
         val liveToolStates = toolBrushStates
         val preset = brushPresets.firstOrNull { it.index == brushPresetIndex } ?: return false
         val initial = brushStudioInitial ?: return false
-        return BrushStoreVm.studioChanged(preset.id, initial, liveToolStates)
+        return (initial.presetId == preset.id && initialBrushSmoothing != brushInputProfiles[preset.id]?.smoothing) ||
+            BrushStoreVm.studioChanged(preset.id, initial, liveToolStates)
     }
 
     /** Flush any pending debounced studio edits immediately before leaving or switching presets */
@@ -582,9 +584,11 @@ import kotlinx.coroutines.withContext
         val initial = brushStudioInitial
         if (id == null || initial == null || initial.presetId != id) return onComplete(false)
         val states = toolBrushStates
+        val smoothing = initialBrushSmoothing
         viewModelScope.launch {
             val restored = withContext(Dispatchers.IO) { BrushStoreVm.revertStudio(id, initial, states) }
             if (restored == null) return@launch onComplete(false)
+            setBrushSmoothing(id, smoothing)
             // A tool switch during I/O must not roll back any other brush's memory.
             toolBrushStates = if (toolBrushStates === states) restored else initial.restoreMemory(toolBrushStates)
             persistToolBrushStates()
@@ -598,7 +602,11 @@ import kotlinx.coroutines.withContext
 
     /** Reset a brush preset back to factory default parameters. */
     internal fun PaintViewModel.resetBrushPresetToDefault(presetId: String, onComplete: (Boolean) -> Unit) {
-        viewModelScope.launch { onComplete(BrushStoreVm.reset(this@resetBrushPresetToDefault, presetId)) }
+        viewModelScope.launch {
+            val ok = BrushStoreVm.reset(this@resetBrushPresetToDefault, presetId)
+            if (ok) setBrushSmoothing(presetId, null)
+            onComplete(ok)
+        }
     }
 
     /** Only the outline cursor and explicit plugin queries need a polygonized tip. */
@@ -632,6 +640,7 @@ import kotlinx.coroutines.withContext
         index: Int,
         recordToToolState: Boolean = true,
         immediate: Boolean = false,
+        notifyToolSwitch: Boolean = true,
     ) {
         val wasEraser = isEraserMode
         if (isEraserMode) {
@@ -658,6 +667,10 @@ import kotlinx.coroutines.withContext
         if (recordToToolState) updateCurrentToolBrushState { it.copy(presetIndex = index) }
 
         if (preset == null) return
+        // 用户实际切笔时给厂商触觉反馈 (Lenovo ZUI BRUSH_CHANGE); 初始化/重载保持静默
+        if (notifyToolSwitch && recordToToolState && prevPresetIndex >= 0 && prevPresetIndex != index) {
+            stylusDriver?.feedbackManager?.triggerToolSwitchFeedback()
+        }
         if (prevPresetIndex != index || wasEraser) {
             com.reverie.paint.core.plugin.PluginEvents.post("brush.changed", preset.name)
         }
@@ -694,7 +707,9 @@ import kotlinx.coroutines.withContext
             return
         }
         isPresetLoading = true
+        beginImportedBrushLoad(targetPreset.id)
         com.reverie.paint.core.brushstore.BrushApply.select(this, index, targetPreset) {
+            finishImportedBrushLoad(targetPreset.id)
             isPresetLoading = false
             val queued = queuedPresetIndex
             if (queued != null) {
@@ -918,13 +933,17 @@ import kotlinx.coroutines.withContext
                     ?: keepName?.let { n -> ordered.firstOrNull { it.name == n } }
                 when {
                     // 同一支笔、索引变了：正常重选，工具槽跟着刷新索引（名字不变）
-                    target != null -> selectBrushPreset(target.index)
+                    target != null -> selectBrushPreset(target.index, notifyToolSwitch = false)
                     // 首次启动、本来就没有"上一个选择"：选第一支
-                    keepName == null -> selectBrushPreset(ordered[0].index)
+                    keepName == null -> selectBrushPreset(ordered[0].index, notifyToolSwitch = false)
                     // 上一个选择已不存在（预设被删除）：给画布一支能画的笔，但不写工具槽。
                     // #136 A：这里以前无条件 selectBrushPreset(ordered[0])，会把"表里第 0 支笔"
                     // 记进当前工具槽——删完预设后切橡皮就变成那支笔。
-                    else -> selectBrushPreset(ordered[0].index, recordToToolState = false)
+                    else -> selectBrushPreset(
+                        ordered[0].index,
+                        recordToToolState = false,
+                        notifyToolSwitch = false,
+                    )
                 }
             }
         }) {
@@ -969,6 +988,7 @@ import kotlinx.coroutines.withContext
             dir,
             author = if (src.isBuiltIn) getString(R.string.brush_author_krita_copy) else srcAuthor,
         ) ?: return false
+        setBrushInput(newId, brushInputProfiles[src.id])
         // 副本跟随源笔所在分组：自建分组按映射；内置笔没有映射，用它当前显示的（推断）分组，
         // 避免用户给副本改名（newName）后按名字推断落到别的分组
         userBrushGroups = userBrushGroups + (newId to (userBrushGroups[src.id] ?: src.group))
@@ -1011,6 +1031,7 @@ import kotlinx.coroutines.withContext
         }
         if (deletedIds.isEmpty()) return 0
         deletedIds.forEach { BrushStrokePreviewCache.invalidate(it) }
+        removeBrushInputs(deletedIds)
         toolBrushStates = toolBrushStates.mapValues { (_, s) ->
             val next = if (s.presetId in deletedIds) s.copy(presetId = "", presetIndex = -1) else s
             next.copy(paramMemory = next.paramMemory - deletedIds)
@@ -1658,12 +1679,14 @@ import kotlinx.coroutines.withContext
                 }
                 val imported = result.imported
                 if (imported.isNotEmpty()) {
+                    val profiles = persistImportedBrushInputs(imported)
                     val groups = importedBrushGroups(imported, chosenGroup, defaultGroupName)
                     val distinctGroups = groups.toSet()
                     val assignments = imported.mapIndexedNotNull { i, brush ->
                         brush.id?.let { it to groups[i] }
                     }.toMap()
                     withContext(Dispatchers.Main) {
+                        brushInputProfiles.putAll(profiles)
                         customBrushGroups = customBrushGroups + distinctGroups.filter {
                             it !in BrushGroupIds.BUILT_IN && it !in customBrushGroups
                         }

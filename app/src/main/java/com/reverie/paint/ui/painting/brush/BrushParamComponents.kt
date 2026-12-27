@@ -4,14 +4,12 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -20,18 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.components.PaintInputDialog
@@ -117,15 +111,11 @@ fun BrushParamInputDialog(
     onConfirm: (Double) -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val initialDisplayVal = if (unit.isPercent) {
-        (currentValue * 100.0).roundToInt().toString()
-    } else if (unit == ParamUnit.DEGREE || unit == ParamUnit.PIXEL) {
-        currentValue.roundToInt().toString()
-    } else {
-        String.format(java.util.Locale.US, "%.2f", currentValue)
-    }
 
-    var textInput by remember { mutableStateOf(initialDisplayVal) }
+    var textInput by remember {
+        val display = if (unit.isPercent) currentValue * 100.0 else currentValue
+        mutableStateOf(String.format(java.util.Locale.US, "%.4f", display).trimEnd('0').trimEnd('.'))
+    }
 
     val displayMin = if (unit.isPercent) (min * 100.0).roundToInt() else min.roundToInt()
     val displayMax = if (unit.isPercent) (max * 100.0).roundToInt() else max.roundToInt()
@@ -183,7 +173,7 @@ fun BrushParamInputDialog(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(fieldColor)
                         .clickable {
                             val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
@@ -198,30 +188,18 @@ fun BrushParamInputDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(fieldColor)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    BasicTextField(
-                        value = textInput,
-                        onValueChange = { textInput = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = colors.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                        ),
-                        cursorBrush = SolidColor(colors.accent),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { submit() }),
-                        modifier = Modifier.weight(1f),
-                    )
+                    val scale = if (unit.isPercent) 100.0 else 1.0
+                    PaintNumberField(
+                        NumberInputSpec(textInput, (min * scale)..(max * scale), 4, unit.suffix),
+                        Modifier.weight(1f).height(40.dp),
+                        fontSize = 16.sp,
+                    ) { textInput = it.toBigDecimal().stripTrailingZeros().toPlainString() }
                     if (unit.suffix.isNotEmpty()) {
                         Text(
                             text = unit.suffix,
@@ -236,7 +214,7 @@ fun BrushParamInputDialog(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(fieldColor)
                         .clickable {
                             val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
@@ -351,7 +329,7 @@ fun ModernParamSlider(
             // Value pill, clickable to open fine-tuning dialog
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(valuePillBg)
                     .then(if (enabled) Modifier.noRippleClickable { showDialog = true } else Modifier)
                     .padding(horizontal = 9.dp, vertical = 3.dp),

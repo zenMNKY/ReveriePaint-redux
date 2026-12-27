@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,9 +45,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.ProjectRenameError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.reverie.paint.model.TimelapseStorage
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -65,18 +68,21 @@ internal fun NewFolderDialog(
     colors: AppColors,
     folderName: String,
     onFolderNameChange: (String) -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (String) -> ProjectRenameError?,
     onDismiss: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
+    var error by remember(folderName) { mutableStateOf<ProjectRenameError?>(null) }
     val submit = {
         if (folderName.isNotBlank()) {
-            onCreate(folderName.trim())
-            onDismiss()
-            onFolderNameChange("")
+            error = onCreate(folderName.trim())
+            if (error == null) {
+                onDismiss()
+                onFolderNameChange("")
+            }
         }
     }
 
@@ -89,7 +95,6 @@ internal fun NewFolderDialog(
                 .width(328.dp)
                 .imePadding()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -106,7 +111,7 @@ internal fun NewFolderDialog(
                     value = folderName,
                     onValueChange = onFolderNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(Theme.corners.md),
+                    shape = PaintCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     placeholder = { Text(stringResource(R.string.home_dialog_folder_name_hint), color = colors.subText) },
@@ -123,6 +128,14 @@ internal fun NewFolderDialog(
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
                 )
+                error?.let {
+                    val message = when (it) {
+                        ProjectRenameError.ALREADY_EXISTS -> R.string.home_rename_error_folder_exists
+                        ProjectRenameError.INVALID_CHARS -> R.string.gallery_invalid_album
+                        else -> R.string.gallery_create_failed
+                    }
+                    Text(stringResource(message), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
                 Spacer(Modifier.height(20.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -170,7 +183,6 @@ internal fun RenameProjectDialog(
                 .width(328.dp)
                 .imePadding()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -187,7 +199,7 @@ internal fun RenameProjectDialog(
                     value = name,
                     onValueChange = onNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(Theme.corners.md),
+                    shape = PaintCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     isError = errorText != null,
@@ -245,15 +257,19 @@ internal fun MoveProjectDialog(
 ) {
     val context = LocalContext.current
     val rootDir = vm.projectDir()
-    val folderChoices = remember(vm.projects, currentFolder?.name) {
-        rootDir.listFiles { f: File -> f.isDirectory && f.name != currentFolder?.name }
-            ?.sortedBy { it.name.lowercase(Locale.getDefault()) }
-            ?.map { dir ->
-                val count = dir.listFiles { f ->
-                    f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png")
-                }?.size ?: 0
-                dir.name to count
-            } ?: emptyList()
+    val choices by produceState<List<Pair<String, Int>>?>(null, currentFolder?.filePath, targetMoveProjects) {
+        value = withContext(Dispatchers.IO) {
+            ProjectAlbums(rootDir).choices(currentFolder?.filePath, targetMoveProjects)
+        }
+    }
+    val folderChoices = choices.orEmpty()
+    val rootMessage = stringResource(R.string.home_toast_moved_to_root)
+    val folderMessage = stringResource(R.string.home_toast_moved_to_folder)
+    val failure = stringResource(R.string.gallery_move_failed)
+    fun moveTo(dir: File, message: String) {
+        val moved = vm.moveProjectsToFolder(targetMoveProjects, dir)
+        Toast.makeText(context, if (moved) message else failure, Toast.LENGTH_SHORT).show()
+        onMoved()
     }
     val hasRootOption = currentFolder != null
     val totalRows = (if (hasRootOption) 1 else 0) + folderChoices.size
@@ -263,7 +279,6 @@ internal fun MoveProjectDialog(
             modifier = Modifier
                 .width(328.dp)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -276,7 +291,9 @@ internal fun MoveProjectDialog(
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(14.dp))
-                if (totalRows == 0) {
+                if (choices == null) {
+                    Text(stringResource(R.string.common_loading), color = colors.subText)
+                } else if (totalRows == 0) {
                     Text(
                         text = stringResource(R.string.home_dialog_move_empty_folders),
                         color = colors.subText,
@@ -300,11 +317,7 @@ internal fun MoveProjectDialog(
                                     .clip(rowShape)
                                     .background(colors.panelHi)
                                     .clickable {
-                                        targetMoveProjects.forEach { p ->
-                                            vm.moveProjectToFolder(p, null)
-                                        }
-                                        Toast.makeText(context, context.getString(R.string.home_toast_moved_to_root), Toast.LENGTH_SHORT).show()
-                                        onMoved()
+                                        moveTo(rootDir, rootMessage)
                                     }
                                     .padding(horizontal = 14.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -334,11 +347,7 @@ internal fun MoveProjectDialog(
                                     .clip(rowShape)
                                     .background(colors.panelHi)
                                     .clickable {
-                                        targetMoveProjects.forEach { p ->
-                                            vm.moveProjectToFolder(p, folderName)
-                                        }
-                                        Toast.makeText(context, context.getString(R.string.home_toast_moved_to_folder, folderName), Toast.LENGTH_SHORT).show()
-                                        onMoved()
+                                        moveTo(rootDir.resolve(folderName), folderMessage.format(folderName))
                                     }
                                     .padding(horizontal = 14.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +364,7 @@ internal fun MoveProjectDialog(
                                     color = colors.text,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -547,7 +556,6 @@ internal fun ChooseFolderCoverDialog(
                         onClick = {},
                     )
                     .revoDialogSurface(
-                        shape = RoundedCornerShape(Theme.corners.dialog),
                         containerColor = colors.panel,
                     )
                     .padding(22.dp),
@@ -614,7 +622,7 @@ internal fun ChooseFolderCoverDialog(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(Theme.corners.md))
+                                        .clip(PaintCornerShape(Theme.corners.md))
                                         .clickable {
                                             onSelectCover(item)
                                             onDismiss()
@@ -664,7 +672,8 @@ internal fun ChooseFolderCoverDialog(
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = item.name,
+                                        text = File(item.filePath).relativeTo(File(folder.filePath))
+                                            .invariantSeparatorsPath.substringBeforeLast('.'),
                                         color = if (isCover) colors.accent else colors.text,
                                         fontSize = 11.sp,
                                         maxLines = 1,
@@ -792,7 +801,6 @@ internal fun ProjectDetailsDialog(
                 .heightIn(max = 600.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(20.dp),
@@ -807,7 +815,7 @@ internal fun ProjectDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val thumbShape = RoundedCornerShape(Theme.corners.md)
+                    val thumbShape = PaintCornerShape(Theme.corners.md)
                     Box(
                         modifier = Modifier
                             .size(64.dp)
@@ -922,7 +930,7 @@ internal fun ProjectDetailsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // Detail Items Card
-                val detailCardShape = RoundedCornerShape(Theme.corners.lg)
+                val detailCardShape = PaintCornerShape(Theme.corners.lg)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

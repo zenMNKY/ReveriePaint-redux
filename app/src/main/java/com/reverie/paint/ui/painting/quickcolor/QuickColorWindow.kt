@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.quickcolor
 
-import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.SizeTransform
@@ -14,6 +13,7 @@ import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,7 +30,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,15 +37,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,14 +81,11 @@ import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.ColorPanelBottomTabs
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
-import com.reverie.paint.core.fitQuickColorInsideHost
-import com.reverie.paint.ui.painting.QuickWindowFitInsideEffect
-import com.reverie.paint.ui.painting.panels.PaletteGroupMenuButton
-import com.reverie.paint.ui.painting.panels.PaletteGroupsList
+import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
+import com.reverie.paint.ui.painting.panels.SvPlane
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
 import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
 import com.reverie.paint.ui.painting.panels.hsvModelToRgb
-import com.reverie.paint.ui.painting.panels.hueToPureColor
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.painting.panels.rgbToHsvModel
 import com.reverie.paint.ui.theme.Theme
@@ -106,7 +96,6 @@ import dev.chrisbanes.haze.HazeState
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoPanelTransition
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.pressScale
 
@@ -262,8 +251,8 @@ fun QuickColorWindow(
 
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
-        // 折叠态保持圆角方块 (fork 规则), 展开态沿用上游圆角令牌
-        if (isCollapsed) corners.shape(13.dp) else corners.shape(20.dp)
+        // A fixed half-diameter keeps the outgoing rectangular panel from being clipped to an oval.
+        PaintCornerShape(if (isCollapsed) 23.dp else corners.panel)
     }
 
     val parsedCurrentColor = remember(vm.brushColor) {
@@ -797,13 +786,8 @@ private fun QuickColorSquareTab(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit,
 ) {
-    val res = 80
-    var cachedBmp by remember { mutableStateOf<Bitmap?>(null) }
-    val pixelBuffer = remember { IntArray(res * res) }
-    var lastHueForBmp by remember { mutableFloatStateOf(-1f) }
-    var lastModelForBmp by remember { mutableStateOf("") }
+    val plane = remember { SvPlane() }
     var isDraggingSv by remember { mutableStateOf(false) }
-    val clipRoundPath = remember { Path() }
 
     val compareProgress by animateFloatAsState(
         targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
@@ -835,6 +819,7 @@ private fun QuickColorSquareTab(
                     .pointerInput(vm.colorModel) {
                         awaitEachGesture {
                             val down = awaitFirstDown().also { it.consume() }
+                            if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
                             isDraggingSv = true
                             currentOnInteractionStart()
                             val w = size.width.toFloat()
@@ -862,55 +847,7 @@ private fun QuickColorSquareTab(
             ) {
                 val w = size.width
                 val h = size.height
-                val corner = 8.dp.toPx()
-                clipRoundPath.rewind()
-                clipRoundPath.addRoundRect(
-                    RoundRect(0f, 0f, w, h, CornerRadius(corner, corner))
-                )
-
-                clipPath(clipRoundPath) {
-                    if (vm.colorModel == "hsv") {
-                        // 标准 HSV: 硬件加速双重渐变
-                        val pureHueColor = hueToPureColor(hue)
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.White, pureHueColor),
-                                startX = 0f,
-                                endX = w,
-                            ),
-                            size = size,
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black),
-                                startY = 0f,
-                                endY = h,
-                            ),
-                            size = size,
-                        )
-                    } else {
-                        // 非线性模型 (v-HSV, HSL, HSY'): 像素缓冲池绘制
-                        val bmp = cachedBmp ?: Bitmap.createBitmap(res, res, Bitmap.Config.ARGB_8888).also {
-                            cachedBmp = it
-                        }
-                        if (abs(lastHueForBmp - hue) > 0.8f || lastModelForBmp != vm.colorModel) {
-                            for (y in 0 until res) {
-                                val vy = 1.0f - (y / (res - 1.0f))
-                                for (x in 0 until res) {
-                                    val sx = x / (res - 1.0f)
-                                    pixelBuffer[y * res + x] = hsvModelToRgb(hue, sx, vy, vm.colorModel)
-                                }
-                            }
-                            bmp.setPixels(pixelBuffer, 0, res, 0, 0, res, res)
-                            lastHueForBmp = hue
-                            lastModelForBmp = vm.colorModel
-                        }
-                        drawImage(
-                            image = bmp.asImageBitmap(),
-                            dstSize = IntSize(w.toInt(), h.toInt()),
-                        )
-                    }
-                }
+                plane.draw(this, hue, vm.colorModel)
 
                 // 取色准星
                 val selX = sat * w

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,9 +72,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.editSlot
+import com.reverie.paint.core.globalSlots
+import com.reverie.paint.core.setSlotScope
+import com.reverie.paint.model.PresetSlider
+import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.ui.theme.Glass
-import com.reverie.paint.ui.components.SliderFineTunePopup
+import com.reverie.paint.ui.theme.PaintCornerShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import top.reverienook.revo.ui.RevoMotion
@@ -99,10 +104,10 @@ internal fun PaintQuickSlider(
     onFraction: (Float) -> Unit,
     onRelease: (Float) -> Unit,
     onStep: (Boolean) -> Unit,
-    presets: List<Double?>,
-    onSelectPreset: (Double) -> Unit,
-    onSavePreset: (Int) -> Unit,
-    onDeletePreset: (Int) -> Unit,
+    slider: PresetSlider,
+    input: QuickSliderInput,
+    parameter: Double,
+    onCommitValue: (Double) -> Unit,
     formatPreset: (Double) -> String,
     hazeState: HazeState?,
     previewCircleRadiusPx: Float? = null,
@@ -161,10 +166,10 @@ internal fun PaintQuickSlider(
                     onFraction = onFraction,
                     onRelease = onRelease,
                     onStep = onStep,
-                    presets = presets,
-                    onSelectPreset = onSelectPreset,
-                    onSavePreset = onSavePreset,
-                    onDeletePreset = onDeletePreset,
+                    slider = slider,
+                    input = input,
+                    parameter = parameter,
+                    onCommitValue = onCommitValue,
                     formatPreset = formatPreset,
                     vm = vm,
                     hazeState = hazeState,
@@ -237,10 +242,10 @@ private fun SliderFineTunePopup(
     onFraction: (Float) -> Unit,
     onStep: (Boolean) -> Unit,
     onRelease: (Float) -> Unit,
-    presets: List<Double?>,
-    onSelectPreset: (Double) -> Unit,
-    onSavePreset: (Int) -> Unit,
-    onDeletePreset: (Int) -> Unit,
+    slider: PresetSlider,
+    input: QuickSliderInput,
+    parameter: Double,
+    onCommitValue: (Double) -> Unit,
     formatPreset: (Double) -> String,
     vm: PaintViewModel,
     hazeState: HazeState? = null,
@@ -263,9 +268,13 @@ private fun SliderFineTunePopup(
         }
     }
 
-    val savePreset by rememberUpdatedState(onSavePreset)
-    val deletePreset by rememberUpdatedState(onDeletePreset)
-    val selectPreset by rememberUpdatedState(onSelectPreset)
+    val brushId = vm.sliderBrushId
+    val profile = brushId?.let { vm.brushInputProfiles[it] }
+    val local = profile?.useLocalSlots == true
+    val global = vm.globalSlots(slider)
+    val presets = profile?.slots(slider, global) ?: global
+    val currentValue by rememberUpdatedState(parameter)
+    val selectPreset by rememberUpdatedState(onCommitValue)
     var lastDrag by remember { mutableFloatStateOf(fraction) }
     val leftInteraction = remember { MutableInteractionSource() }
     val rightInteraction = remember { MutableInteractionSource() }
@@ -294,8 +303,8 @@ private fun SliderFineTunePopup(
                     scaleOut(targetScale = 0.92f, animationSpec = RevoTheme.motion.popupExitSpec())
             },
         ) {
-            val popupCardShape = RoundedCornerShape(RevoTheme.corners.card)
-            val controlShape = RoundedCornerShape(RevoTheme.corners.sm)
+            val popupCardShape = PaintCornerShape(RevoTheme.corners.card)
+            val controlShape = PaintCornerShape(RevoTheme.corners.sm)
             Box(
                 modifier = Modifier
                     .width(224.dp)
@@ -326,6 +335,7 @@ private fun SliderFineTunePopup(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -343,21 +353,7 @@ private fun SliderFineTunePopup(
                             )
                         }
 
-                        // Value Pill
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.md))
-                                .background(colors.panelHi)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = valueText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.text,
-                            )
-                        }
+                        QuickSliderValue(input, parameter, onCommitValue)
                     }
 
                     // Micro Adjustment Stepper + Horizontal Mini Slider
@@ -447,12 +443,25 @@ private fun SliderFineTunePopup(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(R.string.slider_common_presets),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.subText,
-                        )
+                        if (brushId != null) {
+                            RevoSegmentedBar(
+                                2, if (local) 1 else 0, { vm.setSlotScope(brushId, it == 1) },
+                                Modifier.weight(1f).height(30.dp),
+                            ) { index, selected ->
+                                val label = if (index == 0) R.string.slider_scope_global
+                                    else R.string.slider_scope_brush
+                                Text(
+                                    stringResource(label), fontSize = 11.sp, maxLines = 1,
+                                    color = if (selected) colors.onAccent else colors.subText,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        } else {
+                            Text(
+                                stringResource(R.string.slider_common_presets), fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold, color = colors.subText,
+                            )
+                        }
 
                         Row(
                             modifier = Modifier
@@ -464,7 +473,7 @@ private fun SliderFineTunePopup(
                                     indication = null
                                 ) {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSavePreset(-1)
+                                    vm.editSlot(slider, -1, currentValue)
                                 }
                                 .padding(horizontal = 6.dp, vertical = 2.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -508,20 +517,20 @@ private fun SliderFineTunePopup(
                                                 if (presetVal != null) colors.panelHi
                                                 else colors.panelHi.copy(alpha = 0.35f),
                                             )
-                                            .pointerInput(idx, presetVal) {
+                                            .pointerInput(idx, presetVal, brushId, local, slider) {
                                                 detectTapGestures(
                                                     onTap = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         if (presetVal != null) {
                                                             selectPreset(presetVal)
                                                         } else {
-                                                            savePreset(idx)
+                                                            vm.editSlot(slider, idx, currentValue)
                                                         }
                                                     },
                                                     onLongPress = {
                                                         if (presetVal != null) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            deletePreset(idx)
+                                                            vm.editSlot(slider, idx, null)
                                                         }
                                                     }
                                                 )
@@ -598,7 +607,7 @@ private fun SliderDragTooltipPopup(
                     scaleOut(RevoTheme.motion.popupExitSpec(), targetScale = 0.88f)
             },
         ) {
-            val tooltipShape = RoundedCornerShape(RevoTheme.corners.sm)
+            val tooltipShape = PaintCornerShape(RevoTheme.corners.sm)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),

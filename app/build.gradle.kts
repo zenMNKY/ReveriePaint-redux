@@ -200,8 +200,8 @@ android {
         }
         minSdk = 23
         targetSdk = 33
-        versionCode = 89
-        versionName = "1.17.0"
+        versionCode = 90
+        versionName = "1.17.1"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")
@@ -428,7 +428,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("io.github.reverienook:revo-ui:0.1.0")
+    implementation("io.github.reverienook:revo-ui:0.1.1")
     implementation("com.materialkolor:material-color-utilities:4.1.1")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.12.4")

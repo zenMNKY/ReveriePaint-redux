@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -34,6 +33,8 @@ import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
+import com.reverie.paint.ui.painting.quickbrush.QuickBrushWindow
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -78,7 +79,7 @@ internal fun StudioWorkspace(
         key("window", node.items) {
             Box(
                 Modifier.studioAt(frame, box, z - .05f).followDrag(frame, node, window, box)
-                    .shadow(5.dp, RoundedCornerShape(RevoTheme.corners.sm))
+                    .shadow(5.dp, PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.panel).panelInput(vm, window),
             )
             if (node is Split) {
@@ -107,7 +108,7 @@ internal fun StudioWorkspace(
             ) {
                 Text(
                     stringResource(R.string.studio_dock_here),
-                    Modifier.background(colors.panelHi, RevoTheme.current.cardShape)
+                    Modifier.background(colors.panelHi, PaintCornerShape(RevoTheme.corners.card))
                         .studioTap { vm.setStudioWorkspace(frame.layout.focus(DockItem.CANVAS)) }
                         .padding(12.dp),
                     color = colors.subText, fontSize = 13.sp,
@@ -133,7 +134,28 @@ internal fun StudioWorkspace(
                     }
                 }
             }
-            is Tabs -> {
+            is Tabs -> if (node.isBrushStrip && minOf(box.w, box.h) < BRUSH_GRID_MIN) {
+                key("brushStrip") {
+                    val vertical = box.h > box.w
+                    val shell = Modifier.studioAt(frame, box, z).followDrag(frame, node, win, box)
+                        .clipToBounds().background(colors.panel).panelInput(vm, win)
+                    val inset = if (win?.root == node && !frame.layout.locked) 22.dp else 0.dp
+                    val strip = @Composable {
+                        QuickBrushWindow(vm, onClose = {}, embedded = true, stripVertical = vertical)
+                    }
+                    if (vertical) {
+                        Column(shell.padding(bottom = inset)) {
+                            StudioGrip(vm, drag, node, box, files, Modifier.fillMaxWidth().height(TAB_GRIP.dp))
+                            strip()
+                        }
+                    } else {
+                        Row(shell.padding(end = inset)) {
+                            StudioGrip(vm, drag, node, box, files, Modifier.fillMaxHeight().width(TAB_GRIP.dp))
+                            strip()
+                        }
+                    }
+                }
+            } else {
                 key("header", node.items) { StudioTabs(vm, drag, node, placement, files) }
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
                     val body = box.copy(y = box.y + HANDLE_HEIGHT, h = (box.h - HANDLE_HEIGHT).coerceAtLeast(0f))
@@ -189,6 +211,7 @@ internal fun StudioWorkspace(
             val thickness = if (divider.split.across) Modifier.width(GUTTER.dp).fillMaxHeight()
             else Modifier.height(GUTTER.dp).fillMaxWidth()
             Box(thickness.background(colors.bg), contentAlignment = Alignment.Center) {
+                if (frame.layout.locked) return@Box
                 val grip = if (divider.split.across) Modifier.size(2.dp, 32.dp) else Modifier.size(32.dp, 2.dp)
                 Box(grip.background(colors.subText.copy(alpha = .4f)))
             }
@@ -213,7 +236,7 @@ internal fun StudioWorkspace(
     }
     // Shortcut palettes never enter the dock tree, even when a layout is saved while the key is down.
     frame.paletteBounds?.let { bounds ->
-        val shape = RoundedCornerShape(RevoTheme.corners.panel)
+        val shape = PaintCornerShape(RevoTheme.corners.panel)
         Box(
             Modifier.studioAt(frame, bounds, 25f).shadow(5.dp, shape, clip = true)
                 .background(colors.panel).panelInput(vm, null),
